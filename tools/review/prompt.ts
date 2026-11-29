@@ -21,6 +21,8 @@ const GUARDS: readonly RegExp[] = [
   /^\.github\//,
   /^\.claude\//,
   /^CLAUDE\.md$/,
+  /^\.agents\//,
+  /^AGENTS\.md$/,
   /^tools\/review\//,
   /^scripts\/(gate|signoff|changed|function-limits|knip-strict|check-cycles|token-check|visual-check|test-rules)\./,
   /^scripts\/visual\//,

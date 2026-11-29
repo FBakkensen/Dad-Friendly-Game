@@ -11,3 +11,20 @@ prototypes/slice-1/proto.src.html
 
 # The pacing ledger is written by npm run lab:ledger, byte for byte (#554)
 docs/pacing-ledger.md
+
+# Vendored upstream Superpowers skills (obra/superpowers v7.0.2); project skills and .agents/rules/ stay formatted
+.agents/skills/brainstorming
+.agents/skills/diagnosing-superpowers
+.agents/skills/dispatching-parallel-agents
+.agents/skills/executing-plans
+.agents/skills/finishing-a-development-branch
+.agents/skills/receiving-code-review
+.agents/skills/requesting-code-review
+.agents/skills/subagent-driven-development
+.agents/skills/systematic-debugging
+.agents/skills/test-driven-development
+.agents/skills/using-git-worktrees
+.agents/skills/using-superpowers
+.agents/skills/verification-before-completion
+.agents/skills/writing-plans
+.agents/skills/writing-skills
