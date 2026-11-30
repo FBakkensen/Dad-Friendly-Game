@@ -2,9 +2,7 @@
 
 An idle mining game for a dad after the kids are asleep: a TypeScript PWA on Vite, with one Firestore save per Google account. How it plays is in `docs/DESIGN.md`. How it is built is in `docs/ARCHITECTURE.md`.
 
-The always-on rules for Antigravity live in `.agents/rules/`: `dad-friendly-game.md`, `dad-friendly-work.md`, `working-with-flemming.md`, `observable-saves.md`, and `superpowers.md`. `.agents/rules/lab.md` activates via glob when a strategy lab file is touched. (`.claude/rules/` and `CLAUDE.md` stay in sync for Claude Code and the CI `claude-review` workflow.) Flemming's decisions are in `docs/decisions.md`. Rules, decisions and what is learned live in this repo, never only in an account's memory or a chat (`working-with-flemming.md`).
-
-The Superpowers methodology (`obra/superpowers` v7.0.2) is vendored in `.agents/skills/` alongside the five project skills: `what-next` (picking work), `hill-climb` (scouting bugs, polish, and wild ideas into issues), `github-issues` (the issue graph, ideas, and the build order), `pixellab` (art), and `ship-sitting` (review, the PR, babysitting, and merge). `.agents/rules/superpowers.md` maps a sitting onto those skills and lists where the project differs. Read `.agents/skills/using-superpowers/references/antigravity-tools.md` for Antigravity tool mappings.
+The always-on rules are in `.agents/rules/`: `dad-friendly-game.md`, `dad-friendly-work.md`, `working-with-flemming.md`, `observable-saves.md`, and `superpowers.md`. `lab.md` loads via glob when a strategy lab file is read. (`.claude/rules/` and `CLAUDE.md` stay in sync for Claude Code and CI `claude-review`, guarded by `tools/review/agent-rules-sync.test.ts`.) Flemming's decisions are in `docs/decisions.md`. Rules, decisions and what is learned live in this repo, never only in an account's memory or a chat (`working-with-flemming.md`). The superpowers skills (`obra/superpowers` v7.0.2, vendored in `.agents/skills/`) are the dev workflow; `superpowers.md` maps a sitting onto its skills and lists where the project differs. The project skills in `.agents/skills/` only add what superpowers lacks: what-next (picking work), hill-climb (scouting bugs, polish, and wild ideas into issues), github-issues (the issue graph, ideas, and the build order), pixellab (art), and ship-sitting (review, the PR, babysitting, and merge).
 
 ## Commands
 
@@ -16,6 +14,7 @@ The Superpowers methodology (`obra/superpowers` v7.0.2) is vendored in `.agents/
 ## Antigravity sessions
 
 - **GitHub (`gh`):** The connected GitHub plugin exposes `gh` on `PATH` (both REST via `gh api` and GraphQL via `gh issue` / `gh pr`). Push to a feature branch and open a PR; never push directly to `main`.
+- **Node version:** `.nvmrc` pins Node 24 (`scripts/env-report.mjs --strict` checks it in the full gate). If the VM starts on an older Node, switch `/opt/nvm` to `.nvmrc`'s version before running `npm ci` or the full gate.
 - **Subagents & worktrees:** Work in place on the sitting's branch — no git worktrees (`.agents/rules/superpowers.md`). Always invoke subagents with `Workspace: "inherit"`.
 - **Task tracking:** Use a task artifact (`write_to_file` with `ArtifactMetadata`) for multi-step checklists, not `manage_task` (which manages background shell tasks). See `.agents/skills/using-superpowers/references/antigravity-tools.md`.
 - **PixelLab:** Follow `.agents/skills/pixellab/SKILL.md` (which reads `~/.gemini/pixellab.token` silently for HTTP JSON-RPC calls to `https://api.pixellab.ai/mcp` and enforces approval, cap, and ceiling rules). Never print or commit the token.

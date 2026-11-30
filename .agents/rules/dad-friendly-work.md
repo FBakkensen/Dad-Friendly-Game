@@ -5,17 +5,17 @@ description: Engineering, verification ladder, gate tiers, testing, and vertical
 
 # Dad-friendly work
 
-How we build is dad-friendly too. Superpowers (`.agents/skills/`) is the workflow (`superpowers.md`). This file adds what the project needs on top. Picking work and the stops while running a plan use the interview format: one question, three options, one recommended.
+How we build is dad-friendly too. The superpowers skills (`.agents/skills/`) are the workflow (`superpowers.md`). This file adds what the project needs on top. Picking work and the stops while running a plan use the interview format: one question, three options, one recommended.
 
 ## Sittings
 
 - One sitting produces one user-visible sliver. The game still boots. Next sitting starts from a running game.
 - Work is planned, split and ordered as vertical slices (Flemming, 14 Nov 2026: "This should be a general principle"): thin end-to-end pieces of the road-to-Mars game, the start of the game first. A slice is a stage on the road (#563). Every slice leaves the game playable on his phone, so he plays the beginning before the rest exists. Never a layer across the whole game that pays off only at the end. A slice is still built as slivers.
 - Chores (lint, folders, vendor setup) are not a sitting by themselves unless they unblock that same sliver, or the human picks them.
-- GitHub is the backbone: issues, PRs, and the dependency graph. An issue is a sliver: work worth its own sitting and PR. Use the `github-issues` skill.
+- GitHub is the backbone: issues, PRs, and the dependency graph. An issue is a sliver: work worth its own sitting and PR. Use the github-issues skill.
 - A sliver that resets the save (a version bump: the old save is set aside and a fresh mountain starts) says "Resets the save" in its issue and PR body before it is built, and in chat before the merge.
 - While Flemming is the only player, a save carries no backwards compatibility (14 Nov 2026: "we start fresh"). No migration, old-save grant or old-save test fixture is written. A new id, or a new key with a default, must not reset the save (`observable-saves.md` has what does).
-- The game is built in the road's order (#563), foundations first. An idea of Flemming's is recorded at once and gets an honest answer on what it needs first. It is never built just because it was said (`github-issues`, Ideas).
+- The game is built in the road's order (#563), foundations first. An idea of Flemming's is recorded at once and gets an honest answer on what it needs first. It is never built just because it was said (github-issues, Ideas).
 
 ## Docs
 
@@ -45,7 +45,7 @@ How we build is dad-friendly too. Superpowers (`.agents/skills/`) is the workflo
 - Briefs and plans quote this ladder rather than setting their own tiers. A full gate never proves a single fix.
 - A plan keeps each screen's browser checks green in the task that changes that screen, never in a later "fix the checks" task.
 - A full gate takes 10–14 minutes. Start it in the background and wait for it to finish. Never wrap it in `timeout`, and never poll it in a sleep loop.
-- Commit and push the sitting's branch as work lands (`AGENTS.md`). The `ship-sitting` skill has the details.
+- Commit and push the sitting's branch as work lands (`AGENTS.md`). The ship-sitting skill has the details.
 - Verify in a real browser with `npm run play` (`scripts/play.mjs`, Chrome through puppeteer-core): start from a named save, tap the fat target by selector or aria-label, and look at the phone shots. Read `log.txt` for the console, failed requests, and the save line. Any page error fails the run. `npm run play -- --help` lists the saves and actions.
 - `verification-before-completion` applies. The gate and `npm run play` are the evidence; code inspection alone never proves a sliver.
 - A surprise in real play (a field log, Flemming's own evening) becomes a named lab measure or a journey before the fix, so the fix is proven against it and it cannot come back unseen.
@@ -62,5 +62,5 @@ How we build is dad-friendly too. Superpowers (`.agents/skills/`) is the workflo
 
 ## Art and next work
 
-- PixelLab MCP generates assets. Ask first (credits are limited). Never placeholders. Use the `pixellab` skill.
-- When the human asks what next, what to build, or for improvement suggestions, use the `what-next` skill. Prefer unblocked GitHub issues on the road's current stage (#563) as the options. When the backlog is thin, or the human wants new ideas checked, run a round with the `hill-climb` skill first.
+- PixelLab MCP generates assets. Ask first (credits are limited). Never placeholders. Use the pixellab skill.
+- When the human asks what next, what to build, or for improvement suggestions, use the what-next skill. Prefer unblocked GitHub issues on the road's current stage (#563) as the options. When the backlog is thin, or the human wants new ideas checked, run a round with the hill-climb skill first.
