@@ -306,27 +306,24 @@ describe("the moves (rule 7.1, 7.9, 7.13)", () => {
     });
   });
 
-  it("values them at no income gain: the lab learns to order in #655", () => {
+  it("values buyVehicle with its staffed multi-good price and keeps order moves free", () => {
     fresh(() => {
       const context = { liveSeconds: 60, awaySeconds: 0 };
+      const start = mine(3, 0, 1, { kind: "unordered" });
       const value = valueOf(
-        mine(3, 0, 1, { kind: "unordered" }),
+        start,
         { kind: "buyVehicle", id: "horseWagon" },
         3600,
         context,
       );
-      expect(value.gainPerSec).toBe(0);
-      expect(value.cost).toBe(500);
-      expect(value.paybackSec).toBe(Infinity);
+      expect(value.cost).toBeGreaterThanOrEqual(500);
+      expect(value.price).toBeDefined();
       for (const kind of ["placeOrder", "holdOrder", "resumeOrder"] as const) {
-        expect(
-          valueOf(
-            mine(3, 0, 1, { kind: "unordered" }),
-            { kind },
-            3600,
-            context,
-          ),
-        ).toEqual({ gainPerSec: 0, cost: 0, paybackSec: Infinity });
+        expect(valueOf(start, { kind }, 3600, context)).toEqual({
+          gainPerSec: 0,
+          cost: 0,
+          paybackSec: Infinity,
+        });
       }
     });
   });

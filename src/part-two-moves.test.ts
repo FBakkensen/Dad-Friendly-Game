@@ -108,21 +108,18 @@ describe("part 2's buys as moves (#667)", () => {
     });
   });
 
-  it("adds no stone income: the lab's own planner weighs them (#667)", () => {
+  it("values kiln and expandStockyard with multi-good prices in valueOf (#805)", () => {
     partTwo(() => {
       const start = mine({});
       const context = { liveSeconds: 600, awaySeconds: 0 };
       const price = makerPrice(start, "kiln")[0]?.amount ?? 0;
-      expect(valueOf(start, KILN, 3600, context)).toEqual({
-        gainPerSec: 0,
-        cost: price,
-        paybackSec: Infinity,
-      });
-      expect(valueOf(start, EXPAND, 3600, context)).toEqual({
-        gainPerSec: 0,
-        cost: 0,
-        paybackSec: Infinity,
-      });
+      const kilnVal = valueOf(start, KILN, 3600, context);
+      expect(kilnVal.cost).toBeGreaterThanOrEqual(price);
+      expect(kilnVal.price).toBeDefined();
+      const expandVal = valueOf(start, EXPAND, 3600, context);
+      expect(expandVal.cost).toBeGreaterThan(0);
+      expect(expandVal.paybackSec).toBe(Infinity);
+      expect(expandVal.price).toBeDefined();
       // The stone price the lab records: the kiln's, and none for brick.
       expect(sticker(start, KILN)).toBe(price);
       expect(sticker(start, EXPAND)).toBe(0);

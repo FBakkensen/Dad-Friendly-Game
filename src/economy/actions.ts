@@ -53,7 +53,9 @@ import {
 } from "../makers";
 import {
   MAX_STOCKYARD_LEVEL,
+  expandPrice,
   expandStockyard,
+  priceFits,
   stockyardOpen,
 } from "../stockyard";
 import {
@@ -89,6 +91,7 @@ import {
   setOwned,
   tierById,
   tierCost,
+  tierGood,
   tierInPlay,
   type Tier,
   type TierId,
@@ -109,21 +112,31 @@ import {
   installResearch,
   researchAvailable,
   researchOpen,
+  researchPrice,
   researchReady,
   startResearch,
   type ResearchId,
 } from "../research";
-import { slice2Part2On } from "../part-switch";
+import { slice2Part1On, slice2Part2On } from "../part-switch";
 import {
   add,
-  priceAmount,
-  priceTotal,
   samePrice,
   stockMoved,
   UNSHOWN_PRICE,
   type Price,
   type Stock,
 } from "../stock";
+import {
+  valueExpandStockyard,
+  valueGraniteMachine,
+  valueMaker,
+  valueSinkShaft,
+  valueStartResearch,
+  valueTierSlice2,
+  valueVehicle,
+  type ActionValue,
+  type ValueContext,
+} from "./valuation";
 
 /**
  * One legal player move. A new kind has to be handled in `listActions`,
@@ -231,29 +244,7 @@ type OrderAction =
   | { readonly kind: "resumeOrder" }
   | { readonly kind: "buyVehicle"; readonly id: VehicleId };
 
-/**
- * How a player spends the horizon. The player type's schedule supplies it
- * (`src/lab/fresh-policies`, #172). The catalogue does not pick a dad of its own.
- */
-export type ValueContext = {
-  /** Seconds at the mountain in one cycle of the schedule. */
-  readonly liveSeconds: number;
-  /** Seconds away in that same cycle, before the away cap. */
-  readonly awaySeconds: number;
-};
-
-/** What `valueOf` says a move is worth. Payback is seconds. */
-export type ActionValue = {
-  /** Extra income, stones a second. */
-  readonly gainPerSec: number;
-  /** Stones to pay. A machine includes the workers it still needs. */
-  readonly cost: number;
-  /**
-   * Cookie Monster: `max(cost - pocket, 0) / income + cost / gain`.
-   * Infinite when the move does not raise the crew's speed.
-   */
-  readonly paybackSec: number;
-};
+export type { ActionValue, ValueContext };
 
 /**
  * Every move the rules allow right now, affordable or not. A buy you cannot
@@ -1062,12 +1053,88 @@ export function applyAction(
   return result.kind === "applied" ? result.mountain : mountain;
 }
 
+/** Multi-good sticker price of an action (empty for free moves or maxed upgrades). */
+export function actionPrice(mountain: Mountain, action: Action): Price {
+  switch (action.kind) {
+    case "buyTier": {
+      const tier = tierById(action.id);
+      const amount = tierCost(tier, owned(mountain, tier));
+      return amount > 0 ? [{ good: tierGood(action.id), amount }] : [];
+    }
+    case "buyUpgrade":
+      return upgradePrice(mountain, action.id) ?? [];
+    case "promote":
+      return promotePrice(mountain);
+    case "buyVehicle":
+      return vehiclePrice(mountain, action.id);
+    case "buyMaker":
+      return makerPrice(mountain, action.id);
+    case "expandStockyard":
+      return expandPrice(mountain);
+    case "sinkShaft":
+      return shaftPrice(action.level);
+    case "buyGraniteMachine": {
+      const tier = tierById(action.id);
+      let amount = 0;
+      for (let i = 0; i < action.count; i += 1) {
+        amount += tierCost(tier, owned(mountain, tier) + i);
+      }
+      return amount > 0 ? [{ good: tierGood(action.id), amount }] : [];
+    }
+    case "startResearch":
+      return researchPrice(action.id);
+    case "station":
+    case "send":
+    case "recall":
+    case "fixTrouble":
+    case "placeOrder":
+    case "holdOrder":
+    case "resumeOrder":
+    case "placeWorker":
+    case "freeWorker":
+    case "assignHoist":
+    case "unassignHoist":
+    case "cancelResearch":
+    case "installResearch":
+      return [];
+    /* v8 ignore next 3 -- exhaustiveness guard, unreachable */
+    default: {
+      const unexpected: never = action;
+      return unexpected;
+    }
+  }
+}
+
+function expandUnblocksSpend(
+  mountain: Mountain,
+  expanded: Mountain,
+  horizon: number,
+  context: ValueContext,
+  now: number,
+): boolean {
+  for (const other of listActions(mountain, now)) {
+    if (other.kind === "expandStockyard" || other.kind === "startResearch") {
+      continue;
+    }
+    const price = actionPrice(mountain, other);
+    if (price.length === 0 || priceFits(mountain, price)) {
+      continue;
+    }
+    if (
+      priceFits(expanded, price) &&
+      valueOf(mountain, other, horizon, context, now).gainPerSec > 0
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /**
- * Values a move from income before and after. Income mixes the unrounded
- * crew and away pay from the same factor as
- * `accrueAway`, weighted by `context`. No second copy of the upgrade maths.
- * A machine's cost includes the workers it still needs. `horizon` is
- * seconds: an expedition's finds are spread across it.
+ * Values a move from income before and after. Under Slice 2 Part 1, all
+ * good-costing spends share one multi-good Cookie Monster payback clock
+ * (`src/economy/valuation.ts`). Legacy pre-Slice-2 `buyTier`, upgrades, and
+ * engineer moves keep their original rate-delta valuation.
  */
 export function valueOf(
   mountain: Mountain,
@@ -1078,7 +1145,9 @@ export function valueOf(
 ): ActionValue {
   switch (action.kind) {
     case "buyTier":
-      return valueTier(mountain, action.id, context);
+      return slice2Part1On()
+        ? valueTierSlice2(mountain, action.id)
+        : valueTier(mountain, action.id, context);
     case "buyUpgrade":
       return valueUpgrade(mountain, action.id, context);
     case "promote":
@@ -1108,26 +1177,19 @@ export function valueOf(
     case "placeOrder":
     case "holdOrder":
     case "resumeOrder":
-    case "startResearch":
     case "cancelResearch":
     case "installResearch":
       return { gainPerSec: 0, cost: 0, paybackSec: Infinity };
+    case "startResearch":
+      return valueStartResearch(mountain, action.id);
     case "buyVehicle":
-      // Transport raises no income: the lab learns what it is worth (#655).
-      return {
-        gainPerSec: 0,
-        cost: priceAmount(vehiclePrice(mountain, action.id), "stones"),
-        paybackSec: Infinity,
-      };
+      return valueVehicle(mountain, action.id);
     case "buyMaker":
-      // A maker raises no stone income: the lab learns what its output is worth (#667, #771).
-      return {
-        gainPerSec: 0,
-        cost: priceTotal(makerPrice(mountain, action.id)),
-        paybackSec: Infinity,
-      };
+      return valueMaker(mountain, action.id);
     case "expandStockyard":
-      return { gainPerSec: 0, cost: 0, paybackSec: Infinity };
+      return valueExpandStockyard(mountain, context, (expanded) =>
+        expandUnblocksSpend(mountain, expanded, horizon, context, now),
+      );
     case "placeWorker":
     case "freeWorker":
       // Free and instant: worth what the line gains (a driver adds none).
@@ -1138,14 +1200,14 @@ export function valueOf(
         context,
       );
     case "sinkShaft":
-      // Neither raises stone income: the lab learns what the deeper level is worth (#675, #770).
-      return {
-        gainPerSec: 0,
-        cost: priceAmount(shaftPrice(action.level), "stones"),
-        paybackSec: Infinity,
-      };
+      return valueSinkShaft(mountain, action.level);
     case "buyGraniteMachine":
-      return { gainPerSec: 0, cost: 0, paybackSec: Infinity };
+      return valueGraniteMachine(
+        mountain,
+        action.id,
+        action.count,
+        action.level,
+      );
     case "assignHoist":
     case "unassignHoist":
       // Free and instant: the lab learns what a hoist's place is worth (#675, ruling 15).

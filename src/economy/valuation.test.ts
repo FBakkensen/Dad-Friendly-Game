@@ -188,3 +188,650 @@ describe("valuation steady-state helpers", () => {
     ]);
   });
 });
+
+import { valueOf, type ValueContext } from "./actions";
+import { NO_GRANITE_PILES, NO_LEVEL_MACHINES } from "../mine-levels";
+
+const SCHEDULE: ValueContext = {
+  liveSeconds: 10 * 60,
+  awaySeconds: 12 * 60 * 60 - 10 * 60,
+};
+
+const LIVE_ONLY: ValueContext = {
+  liveSeconds: 10 * 60,
+  awaySeconds: 0,
+};
+
+function levelState(
+  machines: Partial<typeof NO_LEVEL_MACHINES> = {},
+): {
+  readonly machines: typeof NO_LEVEL_MACHINES;
+  readonly piles: typeof NO_GRANITE_PILES;
+} {
+  return {
+    machines: { ...NO_LEVEL_MACHINES, ...machines },
+    piles: { ...NO_GRANITE_PILES },
+  };
+}
+
+describe("valueOf unified multi-good spend scoring", () => {
+  it("gives buyVehicle:horseWagon finite payback when mine digs more than fleet carries, beating transport-capped machines", () => {
+    withFactors(PLAY_FACTORS, () => {
+      // Mine digs far more than 1 horse wagon (5/s) can carry.
+      const capped = slice2Mine({
+        stock: { ...EMPTY_STOCK, stones: 10_000 },
+      });
+      const wagon = valueOf(
+        capped,
+        { kind: "buyVehicle", id: "horseWagon" },
+        3600,
+        SCHEDULE,
+      );
+      const drill = valueOf(
+        capped,
+        { kind: "buyTier", id: "drill" },
+        3600,
+        SCHEDULE,
+      );
+      expect(wagon.gainPerSec).toBeGreaterThan(0);
+      expect(Number.isFinite(wagon.paybackSec)).toBe(true);
+      expect(wagon.price).toBeDefined();
+      expect(wagon.affordable).toBe(true);
+      expect(wagon.waitToAffordSec).toBe(0);
+      expect(drill.gainPerSec).toBe(0);
+      expect(drill.paybackSec).toBe(Infinity);
+      expect(wagon.paybackSec).toBeLessThan(drill.paybackSec);
+
+      // When fleet far exceeds mine digging and no building is transport-limited,
+      // another horse wagon adds 0 value.
+      const plentyFleet = slice2Mine({
+        operational: ["lightTower", "warehouse", "foundry", "researchLab"],
+        owned: {
+          ...createMountain().owned,
+          helper: 30,
+          cart: 0,
+          hoist: 0,
+          drill: 0,
+        },
+        fleet: { horseWagon: 20, truck: 0 },
+        jobs: {
+          ...NO_JOBS,
+          drilling: 1,
+          haulage: 1,
+          hoisting: 1,
+          driving: 20,
+        },
+      });
+      const idleWagon = valueOf(
+        plentyFleet,
+        { kind: "buyVehicle", id: "horseWagon" },
+        3600,
+        LIVE_ONLY,
+      );
+      expect(idleWagon.gainPerSec).toBe(0);
+      expect(idleWagon.paybackSec).toBe(Infinity);
+    });
+  });
+
+  it("evaluates buyTier:helper on the best open job under Slice 2", () => {
+    withFactors(PLAY_FACTORS, () => {
+      // Drilling is the bottleneck while haulage, hoisting, and fleet have spare capacity.
+      const needsDriller = slice2Mine({
+        owned: {
+          ...createMountain().owned,
+          helper: 10,
+          cart: 2,
+          hoist: 2,
+          drill: 0,
+        },
+        fleet: { horseWagon: 10, truck: 0 },
+        jobs: {
+          ...NO_JOBS,
+          drilling: 1,
+          haulage: 3,
+          hoisting: 3,
+          driving: 3,
+        },
+        stock: { ...EMPTY_STOCK, stones: 5_000 },
+      });
+      const hire = valueOf(
+        needsDriller,
+        { kind: "buyTier", id: "helper" },
+        3600,
+        SCHEDULE,
+      );
+      expect(hire.gainPerSec).toBeGreaterThan(0);
+      expect(Number.isFinite(hire.paybackSec)).toBe(true);
+
+      // When every vehicle already has a driver and fleet caps the mine with no
+      // building needing builders, hiring a helper cannot improve anything.
+      const stuckOnFleet = slice2Mine({
+        operational: ["lightTower", "warehouse", "foundry", "researchLab"],
+        fleet: { horseWagon: 1, truck: 0 },
+        jobs: {
+          ...NO_JOBS,
+          drilling: 3,
+          haulage: 3,
+          hoisting: 3,
+          driving: 1,
+        },
+      });
+      const stuckHire = valueOf(
+        stuckOnFleet,
+        { kind: "buyTier", id: "helper" },
+        3600,
+        LIVE_ONLY,
+      );
+      expect(stuckHire.gainPerSec).toBe(0);
+      expect(stuckHire.paybackSec).toBe(Infinity);
+    });
+  });
+
+  it("values buyMaker (kiln, saw, glassworks, partsPress, precisionAssembly) when helpful and 0 when not", () => {
+    withFactors(PLAY_FACTORS, () => {
+      // Kiln: lightTower is operational -> next building is warehouse (needs brick).
+      const litMine = slice2Mine({
+        operational: ["lightTower"],
+        owned: {
+          ...createMountain().owned,
+          helper: 20,
+          cart: 2,
+          hoist: 2,
+          drill: 2,
+        },
+        fleet: { horseWagon: 10, truck: 0 },
+        jobs: {
+          ...NO_JOBS,
+          drilling: 3,
+          haulage: 3,
+          hoisting: 3,
+          driving: 10,
+          building: 1,
+        },
+        stock: { ...EMPTY_STOCK, stones: 50_000 },
+      });
+      const kilnVal = valueOf(
+        litMine,
+        { kind: "buyMaker", id: "kiln" },
+        3600,
+        SCHEDULE,
+      );
+      expect(kilnVal.gainPerSec).toBeGreaterThan(0);
+      expect(Number.isFinite(kilnVal.paybackSec)).toBe(true);
+
+      // Kiln when no building ahead needs brick (all buildings done): 0 / Infinity.
+      const allBuiltKiln = valueOf(
+        {
+          ...litMine,
+          operational: ["lightTower", "warehouse", "foundry", "researchLab"],
+        },
+        { kind: "buyMaker", id: "kiln" },
+        3600,
+        LIVE_ONLY,
+      );
+      expect(allBuiltKiln.gainPerSec).toBe(0);
+      expect(allBuiltKiln.paybackSec).toBe(Infinity);
+
+      // Kiln when Granite is open & idle so buildingSeconds is Infinity (tests madeSeconds fallback).
+      const foundryWithIdleGranite = slice2Mine({
+        operational: ["lightTower", "warehouse"],
+        owned: {
+          ...createMountain().owned,
+          helper: 25,
+          cart: 2,
+          hoist: 2,
+          drill: 2,
+        },
+        fleet: { horseWagon: 10, truck: 0 },
+        makers: { ...createMountain().makers, kiln: 1 },
+        mineLevels: {
+          granite: levelState(),
+        },
+        jobs: {
+          ...NO_JOBS,
+          drilling: 3,
+          haulage: 3,
+          hoisting: 3,
+          driving: 10,
+          kilns: 1,
+          building: 1,
+        },
+        stock: { ...EMPTY_STOCK, stones: 100_000 },
+      });
+      const kilnIdleGranite = valueOf(
+        foundryWithIdleGranite,
+        { kind: "buyMaker", id: "kiln" },
+        3600,
+        SCHEDULE,
+      );
+      expect(kilnIdleGranite.gainPerSec).toBeGreaterThan(0);
+      expect(Number.isFinite(kilnIdleGranite.paybackSec)).toBe(true);
+
+      // Saw on open idle Granite while Foundry needs cutStone (bootstrap chain).
+      const sawVal = valueOf(
+        foundryWithIdleGranite,
+        { kind: "buyMaker", id: "saw" },
+        3600,
+        SCHEDULE,
+      );
+      expect(sawVal.gainPerSec).toBeGreaterThan(0);
+      expect(Number.isFinite(sawVal.paybackSec)).toBe(true);
+
+      // Glassworks on open idle Crystal while Research Lab needs parts (chains precisionAssembly).
+      const crystalReady = slice2Mine({
+        operational: ["lightTower", "warehouse", "foundry"],
+        owned: {
+          ...createMountain().owned,
+          helper: 80,
+          cart: 10,
+          hoist: 10,
+          drill: 10,
+        },
+        fleet: { horseWagon: 0, truck: 25 },
+        makers: { ...createMountain().makers, kiln: 6, saw: 4, partsPress: 1 },
+        mineLevels: {
+          granite: levelState({ drill: 2, cart: 2 }),
+          crystal: levelState(),
+        },
+        jobs: {
+          ...NO_JOBS,
+          drilling: 18,
+          haulage: 10,
+          hoisting: 10,
+          driving: 25,
+          kilns: 6,
+          saws: 4,
+          graniteDrilling: 6,
+          graniteHaulage: 4,
+          partsPress: 2,
+          building: 4,
+        },
+        stock: {
+          ...EMPTY_STOCK,
+          stones: 1_000_000,
+          brick: 500_000,
+          cutStone: 500_000,
+        },
+      });
+      const glassVal = valueOf(
+        crystalReady,
+        { kind: "buyMaker", id: "glassworks" },
+        3600,
+        SCHEDULE,
+      );
+      expect(glassVal.gainPerSec).toBeGreaterThan(0);
+      expect(Number.isFinite(glassVal.paybackSec)).toBe(true);
+
+      // Parts Press gets finite payback when Research Lab needs parts and brick/cutStone surplus exists.
+      const pressVal = valueOf(
+        crystalReady,
+        { kind: "buyMaker", id: "partsPress" },
+        3600,
+        SCHEDULE,
+      );
+      expect(pressVal.gainPerSec).toBeGreaterThan(0);
+      expect(Number.isFinite(pressVal.paybackSec)).toBe(true);
+    });
+  });
+
+  it("values expandStockyard on away-cap relief and capped-spend unblock, and 0 when neither applies", () => {
+    withFactors(PLAY_FACTORS, () => {
+      // Stockyard open (lightTower operational), warehouse needs stones & brick.
+      // Near-full brick stockpile will cap during 11h50m away time -> finite payback.
+      const nearFull = slice2Mine({
+        operational: ["lightTower"],
+        owned: {
+          ...createMountain().owned,
+          helper: 25,
+          cart: 2,
+          hoist: 2,
+          drill: 2,
+        },
+        fleet: { horseWagon: 15, truck: 0 },
+        makers: { ...createMountain().makers, kiln: 5 },
+        jobs: {
+          ...NO_JOBS,
+          drilling: 4,
+          haulage: 4,
+          hoisting: 4,
+          driving: 15,
+          kilns: 5,
+          building: 1,
+        },
+        stock: { ...EMPTY_STOCK, stones: 5_900_000, brick: 950_000 },
+      });
+      const awayExpand = valueOf(
+        nearFull,
+        { kind: "expandStockyard" },
+        3600,
+        SCHEDULE,
+      );
+      expect(awayExpand.gainPerSec).toBeGreaterThan(0);
+      expect(Number.isFinite(awayExpand.paybackSec)).toBe(true);
+
+      // With awaySeconds = 0 and low stock, nothing caps and no spend exceeds room -> 0 / Infinity.
+      const lowStock = {
+        ...nearFull,
+        stock: { ...EMPTY_STOCK, stones: 1_000, brick: 200_000 },
+      };
+      const noNeed = valueOf(
+        lowStock,
+        { kind: "expandStockyard" },
+        3600,
+        LIVE_ONLY,
+      );
+      expect(noNeed.gainPerSec).toBe(0);
+      expect(noNeed.paybackSec).toBe(Infinity);
+
+      // Unblocks a capped spend: with 45 horse wagons owned on a transport-capped
+      // mine, the next horse wagon costs ~13M stones (exceeds level-0 stockyard
+      // room of 6M stones before Warehouse) and fits after expanding (18M stones).
+      const needsRoomForWagon = slice2Mine({
+        operational: ["lightTower"],
+        owned: {
+          ...createMountain().owned,
+          helper: 80,
+          cart: 10,
+          hoist: 10,
+          drill: 10,
+        },
+        fleet: { horseWagon: 45, truck: 0 },
+        makers: { ...createMountain().makers, kiln: 3 },
+        jobs: {
+          ...NO_JOBS,
+          drilling: 18,
+          haulage: 10,
+          hoisting: 10,
+          driving: 20,
+          kilns: 3,
+          building: 1,
+        },
+        stock: { ...EMPTY_STOCK, stones: 1_000, brick: 200_000 },
+      });
+      const unblockExpand = valueOf(
+        needsRoomForWagon,
+        { kind: "expandStockyard" },
+        3600,
+        LIVE_ONLY,
+      );
+      expect(unblockExpand.gainPerSec).toBeGreaterThan(0);
+      expect(Number.isFinite(unblockExpand.paybackSec)).toBe(true);
+
+      // startResearch skips priceFits, so a research project exceeding stockpileRoom
+      // must NOT by itself give expandStockyard finite value.
+      const researchOnlyOverRoom = slice2Mine({
+        operational: ["lightTower", "warehouse", "foundry", "researchLab"],
+        stockyard: 0,
+        owned: {
+          ...createMountain().owned,
+          helper: 40,
+          cart: 0,
+          hoist: 2,
+          drill: 2,
+        },
+        fleet: { horseWagon: 0, truck: 1 },
+        makers: {
+          ...createMountain().makers,
+          kiln: 1,
+          saw: 1,
+          glassworks: 1,
+          precisionAssembly: 1,
+        },
+        mineLevels: {
+          granite: levelState(),
+          crystal: levelState(),
+        },
+        jobs: {
+          ...NO_JOBS,
+          drilling: 6,
+          haulage: 6,
+          hoisting: 2,
+          driving: 1,
+          kilns: 1,
+          saws: 1,
+          glassworks: 2,
+          precisionAssembly: 3,
+          graniteDrilling: 2,
+          graniteHaulage: 2,
+          crystalDrilling: 2,
+          crystalHaulage: 2,
+        },
+        stock: { ...EMPTY_STOCK, stones: 1_000, brick: 200_000 },
+      });
+      const researchNoUnblock = valueOf(
+        researchOnlyOverRoom,
+        { kind: "expandStockyard" },
+        3600,
+        LIVE_ONLY,
+      );
+      expect(researchNoUnblock.gainPerSec).toBe(0);
+      expect(researchNoUnblock.paybackSec).toBe(Infinity);
+    });
+  });
+
+  it("values sinkShaft for Granite and Crystal when needed and 0 when not needed", () => {
+    withFactors(PLAY_FACTORS, () => {
+      // After Warehouse, next building is Foundry (needs cutStone) -> Granite shaft has real value.
+      const preFoundry = slice2Mine({
+        operational: ["lightTower", "warehouse"],
+        stockyard: 1,
+        owned: {
+          ...createMountain().owned,
+          helper: 25,
+          cart: 2,
+          hoist: 2,
+          drill: 2,
+        },
+        fleet: { horseWagon: 15, truck: 0 },
+        makers: { ...createMountain().makers, kiln: 4 },
+        jobs: {
+          ...NO_JOBS,
+          drilling: 4,
+          haulage: 4,
+          hoisting: 4,
+          driving: 15,
+          kilns: 4,
+          building: 1,
+        },
+        stock: { ...EMPTY_STOCK, stones: 10_000_000, brick: 500_000 },
+      });
+      const graniteShaft = valueOf(
+        preFoundry,
+        { kind: "sinkShaft" },
+        3600,
+        SCHEDULE,
+      );
+      expect(graniteShaft.gainPerSec).toBeGreaterThan(0);
+      expect(Number.isFinite(graniteShaft.paybackSec)).toBe(true);
+
+      // Before Warehouse is built, next building is Warehouse (no cutStone) -> 0 / Infinity.
+      const preWarehouse = {
+        ...preFoundry,
+        operational: ["lightTower"] as const,
+      };
+      const earlyShaft = valueOf(
+        preWarehouse,
+        { kind: "sinkShaft" },
+        3600,
+        LIVE_ONLY,
+      );
+      expect(earlyShaft.gainPerSec).toBe(0);
+      expect(earlyShaft.paybackSec).toBe(Infinity);
+
+      // After Foundry, Research Lab needs parts -> Crystal shaft has real value.
+      const preLab = slice2Mine({
+        operational: ["lightTower", "warehouse", "foundry"],
+        stockyard: 2,
+        owned: {
+          ...createMountain().owned,
+          helper: 40,
+          cart: 4,
+          hoist: 4,
+          drill: 4,
+        },
+        fleet: { horseWagon: 0, truck: 15 },
+        makers: { ...createMountain().makers, kiln: 4, saw: 4, partsPress: 1 },
+        mineLevels: {
+          granite: levelState({ drill: 2, cart: 2 }),
+        },
+        jobs: {
+          ...NO_JOBS,
+          drilling: 4,
+          haulage: 4,
+          hoisting: 4,
+          driving: 15,
+          kilns: 4,
+          saws: 4,
+          graniteDrilling: 4,
+          graniteHaulage: 4,
+          partsPress: 2,
+          building: 2,
+        },
+        stock: {
+          ...EMPTY_STOCK,
+          stones: 5_000_000,
+          brick: 2_000_000,
+          cutStone: 2_000_000,
+        },
+      });
+      const crystalShaft = valueOf(
+        preLab,
+        { kind: "sinkShaft", level: "crystal" },
+        3600,
+        SCHEDULE,
+      );
+      expect(crystalShaft.gainPerSec).toBeGreaterThan(0);
+      expect(Number.isFinite(crystalShaft.paybackSec)).toBe(true);
+    });
+  });
+
+  it("values buyGraniteMachine when it raises Granite output and 0 when bottlenecked elsewhere", () => {
+    withFactors(PLAY_FACTORS, () => {
+      const graniteNeedsDrill = slice2Mine({
+        operational: ["lightTower", "warehouse"],
+        owned: {
+          ...createMountain().owned,
+          helper: 35,
+          cart: 4,
+          hoist: 6,
+          drill: 2,
+        },
+        fleet: { horseWagon: 0, truck: 10 },
+        makers: { ...createMountain().makers, kiln: 2, saw: 4 },
+        mineLevels: {
+          granite: levelState({ cart: 3 }),
+        },
+        jobs: {
+          ...NO_JOBS,
+          drilling: 3,
+          haulage: 3,
+          hoisting: 6,
+          driving: 10,
+          kilns: 2,
+          saws: 4,
+          graniteDrilling: 1,
+          graniteHaulage: 3,
+          building: 2,
+        },
+        stock: { ...EMPTY_STOCK, stones: 500_000 },
+      });
+      const drillVal = valueOf(
+        graniteNeedsDrill,
+        { kind: "buyGraniteMachine", id: "drill", count: 1 },
+        3600,
+        SCHEDULE,
+      );
+      expect(drillVal.gainPerSec).toBeGreaterThan(0);
+      expect(Number.isFinite(drillVal.paybackSec)).toBe(true);
+
+      // When hoist is pinned to topsoil only (0 lift on Granite), a Granite drill adds 0.
+      const hoistBlocked: Mountain = {
+        ...graniteNeedsDrill,
+        cages: {
+          ...createMountain().cages,
+          assigned: { topsoil: 6, granite: 0, crystal: 0 },
+        },
+      };
+      const blockedVal = valueOf(
+        hoistBlocked,
+        { kind: "buyGraniteMachine", id: "drill", count: 1 },
+        3600,
+        LIVE_ONLY,
+      );
+      expect(blockedVal.gainPerSec).toBe(0);
+      expect(blockedVal.paybackSec).toBe(Infinity);
+    });
+  });
+
+  it("values startResearch with transport delivery wait when helpful and 0 when unhelpful", () => {
+    withFactors(PLAY_FACTORS, () => {
+      // Research Lab open, all 5 goods flowing, and mine is transport-capped -> heavyCouplings (+40% transport) helps!
+      const labMine = slice2Mine({
+        operational: ["lightTower", "warehouse", "foundry", "researchLab"],
+        stockyard: 3,
+        owned: {
+          ...createMountain().owned,
+          helper: 90,
+          cart: 0,
+          hoist: 10,
+          drill: 10,
+        },
+        fleet: { horseWagon: 0, truck: 2 },
+        makers: {
+          ...createMountain().makers,
+          kiln: 3,
+          saw: 3,
+          glassworks: 2,
+          precisionAssembly: 1,
+        },
+        mineLevels: {
+          granite: levelState({ drill: 2 }),
+          crystal: levelState({ drill: 2 }),
+        },
+        jobs: {
+          ...NO_JOBS,
+          drilling: 18,
+          haulage: 18,
+          hoisting: 10,
+          driving: 2,
+          kilns: 3,
+          saws: 3,
+          glassworks: 4,
+          precisionAssembly: 3,
+          graniteDrilling: 6,
+          graniteHaulage: 6,
+          crystalDrilling: 6,
+          crystalHaulage: 6,
+        },
+        stock: {
+          ...EMPTY_STOCK,
+          stones: 20_000_000,
+          brick: 20_000_000,
+          cutStone: 20_000_000,
+          glass: 20_000_000,
+          parts: 2_000_000,
+        },
+      });
+      const couplings = valueOf(
+        labMine,
+        { kind: "startResearch", id: "heavyCouplings" },
+        3600,
+        SCHEDULE,
+      );
+      expect(couplings.gainPerSec).toBeGreaterThan(0);
+      expect(Number.isFinite(couplings.paybackSec)).toBe(true);
+      // Even when stock covers the research price, waitToAffordSec includes Transport delivery time.
+      expect(couplings.waitToAffordSec).toBeGreaterThan(0);
+
+      // ironRails boosts carts & locomotives only; with 0 carts and 0 trains, it changes nothing.
+      const rails = valueOf(
+        labMine,
+        { kind: "startResearch", id: "ironRails" },
+        3600,
+        LIVE_ONLY,
+      );
+      expect(rails.gainPerSec).toBe(0);
+      expect(rails.paybackSec).toBe(Infinity);
+    });
+  });
+});

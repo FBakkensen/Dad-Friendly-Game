@@ -4,25 +4,92 @@ import {
   placeOrder,
   resumeOrder,
 } from "../city";
+import { buyCrew, tierLocked } from "../crew";
 import { activeFactors } from "./factors";
-import { makerRate } from "../makers";
-import { openLevels, type MineLevelId } from "../mine-levels";
+import {
+  buyMaker,
+  makerJob,
+  makerOpen,
+  makerPrice,
+  makerRate,
+  makerWorkersPerUnit,
+  type MakerId,
+} from "../makers";
+import {
+  crystalOpen,
+  graniteOpen,
+  openDeeperLevel,
+  openLevels,
+  shaftPrice,
+  sinkShaft,
+  withLevelMachine,
+  type DeeperLevelId,
+  type LevelMachineId,
+  type MineLevelId,
+} from "../mine-levels";
 import { steadyIncome, steadyLevels } from "../mine-piles";
 import type { Mountain } from "../mountain";
 import { slice2Part1On } from "../part-switch";
+import { effectiveRates, paidAwayMs } from "../rates";
+import {
+  researchAvailable,
+  researchDone,
+  researchPrice,
+  type ResearchId,
+} from "../research";
 import {
   slice2GrossRockRate,
   slice2OrderRates,
   slice2SteadyIncome,
 } from "../slice2-flow";
-import { GOOD_IDS, type GoodId, type Price, type Stock } from "../stock";
-import { secondsToFinish } from "../transport";
+import {
+  GOOD_IDS,
+  pay as payStock,
+  priceAmount,
+  priceTotal,
+  type GoodId,
+  type Price,
+  type Stock,
+} from "../stock";
+import {
+  MAX_STOCKYARD_LEVEL,
+  deadStockpiles,
+  expandPrice,
+  expandStockyard,
+  stockpileRoom,
+  stockyardOpen,
+} from "../stockyard";
+import {
+  machineStaff,
+  tierById,
+  tierCost,
+  tierGood,
+  type TierId,
+} from "../tiers";
+import {
+  buyVehicle,
+  fleetRate,
+  secondsToFinish,
+  vehicleOpen,
+  vehiclePrice,
+  type VehicleId,
+} from "../transport";
+import {
+  JOB_IDS,
+  LEVEL_JOBS,
+  STAGE_JOB,
+  freeWorkers,
+  jobOpen,
+  jobRoom,
+  placeWorker,
+  type JobId,
+} from "../workforce";
 
 /**
- * Shared steady-state economy valuation helpers (#805). Imported by
- * `src/economy/actions.ts` (`valueOf`) and re-exported by `src/lab/fresh-kit.ts`
- * so simulated play and lab spend scoring read the same steady-state model
- * without an import cycle.
+ * Shared steady-state economy valuation helpers and unified multi-good spend
+ * scoring (#805). Imported by `src/economy/actions.ts` (`valueOf`) and
+ * re-exported by `src/lab/fresh-kit.ts` so simulated play and lab spend
+ * scoring read the same steady-state model without an import cycle.
  */
 
 /** How a player spends the horizon. The player type's schedule supplies it. */
@@ -342,4 +409,604 @@ export function combinePrices(...prices: readonly Price[]): Price {
     }
   }
   return order.map((good) => ({ good, amount: totals.get(good) ?? 0 }));
+}
+
+// ---------------------------------------------------------------------------
+// Unified multi-good spend valuation (#805)
+
+function helperCostFor(ownedHelpers: number, count: number): number {
+  const helper = tierById("helper");
+  let cost = 0;
+  for (let extra = 0; extra < count; extra += 1) {
+    cost += tierCost(helper, ownedHelpers + extra);
+  }
+  return cost;
+}
+
+function tierUnitPrice(mountain: Mountain, id: TierId, count = 1): Price {
+  const tier = tierById(id);
+  let amount = 0;
+  for (let i = 0; i < count; i += 1) {
+    amount += tierCost(tier, mountain.owned[id] + i);
+  }
+  return amount > 0 ? [{ good: tierGood(id), amount }] : [];
+}
+
+function hireAndPlace(
+  state: Mountain,
+  job: JobId,
+  needed: number,
+  toHire: number,
+): Mountain {
+  let next = state;
+  for (let i = 0; i < toHire; i += 1) {
+    next = buyCrew(next, "helper");
+  }
+  return needed > 0 ? placeWorker(next, job, needed) : next;
+}
+
+function staffPlan(
+  mountain: Mountain,
+  needed: number,
+): { readonly toHire: number; readonly staffPrice: Price } {
+  const toHire = Math.max(0, needed - freeWorkers(mountain));
+  const stones = helperCostFor(mountain.owned.helper, toHire);
+  return {
+    toHire,
+    staffPrice: stones > 0 ? [{ good: "stones", amount: stones }] : [],
+  };
+}
+
+function zeroSpendValue(
+  mountain: Mountain,
+  price: Price,
+  waitOverrideSec?: number,
+  earnOverrideSec?: number,
+): ActionValue {
+  return {
+    gainPerSec: 0,
+    cost: priceTotal(price),
+    paybackSec: Infinity,
+    price,
+    waitToAffordSec: waitOverrideSec ?? waitSeconds(mountain, price),
+    earnSec: earnOverrideSec ?? priceEarnSeconds(mountain, price),
+    affordable: coversPrice(mountain, price, 1),
+  };
+}
+
+function isStoneOnly(price: Price): boolean {
+  return price.length > 0 && price.every((line) => line.good === "stones");
+}
+
+function throughputPaybackSec(
+  evalPrice: Price,
+  base: number,
+  gain: number,
+  waitSec: number,
+  earnSec: number,
+): number {
+  if (!(gain > RATE_DUST)) {
+    return Infinity;
+  }
+  if (isStoneOnly(evalPrice)) {
+    const stones = priceAmount(evalPrice, "stones");
+    return stones > 0 ? waitSec + stones / gain : Infinity;
+  }
+  if (base > RATE_DUST && Number.isFinite(earnSec) && earnSec > 0) {
+    return waitSec + earnSec * (base / gain);
+  }
+  return Infinity;
+}
+
+function buildingPaybackSec(
+  rich: Mountain,
+  bought: Mountain,
+  waitSec: number,
+  earnSec: number,
+  affordable: boolean,
+): number {
+  const tBefore = buildingSeconds(rich);
+  const tAfter = buildingSeconds(bought);
+  const bothInf = tBefore === Infinity && tAfter === Infinity;
+  const saved = bothInf
+    ? secondsSooner(madeSeconds(rich), madeSeconds(bought))
+    : secondsSooner(tBefore, tAfter);
+  if (saved === Infinity) {
+    if (!affordable && !Number.isFinite(earnSec)) {
+      return Infinity;
+    }
+    return waitSec + Math.max(1, Number.isFinite(earnSec) ? earnSec : 0);
+  }
+  if (!(saved > RATE_DUST) || !Number.isFinite(earnSec) || !(earnSec > 0)) {
+    return Infinity;
+  }
+  const effectiveAfter = bothInf ? madeSeconds(bought) : tAfter;
+  const paybackAfterBuy =
+    effectiveAfter > 0 ? earnSec * (effectiveAfter / saved) : Math.max(1, earnSec);
+  return waitSec + paybackAfterBuy;
+}
+
+type ChannelEval = {
+  readonly mountain: Mountain;
+  readonly actionPrice: Price;
+  readonly evalPrice: Price;
+  readonly applyBundle: (base: Mountain) => Mountain;
+  readonly waitOverrideSec?: number;
+  readonly earnOverrideSec?: number;
+};
+
+function evaluateChannels(input: ChannelEval): ActionValue {
+  const { mountain, actionPrice, evalPrice, applyBundle } = input;
+  const cost = priceTotal(actionPrice);
+  const affordable = coversPrice(mountain, actionPrice, 1);
+  const waitSec = input.waitOverrideSec ?? waitSeconds(mountain, actionPrice);
+  const earnSec =
+    input.earnOverrideSec ?? priceEarnSeconds(mountain, evalPrice);
+  const base = grossRockThroughput(mountain);
+  const gain = grossRockThroughput(applyBundle(funded(mountain))) - base;
+  const tPayback = throughputPaybackSec(
+    evalPrice,
+    base,
+    gain,
+    waitSec,
+    earnSec,
+  );
+  const target = forBuilding(mountain);
+  const rich = withPocket(target, evalPrice);
+  const bPayback = buildingPaybackSec(
+    rich,
+    applyBundle(rich),
+    waitSec,
+    earnSec,
+    affordable,
+  );
+  const paybackSec = Math.min(tPayback, bPayback);
+  if (!Number.isFinite(paybackSec)) {
+    return {
+      gainPerSec: 0,
+      cost,
+      paybackSec: Infinity,
+      price: actionPrice,
+      waitToAffordSec: waitSec,
+      earnSec,
+      affordable,
+    };
+  }
+  const paybackAfterBuy = Math.max(0, paybackSec - waitSec);
+  const gainPerSec =
+    tPayback <= bPayback && gain > RATE_DUST
+      ? gain
+      : paybackAfterBuy > 0
+        ? cost / paybackAfterBuy
+        : cost;
+  return {
+    gainPerSec,
+    cost,
+    paybackSec,
+    price: actionPrice,
+    waitToAffordSec: waitSec,
+    earnSec,
+    affordable,
+  };
+}
+
+function levelLineRate(mountain: Mountain, level: MineLevelId): number {
+  const rates = levelsRates(mountain)[level];
+  return Math.min(rates.face, rates.haul, rates.lift);
+}
+
+/** Starter drilling + haulage workers (1 each) on a deeper level with 0 rock flow. */
+function starterLevelStep(
+  state: Mountain,
+  level: DeeperLevelId,
+): { readonly next: Mountain; readonly price: Price } {
+  const jobs = [LEVEL_JOBS[level].face, LEVEL_JOBS[level].haul] as const;
+  let next = state;
+  let price: Price = [];
+  for (const job of jobs) {
+    if (next.jobs[job] > 0) {
+      continue;
+    }
+    const { toHire, staffPrice } = staffPlan(next, 1);
+    price = combinePrices(price, staffPrice);
+    next = hireAndPlace(next, job, 1, toHire);
+  }
+  return { next, price };
+}
+
+/** Staffed maker step applied on a rich state, returning the next state and its price. */
+function makerStep(
+  state: Mountain,
+  id: MakerId,
+): { readonly next: Mountain; readonly price: Price } {
+  const needed = makerWorkersPerUnit(id);
+  const { toHire, staffPrice } = staffPlan(state, needed);
+  const price = combinePrices(makerPrice(state, id), staffPrice);
+  const bought = buyMaker(state, id);
+  const next = hireAndPlace(bought, makerJob(id), needed, toHire);
+  return { next, price };
+}
+
+/** Evaluates `buyTier` under Slice 2 Part 1 (machines + best open job for `helper`). */
+export function valueTierSlice2(mountain: Mountain, id: TierId): ActionValue {
+  const tier = tierById(id);
+  const basePrice = tierUnitPrice(mountain, id);
+  if (tierLocked(mountain, tier)) {
+    return zeroSpendValue(mountain, basePrice);
+  }
+  if (tier.staff === 0) {
+    return valueHelperSlice2(mountain, basePrice);
+  }
+  const stage = tier.stage;
+  if (stage === undefined) {
+    return zeroSpendValue(mountain, basePrice);
+  }
+  const needed = machineStaff(tier);
+  const { toHire, staffPrice } = staffPlan(mountain, needed);
+  const fullPrice = combinePrices(basePrice, staffPrice);
+  const job = STAGE_JOB[stage];
+  return evaluateChannels({
+    mountain,
+    actionPrice: fullPrice,
+    evalPrice: fullPrice,
+    applyBundle: (state) =>
+      hireAndPlace(buyCrew(state, id), job, needed, toHire),
+  });
+}
+
+function valueHelperSlice2(mountain: Mountain, price: Price): ActionValue {
+  const cost = priceTotal(price);
+  const affordable = coversPrice(mountain, price, 1);
+  const waitSec = waitSeconds(mountain, price);
+  const earnSec = priceEarnSeconds(mountain, price);
+  const base = grossRockThroughput(mountain);
+  const target = forBuilding(mountain);
+  const rich = withPocket(target, price);
+  const fundedStart = funded(mountain);
+  let best: ActionValue = zeroSpendValue(mountain, price, waitSec, earnSec);
+  for (const job of JOB_IDS) {
+    if (!jobOpen(mountain, job) || jobRoom(mountain, job) <= 0) {
+      continue;
+    }
+    const applyJob = (state: Mountain): Mountain =>
+      placeWorker(buyCrew(state, "helper"), job, 1);
+    const gain = grossRockThroughput(applyJob(fundedStart)) - base;
+    const tPay = throughputPaybackSec(price, base, gain, waitSec, earnSec);
+    const bPay = buildingPaybackSec(
+      rich,
+      applyJob(rich),
+      waitSec,
+      earnSec,
+      affordable,
+    );
+    const paybackSec = Math.min(tPay, bPay);
+    if (paybackSec < best.paybackSec) {
+      const afterBuy = Math.max(0, paybackSec - waitSec);
+      const gainPerSec =
+        tPay <= bPay && gain > RATE_DUST
+          ? gain
+          : afterBuy > 0
+            ? cost / afterBuy
+            : cost;
+      best = {
+        gainPerSec,
+        cost,
+        paybackSec,
+        price,
+        waitToAffordSec: waitSec,
+        earnSec,
+        affordable,
+      };
+    }
+  }
+  return best;
+}
+
+/** Evaluates `buyVehicle` (1 driver, free worker first else hired). */
+export function valueVehicle(mountain: Mountain, id: VehicleId): ActionValue {
+  const basePrice = vehiclePrice(mountain, id);
+  const { toHire, staffPrice } = staffPlan(mountain, 1);
+  const fullPrice = combinePrices(basePrice, staffPrice);
+  if (!vehicleOpen(mountain, id)) {
+    return zeroSpendValue(mountain, fullPrice);
+  }
+  return evaluateChannels({
+    mountain,
+    actionPrice: fullPrice,
+    evalPrice: fullPrice,
+    applyBundle: (state) =>
+      hireAndPlace(buyVehicle(state, id), "driving", 1, toHire),
+  });
+}
+
+function glassworksBootstrapValue(
+  mountain: Mountain,
+  actionPrice: Price,
+  needCrystal: boolean,
+  needPrec: boolean,
+): ActionValue {
+  const richBase = funded(mountain);
+  const step1 = makerStep(richBase, "glassworks");
+  const withCrystal = needCrystal
+    ? starterLevelStep(step1.next, "crystal")
+    : { next: step1.next, price: [] as Price };
+  const step1Price = combinePrices(step1.price, withCrystal.price);
+  const step2 = needPrec
+    ? makerStep(withCrystal.next, "precisionAssembly")
+    : { next: withCrystal.next, price: [] as Price };
+  const evalPrice = combinePrices(step1Price, step2.price);
+  const totalEarn = needPrec
+    ? priceEarnSeconds(mountain, step1Price) +
+      priceEarnSeconds(withCrystal.next, step2.price)
+    : priceEarnSeconds(mountain, step1Price);
+  return evaluateChannels({
+    mountain,
+    actionPrice,
+    evalPrice,
+    earnOverrideSec: totalEarn,
+    applyBundle: (state) => {
+      const a = makerStep(state, "glassworks").next;
+      const b = needCrystal ? starterLevelStep(a, "crystal").next : a;
+      return needPrec ? makerStep(b, "precisionAssembly").next : b;
+    },
+  });
+}
+
+/** Evaluates `buyMaker` (standalone or with bootstrap unlock chain for saw/glassworks). */
+export function valueMaker(mountain: Mountain, id: MakerId): ActionValue {
+  const needed = makerWorkersPerUnit(id);
+  const { toHire, staffPrice } = staffPlan(mountain, needed);
+  const actionPrice = combinePrices(makerPrice(mountain, id), staffPrice);
+  if (!makerOpen(mountain, id)) {
+    return zeroSpendValue(mountain, actionPrice);
+  }
+  if (
+    id === "saw" &&
+    graniteOpen(mountain) &&
+    levelLineRate(mountain, "granite") <= RATE_DUST
+  ) {
+    const richBase = funded(mountain);
+    const s1 = makerStep(richBase, "saw");
+    const s2 = starterLevelStep(s1.next, "granite");
+    const evalPrice = combinePrices(s1.price, s2.price);
+    return evaluateChannels({
+      mountain,
+      actionPrice,
+      evalPrice,
+      applyBundle: (state) =>
+        starterLevelStep(makerStep(state, "saw").next, "granite").next,
+    });
+  }
+  if (id === "glassworks") {
+    const needCrystal =
+      crystalOpen(mountain) && levelLineRate(mountain, "crystal") <= RATE_DUST;
+    const needPrec =
+      mountain.makers.precisionAssembly === 0 &&
+      goodsAhead(forBuilding(mountain)).has("parts");
+    if (needCrystal || needPrec) {
+      return glassworksBootstrapValue(
+        mountain,
+        actionPrice,
+        needCrystal,
+        needPrec,
+      );
+    }
+  }
+  return evaluateChannels({
+    mountain,
+    actionPrice,
+    evalPrice: actionPrice,
+    applyBundle: (state) =>
+      hireAndPlace(buyMaker(state, id), makerJob(id), needed, toHire),
+  });
+}
+
+function awayLiftForStockyard(
+  mountain: Mountain,
+  expanded: Mountain,
+  context: ValueContext,
+): number {
+  const cycle = context.liveSeconds + context.awaySeconds;
+  if (!(cycle > 0) || !(context.awaySeconds > 0)) {
+    return 0;
+  }
+  const paidAwaySec = paidAwayMs(context.awaySeconds * 1000) / 1000;
+  const awayPay = Math.round(effectiveRates(mountain).awayPay * 1e9) / 1e9;
+  if (!(paidAwaySec > 0) || !(awayPay > 0)) {
+    return 0;
+  }
+  const income = goodsIncome(mountain);
+  const ahead = goodsAhead(forBuilding(mountain));
+  const dead = new Set(deadStockpiles(mountain));
+  let savedProdSec = 0;
+  for (const good of ahead) {
+    if (dead.has(good)) {
+      continue;
+    }
+    const rate = income[good] ?? 0;
+    if (!(rate > RATE_DUST)) {
+      continue;
+    }
+    const awayProduced = rate * awayPay * paidAwaySec;
+    const oldRoom = Math.max(
+      0,
+      stockpileRoom(mountain, good) - mountain.stock[good],
+    );
+    const newRoom = Math.max(
+      0,
+      stockpileRoom(expanded, good) - mountain.stock[good],
+    );
+    const extra = Math.max(
+      0,
+      Math.min(awayProduced, newRoom) - Math.min(awayProduced, oldRoom),
+    );
+    savedProdSec += extra / rate;
+  }
+  return savedProdSec / cycle;
+}
+
+/** Evaluates `expandStockyard` via away-cap relief on needed goods or unblocking a capped spend. */
+export function valueExpandStockyard(
+  mountain: Mountain,
+  context: ValueContext,
+  unblocksSpend: (expanded: Mountain) => boolean,
+): ActionValue {
+  const price = expandPrice(mountain);
+  if (!stockyardOpen(mountain) || mountain.stockyard >= MAX_STOCKYARD_LEVEL) {
+    return zeroSpendValue(mountain, price);
+  }
+  const cost = priceTotal(price);
+  const affordable = coversPrice(mountain, price, 1);
+  const waitSec = waitSeconds(mountain, price);
+  const earnSec = priceEarnSeconds(mountain, price);
+  const expanded = expandStockyard(funded(mountain));
+  const lift = awayLiftForStockyard(mountain, expanded, context);
+  const awayPayback =
+    lift > RATE_DUST && Number.isFinite(earnSec) && earnSec > 0
+      ? waitSec + earnSec / lift
+      : Infinity;
+  const unblockPayback =
+    (affordable || Number.isFinite(earnSec)) && unblocksSpend(expanded)
+      ? waitSec + Math.max(1, Number.isFinite(earnSec) ? earnSec : 0)
+      : Infinity;
+  const paybackSec = Math.min(awayPayback, unblockPayback);
+  if (!Number.isFinite(paybackSec)) {
+    return zeroSpendValue(mountain, price, waitSec, earnSec);
+  }
+  const afterBuy = Math.max(0, paybackSec - waitSec);
+  return {
+    gainPerSec: afterBuy > 0 ? cost / afterBuy : cost,
+    cost,
+    paybackSec,
+    price,
+    waitToAffordSec: waitSec,
+    earnSec,
+    affordable,
+  };
+}
+
+/** Evaluates `sinkShaft` (Granite or Crystal) using its immediate unlock bootstrap chain. */
+export function valueSinkShaft(
+  mountain: Mountain,
+  level: DeeperLevelId = "granite",
+): ActionValue {
+  const actionPrice = shaftPrice(level);
+  const ahead = goodsAhead(forBuilding(mountain));
+  if (level === "granite") {
+    if (!ahead.has("cutStone") && !ahead.has("parts")) {
+      return zeroSpendValue(mountain, actionPrice);
+    }
+    const richBase = funded(mountain);
+    const sunk = sinkShaft(richBase, "granite");
+    const staffed = starterLevelStep(sunk, "granite");
+    const withSaw = makerStep(staffed.next, "saw");
+    const evalPrice = combinePrices(actionPrice, staffed.price, withSaw.price);
+    return evaluateChannels({
+      mountain,
+      actionPrice,
+      evalPrice,
+      applyBundle: (state) => {
+        const a = sinkShaft(state, "granite");
+        const b = starterLevelStep(a, "granite").next;
+        return makerStep(b, "saw").next;
+      },
+    });
+  }
+  if (!ahead.has("parts") && !ahead.has("glass")) {
+    return zeroSpendValue(mountain, actionPrice);
+  }
+  const richBase = funded(mountain);
+  const sunk = sinkShaft(richBase, "crystal");
+  const staffed = starterLevelStep(sunk, "crystal");
+  const withGlass = makerStep(staffed.next, "glassworks");
+  const step1Price = combinePrices(actionPrice, staffed.price, withGlass.price);
+  const needPrec = ahead.has("parts") && mountain.makers.precisionAssembly === 0;
+  const withPrec = needPrec
+    ? makerStep(withGlass.next, "precisionAssembly")
+    : { next: withGlass.next, price: [] as Price };
+  const evalPrice = combinePrices(step1Price, withPrec.price);
+  const totalEarn = needPrec
+    ? priceEarnSeconds(mountain, step1Price) +
+      priceEarnSeconds(withGlass.next, withPrec.price)
+    : priceEarnSeconds(mountain, step1Price);
+  return evaluateChannels({
+    mountain,
+    actionPrice,
+    evalPrice,
+    earnOverrideSec: totalEarn,
+    applyBundle: (state) => {
+      const a = sinkShaft(state, "crystal");
+      const b = starterLevelStep(a, "crystal").next;
+      const c = makerStep(b, "glassworks").next;
+      return needPrec ? makerStep(c, "precisionAssembly").next : c;
+    },
+  });
+}
+
+/** Evaluates `buyGraniteMachine` (Granite or Crystal level machine + required staff). */
+export function valueGraniteMachine(
+  mountain: Mountain,
+  id: LevelMachineId,
+  count: number,
+  level: DeeperLevelId = "granite",
+): ActionValue {
+  const tier = tierById(id);
+  const basePrice = tierUnitPrice(mountain, id, count);
+  const needed = machineStaff(tier) * count;
+  const { toHire, staffPrice } = staffPlan(mountain, needed);
+  const fullPrice = combinePrices(basePrice, staffPrice);
+  if (
+    openDeeperLevel(mountain, level) === undefined ||
+    tierLocked(mountain, tier) ||
+    tier.stage === undefined ||
+    tier.stage === "lift"
+  ) {
+    return zeroSpendValue(mountain, fullPrice);
+  }
+  const job = LEVEL_JOBS[level][tier.stage];
+  return evaluateChannels({
+    mountain,
+    actionPrice: fullPrice,
+    evalPrice: fullPrice,
+    applyBundle: (state) => {
+      let next = state;
+      for (let i = 0; i < count; i += 1) {
+        const bought = buyCrew(next, id);
+        if (bought.owned[id] > next.owned[id]) {
+          next = withLevelMachine(bought, level, id);
+        }
+      }
+      return hireAndPlace(next, job, needed, toHire);
+    },
+  });
+}
+
+/** Evaluates `startResearch` (transport delivery wait + installed steady-state delta). */
+export function valueStartResearch(
+  mountain: Mountain,
+  id: ResearchId,
+): ActionValue {
+  const price = researchPrice(id);
+  const fleet = fleetRate(mountain);
+  const deliverySec = fleet > RATE_DUST ? priceTotal(price) / fleet : Infinity;
+  const waitSec = Math.max(waitSeconds(mountain, price), deliverySec);
+  if (!researchAvailable(mountain, id) || researchDone(mountain, id)) {
+    return zeroSpendValue(mountain, price, waitSec);
+  }
+  return evaluateChannels({
+    mountain,
+    actionPrice: price,
+    evalPrice: price,
+    waitOverrideSec: waitSec,
+    applyBundle: (state) => {
+      const paid = payStock(state, price);
+      return {
+        ...paid,
+        research: {
+          ...paid.research,
+          done: [...paid.research.done, id],
+        },
+      };
+    },
+  });
 }

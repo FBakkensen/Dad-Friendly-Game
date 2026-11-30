@@ -194,7 +194,7 @@ describe("Crystal Caves shaft, machines, workforce, and actions (#770)", () => {
     });
 
     slice2Part2(() => {
-      // Before sinking: lists Crystal sinkShaft; planPrice reads full multi-good cost while stone-only sticker/valueOf return 0.
+      // Before sinking: lists Crystal sinkShaft; planPrice and valueOf read full multi-good cost while stone-only sticker returns 0.
       const beforeActions = listActions(ready, 0);
       expect(beforeActions).toContainEqual({
         kind: "sinkShaft",
@@ -207,12 +207,20 @@ describe("Crystal Caves shaft, machines, workforce, and actions (#770)", () => {
         { good: "cutStone", amount: 1_000_000 },
       ]);
       expect(sticker(ready, { kind: "sinkShaft", level: "crystal" })).toBe(0);
-      expect(
-        valueOf(ready, { kind: "sinkShaft", level: "crystal" }, 600, {
+      const crystalVal = valueOf(
+        ready,
+        { kind: "sinkShaft", level: "crystal" },
+        600,
+        {
           liveSeconds: 600,
           awaySeconds: 0,
-        }),
-      ).toEqual({ gainPerSec: 0, cost: 0, paybackSec: Infinity });
+        },
+      );
+      expect(crystalVal.cost).toBe(2_500_000);
+      expect(crystalVal.price).toEqual([
+        { good: "brick", amount: 1_500_000 },
+        { good: "cutStone", amount: 1_000_000 },
+      ]);
 
       const sunkMove = applyMove(
         ready,

@@ -257,19 +257,17 @@ describe("the shaft and the Granite's machines as moves (#673)", () => {
     });
   });
 
-  it("values neither as income (the lab's, #675)", () => {
+  it("values sinkShaft and buyGraniteMachine with multi-good prices in valueOf (#805)", () => {
     partThree(() => {
-      const context = { tapsPerSecond: 0, liveSeconds: 600, awaySeconds: 0 };
-      expect(valueOf(mine(false), SINK, 3600, context)).toEqual({
-        gainPerSec: 0,
-        cost: 10_000_000,
-        paybackSec: Infinity,
-      });
-      expect(valueOf(mine(true), GRANITE_BORER, 3600, context)).toEqual({
-        gainPerSec: 0,
-        cost: 0,
-        paybackSec: Infinity,
-      });
+      const context = { liveSeconds: 600, awaySeconds: 0 };
+      const sinkVal = valueOf(mine(false), SINK, 3600, context);
+      expect(sinkVal.cost).toBe(11_500_000);
+      expect(sinkVal.paybackSec).toBe(Infinity);
+      expect(sinkVal.price).toBeDefined();
+      const borerVal = valueOf(mine(true), GRANITE_BORER, 3600, context);
+      expect(borerVal.cost).toBeGreaterThan(0);
+      expect(borerVal.paybackSec).toBe(Infinity);
+      expect(borerVal.price).toBeDefined();
       // The stone price the lab records: the shaft's, and none for a Granite machine.
       expect(sticker(mine(false), SINK)).toBe(10_000_000);
       expect(sticker(mine(true), GRANITE_BORER)).toBe(0);
