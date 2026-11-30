@@ -10,7 +10,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "coverage": "vitest run --coverage",
+    "coverage": "vitest run --project unit --coverage",
     "field-log": "node tools/field-log.ts",
     "lab": "node --import ./tools/lab-register.mjs tools/strategy-lab.ts",
     "lab:ledger": "node --import ./tools/lab-register.mjs tools/strategy-lab.ts --ci --ledger write",
