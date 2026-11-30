@@ -6,6 +6,6 @@ This lens matters most: the thread that wrote this PR merges it itself. Flag eac
 - A coverage floor lowered (`vite.config.ts`), or a file taken out of coverage.
 - A new lint or type suppression, or a rule turned off, used to get to green.
 - A guardrail moved in `src/lab/targets.ts`.
-- An edit to the gate, `signoff`, the review job or its lenses (`.github/`, `tools/review/`), the rules, the skills or `CLAUDE.md` that makes a check weaker, skips a step, or lets work merge with less proof.
+- An edit to the gate, `signoff`, the review job or its lenses (`.github/`, `tools/review/`), the rules, the skills, `CLAUDE.md`, or `AGENTS.md` that makes a check weaker, skips a step, or lets work merge with less proof.
 
 Judge an edited rule by the rule as it is on the base. A rule may be tightened freely. Put an approved line of copy, a milestone mark or a piece of art changed without his recorded approval under Needs Flemming.
