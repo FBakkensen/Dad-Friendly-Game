@@ -90,7 +90,9 @@ describe("a fresh mine's run (#655)", () => {
       });
       expect(run.finishDay).toBeGreaterThan(0);
       expect(run.buys.length).toBeGreaterThan(0);
-      expect(run.world.clock).toBeGreaterThan(60 * MS_PER_SECOND);
+      expect(run.world.clock).toBe(
+        60 * MS_PER_SECOND + brief.schedule.gapMs(0, 1),
+      );
     });
   });
 
@@ -115,16 +117,28 @@ describe("a fresh mine's run (#655)", () => {
         until: (world) => world.clock > 60 * MS_PER_SECOND,
       });
       expect(run.finishDay).toBeUndefined();
-      expect(run.world.clock).toBeGreaterThan(60 * MS_PER_SECOND);
+      expect(run.world.clock).toBe(
+        60 * MS_PER_SECOND + policy.schedule.gapMs(0, 1),
+      );
+    });
+    const oneSitting = freshPolicy({
+      id: "brief-one",
+      label: "One sitting a day",
+      kind: "extreme",
+      sessionsPerDay: 1,
+      minutesPerSession: 1,
+      moves: "once",
     });
     withFactors(PLAY_FACTORS, () => {
       const completed = runPolicy({
-        policy: { ...base, params: { ...base.params, sessionsPerDay: 1 } },
+        policy: oneSitting,
         seed: 1,
         maxDays: 1,
       });
       expect(completed.finishDay).toBeUndefined();
-      expect(completed.world.clock).toBeGreaterThan(60 * MS_PER_SECOND);
+      expect(completed.world.clock).toBe(
+        60 * MS_PER_SECOND + oneSitting.schedule.gapMs(0, 1),
+      );
     });
   });
 });

@@ -165,10 +165,11 @@ const STATIC = [
 ];
 
 /**
- * The browser checks and the lab start once the tests are done: ten Chrome
- * pages beside the coverage run starve the long sims past their timeouts.
+ * Heavy steps (`visual`, `journeys`, `sim`, `lab`) wait for static checks, unit
+ * `coverage`, and `rules`: Chrome timing checks and full-core runs must never
+ * contend with Vitest or the Firestore emulator (#403, #802).
  */
-const AFTER_TESTS = [...STATIC, "coverage"];
+const AFTER_TESTS = [...STATIC, "coverage", "rules"];
 
 function tsc(project: string, name: string): readonly string[] {
   return [
@@ -196,6 +197,11 @@ export const LAB_ENTRIES: readonly string[] = [
 export const LAB_DIRS: readonly string[] = [
   "src/lab/fresh-policies",
   "src/lab/measures",
+];
+/** Extra fixture folders discovered dynamically by `src/lab/tournament.sim.test.ts`. */
+export const SIM_DIRS: readonly string[] = [
+  "src/lab/fixtures/extra",
+  "src/lab/fixtures/measures",
 ];
 
 /** Relative specifiers a source file imports, re-exports, or loads lazily. */
@@ -253,6 +259,36 @@ export function economyChanged(
   return changed.some((path) => closure.has(path));
 }
 
+/**
+ * True when any deleted path since `origin/main` was an entry, a dynamically
+ * discovered module under `dirs`, or matched `suffix` (e.g. `.sim.test.ts`).
+ */
+export function deletedPathsAffect(
+  deleted: readonly string[],
+  {
+    entries = [],
+    dirs = [],
+    suffix,
+  }: {
+    readonly entries?: readonly string[];
+    readonly dirs?: readonly string[];
+    readonly suffix?: string;
+  },
+): boolean {
+  const entrySet = new Set(entries);
+  return deleted.some(
+    (path) =>
+      entrySet.has(path) ||
+      (suffix !== undefined && path.endsWith(suffix)) ||
+      dirs.some(
+        (dir) =>
+          path.startsWith(`${dir}/`) &&
+          path.endsWith(".ts") &&
+          !path.endsWith(".test.ts"),
+      ),
+  );
+}
+
 const LAB = ["--import", "./tools/lab-register.mjs"];
 
 /**
@@ -266,7 +302,7 @@ const HEAVY: ReadonlySet<string> = new Set([
   "lab",
 ]);
 
-/** Seeded sims and lab: the same inputs give the same result, so a green run can stand (#403, #802). */
+/** Heavy steps whose green pass can stand when their inputs are byte-identical (#403, #802). */
 const REUSABLE: ReadonlySet<string> = new Set(["sim", "lab"]);
 
 /**

@@ -70,7 +70,7 @@ export default defineConfig({
     // unit: the fast/merge tiers' tests, and what `coverage` measures (#802).
     // sim: long economy runs (`*.sim.test.ts`), anything that plays the economy
     // for over a second; run without V8 coverage as a heavy reusable step in
-    // the full tier when sim or economy code changes.
+    // the full tier when sim or economy code changes (and always in CI).
     projects: [
       {
         extends: true,

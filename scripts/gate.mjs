@@ -27,7 +27,9 @@ import {
   GATE_DIR,
   LAB_DIRS,
   LAB_ENTRIES,
+  SIM_DIRS,
   USAGE,
+  deletedPathsAffect,
   economyChanged,
   exitCode,
   gateSteps,
@@ -44,7 +46,11 @@ import {
   totalLine,
 } from "../src/gate.ts";
 import { MARKER, markerAfterFull, markerText } from "../src/signoff.ts";
-import { changedSinceMain, touchedSinceMain } from "./changed.mjs";
+import {
+  changedSinceMain,
+  deletedSinceMain,
+  touchedSinceMain,
+} from "./changed.mjs";
 
 // Every path below is repo-relative, wherever the gate was started from.
 process.chdir(fileURLToPath(new URL("..", import.meta.url)));
@@ -90,24 +96,29 @@ function walkSimTests(dir) {
   return found;
 }
 
-/** Discovered strategy-lab modules (policies and measures). */
-function labDiscovered() {
-  return LAB_DIRS.flatMap((dir) =>
-    readdirSync(dir)
-      .filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts"))
-      .map((name) => `${dir}/${name}`),
+/** Discovered non-test TypeScript modules under `dirs`. */
+function discoveredIn(dirs) {
+  return dirs.flatMap((dir) =>
+    existsSync(dir)
+      ? readdirSync(dir)
+          .filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts"))
+          .map((name) => `${dir}/${name}`)
+      : [],
   );
 }
 
 /** Every file the strategy lab runs: its command, loader, policies and measures. */
 function labClosure() {
-  return importClosure([...LAB_ENTRIES, ...labDiscovered()], read);
+  return importClosure([...LAB_ENTRIES, ...discoveredIn(LAB_DIRS)], read);
 }
 
-/** Every file the `sim` project runs: every `*.sim.test.ts`, its imports, and Vitest config. */
+/** Every file the `sim` project runs: every `*.sim.test.ts`, its imports, fixtures, and Vitest config. */
 function simClosure() {
   const tests = [...walkSimTests("src"), ...walkSimTests("tools")];
-  return importClosure([...tests, ...labDiscovered(), "vite.config.ts"], read);
+  return importClosure(
+    [...tests, ...discoveredIn([...LAB_DIRS, ...SIM_DIRS]), "vite.config.ts"],
+    read,
+  );
 }
 
 const stepClosure = (step) =>
@@ -117,10 +128,26 @@ const stepClosure = (step) =>
 const closure = tier === "full" ? labClosure() : new Set();
 const sims = tier === "full" ? simClosure() : new Set();
 const touched = touchedSinceMain();
+const deleted = tier === "full" ? deletedSinceMain() : [];
 const allChanged = [...changed, ...touched];
-// Every touched file, not only code: a hand edit of the pacing ledger (#554) runs the lab.
-const economy = tier === "full" && economyChanged(allChanged, closure);
-const sim = tier === "full" && (economy || economyChanged(allChanged, sims));
+// Every touched or deleted file, not only code: a hand edit of the pacing ledger (#554)
+// or a deleted policy/measure runs the lab.
+const economy =
+  tier === "full" &&
+  (economyChanged(allChanged, closure) ||
+    deletedPathsAffect(deleted, { entries: LAB_ENTRIES, dirs: LAB_DIRS }));
+const simChanged =
+  tier === "full" &&
+  (economy ||
+    economyChanged(allChanged, sims) ||
+    deletedPathsAffect(deleted, {
+      entries: ["vite.config.ts"],
+      dirs: [...LAB_DIRS, ...SIM_DIRS],
+      suffix: ".sim.test.ts",
+    }));
+// In CI (`deploy-hosting` on `main`, where `origin/main...HEAD` is empty), always
+// run `sim` as the backstop for `merge-check` (#617, #802).
+const sim = tier === "full" && (simChanged || Boolean(process.env.CI));
 
 // A reusable step that passed records the fingerprint of its inputs here; the same
 // fingerprint later reuses that pass instead of running it again (#403).
@@ -158,9 +185,13 @@ if (tier === "fast") {
   console.log(
     "gate full: economy code changed; sim tests and strict strategy lab run too.",
   );
-} else if (sim) {
+} else if (simChanged) {
   console.log(
     "gate full: sim code changed; sim tests run too (strategy lab skipped).",
+  );
+} else if (sim) {
+  console.log(
+    "gate full: CI backstop; sim tests run too (strategy lab skipped).",
   );
 } else {
   console.log(

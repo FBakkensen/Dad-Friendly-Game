@@ -7,6 +7,7 @@ import { LAB_FACTORS, runPolicy } from "./run";
 
 // Plays Slice 2 Part 2 to the Research Lab's roof for odd-indexed player types (#772).
 // Paired with fresh-part2-a.sim.test.ts so Vitest runs the 11 policies across CPU cores (#802).
+// Keep the Slice 2 Part 2 assertions below in sync with fresh-part2-a.sim.test.ts.
 describe(
   "the lab plays Slice 2 Part 2, odd policies (#772)",
   { timeout: 900_000 },

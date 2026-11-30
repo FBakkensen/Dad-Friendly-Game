@@ -3,6 +3,7 @@ import {
   type Outcome,
   type Step,
   changedCode,
+  deletedPathsAffect,
   exitCode,
   economyChanged,
   gateSteps,
@@ -17,6 +18,7 @@ import {
   nextMoves,
   parseArgs,
   planTier,
+  SIM_DIRS,
   splitGitPaths,
   summaryLine,
   totalLine,
@@ -217,11 +219,12 @@ describe("gateSteps", () => {
     const late = plan.steps.filter((each) => each.after.length > 0);
     expect(names(late)).toEqual(["coverage", "rules", "visual", "journeys"]);
     const staticNames = names(statics);
-    // The emulator is light: it runs beside the tests.
+    // The emulator is light: it runs beside the unit coverage run.
     expect(late[1]?.after).toEqual(staticNames);
-    // The browsers wait for the tests, so Chrome never shares cores with Vitest.
+    // Heavy steps wait for static checks, unit coverage, and rules so Chrome
+    // timing checks never contend with Vitest or the Firestore emulator.
     for (const each of late.slice(2)) {
-      expect(each.after).toEqual([...staticNames, "coverage"]);
+      expect(each.after).toEqual([...staticNames, "coverage", "rules"]);
     }
   });
 });
@@ -275,6 +278,10 @@ describe("the sim tests and strategy lab in the full tier", () => {
     const lab = steps(true).find((each) => each.name === "lab");
     expect(lab?.args.slice(-2)).toEqual(["--ledger", "check"]);
     expect(LAB_ENTRIES).toContain("docs/pacing-ledger.md");
+    expect(SIM_DIRS).toEqual([
+      "src/lab/fixtures/extra",
+      "src/lab/fixtures/measures",
+    ]);
   });
 
   it("puts the browser checks, sim tests, and the lab in the heavy lane, visual first", () => {
@@ -290,7 +297,7 @@ describe("the sim tests and strategy lab in the full tier", () => {
     expect(journeys?.reusable).toBe(false);
   });
 
-  it("reuses only the seeded sim tests and the lab", () => {
+  it("reuses only the sim tests and the lab", () => {
     const reusable = steps(true).filter((each) => each.reusable);
     expect(names(reusable)).toEqual(["sim", "lab"]);
   });
@@ -302,6 +309,30 @@ describe("the sim tests and strategy lab in the full tier", () => {
     );
     expect(plan.kind === "ok" && names(plan.steps)).not.toContain("sim");
     expect(plan.kind === "ok" && names(plan.steps)).not.toContain("lab");
+  });
+});
+
+describe("deletedPathsAffect", () => {
+  it("matches deleted entries, discovered modules, and matching suffixes", () => {
+    expect(
+      deletedPathsAffect(["docs/pacing-ledger.md"], { entries: LAB_ENTRIES }),
+    ).toBe(true);
+    expect(
+      deletedPathsAffect(["src/lab/old.sim.test.ts"], {
+        suffix: ".sim.test.ts",
+      }),
+    ).toBe(true);
+    expect(
+      deletedPathsAffect(["src/lab/fresh-policies/old.ts"], {
+        dirs: ["src/lab/fresh-policies"],
+      }),
+    ).toBe(true);
+    expect(
+      deletedPathsAffect(["src/lab/fresh-policies/old.test.ts"], {
+        dirs: ["src/lab/fresh-policies"],
+      }),
+    ).toBe(false);
+    expect(deletedPathsAffect(["README.md"], {})).toBe(false);
   });
 });
 
