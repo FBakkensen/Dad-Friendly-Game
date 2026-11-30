@@ -2,7 +2,7 @@
 
 **Parent issue:** `#799` (spec issue `#804`, slivers `#805` and `#806`)  
 **Date:** 2026-11-30  
-**Status:** Approved by Flemming (30 Nov 2026: direction, two-sliver scope, and summary of the six agent rulings below; those six engineering calls are settled rulings, not open questions waiting on him, per `working-with-flemming.md`)
+**Status:** Approved (Flemming, 30 Nov 2026: agent-only Design Workbench direction and spec approval; recorded in `docs/decisions.md`)
 
 ## Intent and Why
 
@@ -47,7 +47,7 @@ This replaces the earlier Cloudflare R2 / Parquet / DuckDB / CI-upload section o
 ## Constraints
 
 - **No import cycles in `src/`** (`npm run cycles`). Because `src/lab/fresh-kit.ts` imports `src/economy/actions.ts`, nothing under `src/economy/` may import from `src/lab/`.
-- **Phone bundle stays clean:** `valueOf` and `src/economy/valuation.ts` are imported only by `src/lab/*` and tests (verified by `rg` over non-lab `src/` plus `npx vite build --mode development` checking no valuation symbols enter `dist/`).
+- **Phone bundle stays clean:** `valueOf` and `src/economy/valuation.ts` must have zero runtime imports from non-lab app code—verified by `rg -n "valuation|valueOf" src/ --glob '!src/lab/**' --glob '!src/**/*.test.ts'` matching only definitions/comments in `src/economy/` (plus `npx vite build --mode development` succeeding).
 - **Function limits:** Every non-test function in `src/` must stay ≤ 150 lines and cognitive complexity ≤ 15 (`npm run functions`).
 - **Strict gate holds:** `LAB_STRICT=1 npm run lab` passes with `slice-five-days` unchanged.
 - **Ledger stability:** `docs/pacing-ledger.md` is rewritten with `npm run lab:ledger` only if a hash actually moves (expected: zero hash movement, because `fresh-dad.ts` does not call `valueOf`, `actionsOnTable`, or `scoreDecision`, and `fresh-dad.ts`'s `slice2Throughput` stays untouched).
@@ -237,7 +237,7 @@ Report-only, deterministic O(N) diagnostic that scans each run's timeline so age
 - Exact internal helper decomposition inside `src/economy/valuation.ts`, `src/lab/eras.ts`, `src/lab/run-log.ts`, and `tools/lab-compare.ts` (keeping every function ≤ 150 lines and complexity ≤ 15).
 - Exact float rounding precision in NDJSON records to keep file sizes compact while preserving accuracy.
 - Updating unit tests and snapshot/fixture expectations for `ownedCount`, `timelinesFor`, `liveMedian`, `typeEverBest`, and `openingView` while keeping coverage floors green.
-- Running `npm run lab -- --policy casual-2x10 --seeds 1` (and `--ci`) in Sliver 2 to verify the `## Horse stretch` figures against `#799`'s baseline measurement on `main` (`48339071`: ~96–97% wagon stone share and 86–100% mine-ahead-of-carry minutes from wagon #29 ≥ 250k stones to first truck) and recording the measured numbers (and any reason they differ, without rounding to fit) in Sliver 2's PR body.
+- Running `npm run lab -- --ci` in Sliver 2 to record the `## Horse stretch` figures (`wagonStoneShare`, `mineAheadOfCarryShare`) in Sliver 2's PR body against `#799`'s baseline observation on `main` (`48339071`), explaining any divergence > ±5 percentage points from 96% for `casual-2x10` without rounding to fit.
 
 ## Save Impact and Verification
 
@@ -246,24 +246,26 @@ Report-only, deterministic O(N) diagnostic that scans each run's timeline so age
   - **Sliver 1 (`#805`):**
     - Unit tests (`src/economy/valuation.test.ts`, `src/economy/actions.test.ts`) proving: on a mine digging more than horse wagons carry, `buyVehicle:horseWagon` gets a real finite payback and can win the choice table (not listed in `typeEverBest` due to `Infinity`); `buyMaker`, `expandStockyard`, `sinkShaft`, `buyGraniteMachine`, `startResearch`, and `buyTier` each get a real value when they change steady throughput/away-cap/building finish and `0` (`Infinity` payback) when they do not; legacy pre-Slice-2 `valueTier` tests stay green.
     - Unit tests (`src/lab/decide.test.ts`, `src/lab/score.test.ts`, `src/lab/tournament.test.ts`) proving `actionsOnTable` includes every good-costing spend and excludes free taps and zero-price spends, and that `liveMedian`, `liveP10`, `typeEverBest`, `openingView`, `boughtSince`/`ownedCount`, and `timelinesFor` read the spend table.
-    - Bundle check (`rg` over non-lab `src/` + `npx vite build --mode development`), `npm run gate -- fast`, timing of `npm run lab -- --seeds 1 --policy casual-2x10` vs `main` (target ≤ 20% delta), `LAB_STRICT=1 npm run lab` (`slice-five-days` passes, `docs/pacing-ledger.md` hashes unchanged), and `npm run gate -- full`.
+    - Import/bundle check (`rg -n "valuation|valueOf" src/ --glob '!src/lab/**' --glob '!src/**/*.test.ts'` showing zero app imports + `npx vite build --mode development`), `npm run gate -- fast`, timing of `npm run lab -- --seeds 1 --policy casual-2x10` vs `main` (target ≤ 20% delta), `LAB_STRICT=1 npm run lab` (`slice-five-days` passes, `docs/pacing-ledger.md` hashes unchanged), and `npm run gate -- full`.
   - **Sliver 2 (`#806`):**
     - Unit tests (`src/lab/eras.test.ts`, `src/lab/run-log.test.ts`, `tools/strategy-lab.test.ts`, `tools/lab-compare.test.ts`) proving era classification (including `research`), horse-stretch metrics, deterministic sitting-aligned rut detection/merging, compact NDJSON records (minute + bundle-scored buy + away markers), `--until <buildingId>`, and `npm run lab:compare` (factor experiment, saved-dir diff, and `--slice`).
-    - Horse-stretch reality check: run `npm run lab -- --policy casual-2x10 --seeds 1` (and `--ci`) and compare `## Horse stretch` (`wagonStoneShare`, `mineAheadOfCarryShare`) against `#799`'s baseline measurement on `main` (`48339071`: ~96–97% wagon stone share, 86–100% mine-ahead-of-carry minutes); record the exact measured figures in the PR body and explain any divergence without rounding to fit.
+    - Horse-stretch reality check: run `npm run lab -- --ci` and record `## Horse stretch` (`wagonStoneShare`, `mineAheadOfCarryShare` over the window from the first live minute where `priceAmount(vehiclePrice(mountain, "horseWagon"), "stones") >= 250_000` until first truck) in the PR body alongside `#799`'s baseline observation on `main` (`48339071`: 96–97% wagon stone share and 86–100% mine-ahead-of-carry minutes across casual types). If `casual-2x10`'s `wagonStoneShare` differs by more than ±5 percentage points from 96%, inspect its NDJSON log and explain the cause in the PR body without rounding to fit.
     - `git check-ignore -v reports/lab-log` still ignored and `git status` clean after `npm run lab`; timing of `npm run lab -- --seeds 1 --policy casual-2x10` vs `main` (target ≤ 20% delta); `LAB_STRICT=1 npm run lab`; `npm run gate -- full`.
 
 ## Sliver Breakdown (after spec approval)
 
-This spec ships as its own PR against spec issue `#804` under parent `#799` (whose 30 Nov 2026 comment records the updated Design Workbench direction dropping R2/Parquet/DuckDB), with two leaf issues under `#799`. Both slivers are explicitly requested agent-only tooling (`docs/decisions.md`, 30 Nov 2026 — the standing exception to `dad-friendly-work.md`'s user-visible sliver rule when Flemming picks tooling); after each sliver the phone game boots and plays identically (proven by visual/journey checks and unchanged `docs/pacing-ledger.md` hashes):
+This spec ships as its own PR against spec issue `#804` under parent `#799` (whose 30 Nov 2026 comment records the updated Design Workbench direction dropping R2/Parquet/DuckDB), with two leaf issues under `#799`. Both slivers are agent-only tooling under Flemming's 30 Nov 2026 decision (`docs/decisions.md`); after each sliver the phone game boots and plays identically, proven by visual and journey checks and unchanged `docs/pacing-ledger.md` hashes:
 
 1. **Sliver 1 (`#805`, blocked by `#804`) — Unified spend scoring and full choice table:** `src/slice2-flow.ts` (`slice2GrossRockRate`), `src/economy/valuation.ts`, `src/economy/actions.ts`, `src/lab/fresh-kit.ts`, `src/lab/decide.ts`, `src/lab/score.ts`, `src/lab/measure.ts`, `src/lab/tournament.ts` (`openingView`, `ownedCount`/`boughtSince`, `timelinesFor`), and choice measures (`liveMedian`, `liveP10`, `typeEverBest`).
 2. **Sliver 2 (`#806`, blocked by `#805`) — Whole-run NDJSON log, era/horse-stretch/rut reports, `--until`, and `npm run lab:compare`:** `src/lab/fresh-dad.ts` (observer hook only, zero play changes), `src/lab/run.ts`, `src/lab/eras.ts`, `src/lab/run-log.ts`, `src/lab/tournament.ts`, `src/lab/report.ts`, `tools/strategy-lab.ts`, `tools/lab-compare.ts`, and `package.json`.
 
-## Agent Rulings (settled, included in Flemming's 30 Nov 2026 spec approval)
+## Agent Rulings
+
+These six engineering and lab-modeling calls are the agent's rulings (not Flemming's approvals, per `working-with-flemming.md`) and are recorded in the PR Rulings.
 
 1. **`buyTier` under Slice 2:** Replaces legacy transport-blind `valueTier` with the unified channels (multi-good `tierPrice` + placed staff; `buyTier:helper` placed on the best open job), while keeping legacy `valueTier` when Slice 2 Part 1 is off so old unit tests stay green.
 2. **Unified payback & bootstrap chains:** Full-price `priceEarnSeconds` (never subtracting stock) powers `valueOf`, `byValue`, and monoculture weighting, while `fresh-dad.ts` keeps its existing `earnSeconds` and `slice2Throughput` untouched so `docs/pacing-ledger.md` hashes cannot shift. Throughput uses `slice2GrossRockRate` from `src/slice2-flow.ts` (and exact `stones / gain` for stone-only spends); multi-good building payback uses `waitSec + earnSec * (T_after / saved)`. Unlock prerequisites (`sinkShaft`, first `saw`/`glassworks`) evaluate their immediate bootstrap chain (mirroring `fresh-dad.ts`), using `forBuilding` so unordered waits evaluate against the next building.
 3. **Stockyard valuation:** `expandStockyard` values away-cap relief only over needed goods (`goodsAhead`, excluding full unused stockpiles) via dimensionless production-time saved per cycle, or unblocking a spend that exceeds `stockpileRoom`, and `0` otherwise.
 4. **Lab readers aligned in Sliver 1:** `boughtSince` / `ownedCount` covers all good-costing spends (so dead stretches end on real wagon/maker/stockyard/shaft buys), and `timelinesFor` reads the spend table (`stretch.payback`).
-5. **Era boundaries & rut-finder rules:** Four eras (`horses` → `trucks` → `factory` → `research`, omitting empty eras such as `research` today until Part 3 adds Building 5), sitting-aligned sliding/merged windows (≥ 2 sittings and ≥ 4h), and `earnSec`-weighted spend monoculture so non-stone eras are judged fairly.
-6. **Per-buy log scoring & accounting:** Choice tables are scored once per `freshPlan` bundle (before the bundle's first buy) for speed and clean pre-bundle states; minute totals track deducted stock while buy records keep both deducted stock and `stickerPrice`/`earnSec`.
+5. **Era boundaries & rut-finder rules:** Four eras (`horses` → `trucks` → `factory` → `research`, omitting empty eras such as `research` today until Part 3 adds Building 5), sitting-aligned sliding/merged windows (≥ 2 sittings and ≥ 4h), and `priceEarnSeconds`-weighted spend monoculture so non-stone eras are judged fairly.
+6. **Per-buy log scoring & accounting:** Choice tables are scored once per `freshPlan` bundle (before the bundle's first buy) for speed and clean pre-bundle states; minute totals track deducted stock while buy records keep both deducted stock and `stickerPrice`/`priceEarnSeconds`.
