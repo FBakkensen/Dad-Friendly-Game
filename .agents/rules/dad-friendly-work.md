@@ -62,5 +62,5 @@ How we build is dad-friendly too. Superpowers (`.agents/skills/`) is the workflo
 
 ## Art and next work
 
-- PixelLab MCP generates assets. Ask first (credits are limited). Never placeholders. Use the `pixellab` and `pixellab-antigravity` skills.
+- PixelLab MCP generates assets. Ask first (credits are limited). Never placeholders. Use the `pixellab` skill.
 - When the human asks what next, what to build, or for improvement suggestions, use the `what-next` skill. Prefer unblocked GitHub issues on the road's current stage (#563) as the options. When the backlog is thin, or the human wants new ideas checked, run a round with the `hill-climb` skill first.

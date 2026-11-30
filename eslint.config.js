@@ -4,7 +4,7 @@ import tseslint from "typescript-eslint";
 
 export default tseslint.config(
   {
-    ignores: ["dist/**", "coverage/**", "node_modules/**", ".agents/skills/**"],
+    ignores: ["dist/**", "coverage/**", "node_modules/**"],
   },
   eslint.configs.recommended,
   tseslint.configs.strictTypeChecked,

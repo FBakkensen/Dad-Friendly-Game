@@ -323,7 +323,7 @@ export function gateSteps(
           step(
             "lint:changed",
             `${BIN}/eslint`,
-            ["--cache", "--no-warn-ignored", "--max-warnings", "0", ...changed],
+            ["--cache", "--max-warnings", "0", ...changed],
             ["fast"],
           ),
           step(

@@ -2,7 +2,7 @@
 
 Flemming's decisions, each with the date he made it (times are UTC) and where its detail lives. Read this page before you ask him something: he may have answered already. A settled choice is not reopened.
 
-The standing rules that follow from these decisions are in `.claude/rules/`. This page keeps the decision and its reason. An agent's own rulings are not here: they are on the issue and in the PR body. It does not keep the state of the work: open issues are the plan. A PR that carries out a new decision of his adds its line here.
+The standing rules that follow from these decisions are in `.claude/rules/` and `.agents/rules/`. This page keeps the decision and its reason. An agent's own rulings are not here: they are on the issue and in the PR body. It does not keep the state of the work: open issues are the plan. A PR that carries out a new decision of his adds its line here.
 
 Until 16 Nov 2026 these lived only in the memory of the claude.ai project the game is built from. He asked for them to live in the repo instead (#745).
 
@@ -97,3 +97,4 @@ These are rules now (`.claude/rules/working-with-flemming.md`, the github-issues
 - **14 Nov 2026: dependencies.** Dependabot is on. A major bump goes through an issue first (#605).
 - **14 Nov 2026: verification.** Gameplay journeys with Playwright Test: "agree". The pacing ledger, the economy invariants and the fresh save followed (#551).
 - **16 Nov 2026: the rules and the memory live in the repo** (#745).
+- **29 Nov 2026: Superpowers and project rules/skills wired in-repo for Antigravity** (#800). "Install superpowers in the repo in a way that these are wired for you, and the same for the rules migrate from claude". `AGENTS.md`, `.agents/rules/`, and `.agents/skills/` (vendoring `obra/superpowers` v7.0.2 and the five project skills) load natively in Antigravity, while `.claude/` and `CLAUDE.md` stay intact for Claude Code and CI `claude-review`.

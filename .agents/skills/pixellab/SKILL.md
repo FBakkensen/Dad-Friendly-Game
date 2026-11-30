@@ -67,16 +67,33 @@ If decode still fails, the init was probably truncated again. Re-encode smaller 
 
 ## PixelLab MCP in Antigravity
 
-In Antigravity cloud sessions, use the **`pixellab-antigravity`** skill, which reads the persisted token in `~/.gemini/pixellab.token` and calls `https://api.pixellab.ai/mcp` via HTTP JSON-RPC. Never put the bearer token in git, and never print, log, or echo it.
+In Antigravity sessions, the PixelLab bearer token for `https://api.pixellab.ai/mcp` lives outside the repo at `~/.gemini/pixellab.token`. Never put the bearer token in git, and never print, log, or echo it.
 
-All project rules in this skill still apply: ask first, wait for a yes, and keep to the cap and the ceiling. No call that spends generations is sent before Flemming's yes (`get_balance` and `wait_for_jobs` are free).
+All project rules in this skill still apply: ask first, wait for a yes, and keep to the cap and the ceiling. No call that spends generations is sent before Flemming's yes.
 
-If the token or endpoint is unavailable:
+Load the token silently into a shell variable and speak MCP over HTTP JSON-RPC (`initialize`, then `tools/list` and `tools/call`):
+
+```bash
+TOKEN="$(tr -d '\r\n' < "$HOME/.gemini/pixellab.token")"
+curl -sS --max-time 30 -X POST https://api.pixellab.ai/mcp \
+  -H "Authorization: Bearer ${TOKEN}" \
+  -H 'Content-Type: application/json' \
+  -H 'Accept: application/json, text/event-stream' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_balance","arguments":{}}}'
+```
+
+- Responses arrive as SSE `data:` lines.
+- Free calls: `initialize`, `tools/list`, `get_balance`, `wait_for_jobs`, `search_help`.
+- Download a finished picture from `https://api.pixellab.ai/mcp/images/<job_id>/download` with `-H "Authorization: Bearer ${TOKEN}"`.
+- The account runs at most 10 jobs at once.
+- If `get_balance` returns `401`, tell Flemming the token in `~/.gemini/pixellab.token` needs to be refreshed.
+
+If the token file or endpoint is unavailable:
 
 - Do not curl the REST API.
 - Do not invent PNGs.
 - Do not draw rectangles.
-- Say plainly that PixelLab is unavailable in this session and ask Flemming to check the token.
+- Say plainly that PixelLab is unavailable in this session and ask Flemming to check `~/.gemini/pixellab.token`.
 
 ## Ceiling
 
