@@ -174,7 +174,9 @@ export function ownedCount(mountain: Mountain): number {
   const research =
     mountain.research.done.length +
     (mountain.research.active === undefined ? 0 : 1);
-  return crew + levels + fleet + makers + mountain.stockyard + shafts + research;
+  return (
+    crew + levels + fleet + makers + mountain.stockyard + shafts + research
+  );
 }
 
 /**

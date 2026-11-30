@@ -169,9 +169,6 @@ export const WHOLE_MOVE_MARGIN = 2;
 /** The even dad's split of the Topsoil's drilling and haulage: one part in this many to the Granite. */
 export const EVEN_SPLIT = 2;
 
-/** Goods a second, for a good of a level nobody works: as if it came at once while he weighs the rest. */
-export const AT_ONCE = 1e12;
-
 /** Seconds of the mine played live against the rates at a sitting's open (`cageGap`). */
 export const CAGE_GAP_SECONDS = 600;
 

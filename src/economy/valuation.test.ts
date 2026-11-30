@@ -39,7 +39,13 @@ describe("valuation steady-state helpers", () => {
       const m = slice2Mine({
         operational: ["lightTower"],
         fleet: { horseWagon: 10, truck: 0 },
-        owned: { ...createMountain().owned, helper: 25, cart: 2, hoist: 2, drill: 2 },
+        owned: {
+          ...createMountain().owned,
+          helper: 25,
+          cart: 2,
+          hoist: 2,
+          drill: 2,
+        },
         jobs: {
           ...NO_JOBS,
           drilling: 3,
@@ -125,9 +131,9 @@ describe("valuation steady-state helpers", () => {
         1_000 / (income.stones ?? 1),
         6,
       );
-      expect(
-        priceEarnSeconds(m, [{ good: "brick", amount: 100 }]),
-      ).toBe(Infinity);
+      expect(priceEarnSeconds(m, [{ good: "brick", amount: 100 }])).toBe(
+        Infinity,
+      );
     });
   });
 
@@ -136,7 +142,13 @@ describe("valuation steady-state helpers", () => {
       const m = slice2Mine({
         operational: ["lightTower"],
         fleet: { horseWagon: 10, truck: 0 },
-        owned: { ...createMountain().owned, helper: 25, cart: 2, hoist: 2, drill: 2 },
+        owned: {
+          ...createMountain().owned,
+          helper: 25,
+          cart: 2,
+          hoist: 2,
+          drill: 2,
+        },
         makers: { ...createMountain().makers, kiln: 1 },
         jobs: {
           ...NO_JOBS,
@@ -164,9 +176,7 @@ describe("valuation steady-state helpers", () => {
         Math.max(1_000 / (inc.stones ?? 1), 100 / (inc.brick ?? 1)),
         6,
       );
-      expect(
-        waitSeconds(m, [{ good: "cutStone", amount: 50 }]),
-      ).toBe(Infinity);
+      expect(waitSeconds(m, [{ good: "cutStone", amount: 50 }])).toBe(Infinity);
     });
   });
 
@@ -202,9 +212,7 @@ const LIVE_ONLY: ValueContext = {
   awaySeconds: 0,
 };
 
-function levelState(
-  machines: Partial<typeof NO_LEVEL_MACHINES> = {},
-): {
+function levelState(machines: Partial<typeof NO_LEVEL_MACHINES> = {}): {
   readonly machines: typeof NO_LEVEL_MACHINES;
   readonly piles: typeof NO_GRANITE_PILES;
 } {

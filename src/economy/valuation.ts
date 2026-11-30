@@ -1,9 +1,4 @@
-import {
-  buildingById,
-  nextBuilding,
-  placeOrder,
-  resumeOrder,
-} from "../city";
+import { buildingById, nextBuilding, placeOrder, resumeOrder } from "../city";
 import { buyCrew, tierLocked } from "../crew";
 import { activeFactors } from "./factors";
 import {
@@ -522,7 +517,9 @@ function buildingPaybackSec(
   }
   const effectiveAfter = bothInf ? madeSeconds(bought) : tAfter;
   const paybackAfterBuy =
-    effectiveAfter > 0 ? earnSec * (effectiveAfter / saved) : Math.max(1, earnSec);
+    effectiveAfter > 0
+      ? earnSec * (effectiveAfter / saved)
+      : Math.max(1, earnSec);
   return waitSec + paybackAfterBuy;
 }
 
@@ -920,7 +917,8 @@ export function valueSinkShaft(
   const staffed = starterLevelStep(sunk, "crystal");
   const withGlass = makerStep(staffed.next, "glassworks");
   const step1Price = combinePrices(actionPrice, staffed.price, withGlass.price);
-  const needPrec = ahead.has("parts") && mountain.makers.precisionAssembly === 0;
+  const needPrec =
+    ahead.has("parts") && mountain.makers.precisionAssembly === 0;
   const withPrec = needPrec
     ? makerStep(withGlass.next, "precisionAssembly")
     : { next: withGlass.next, price: [] as Price };

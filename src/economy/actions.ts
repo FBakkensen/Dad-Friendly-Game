@@ -1133,7 +1133,7 @@ function expandUnblocksSpend(
 /**
  * Values a move from income before and after. Under Slice 2 Part 1, all
  * good-costing spends share one multi-good Cookie Monster payback clock
- * (`src/economy/valuation.ts`). Legacy pre-Slice-2 `buyTier`, upgrades, and
+ * (`./valuation`). Legacy pre-Slice-2 `buyTier`, upgrades, and
  * engineer moves keep their original rate-delta valuation.
  */
 export function valueOf(

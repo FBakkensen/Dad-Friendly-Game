@@ -32,12 +32,14 @@
 ### Task 1: `slice2GrossRockRate` and shared `src/economy/valuation.ts`
 
 **Files:**
+
 - Modify: `src/slice2-flow.ts` (export `slice2GrossRockRate`, keep `steadyPart2Solve` exposing `runRates` internally)
 - Create: `src/economy/valuation.ts`
 - Modify: `src/lab/fresh-kit.ts` (import and re-export shared steady-state helpers from `../economy/valuation`)
 - Test: `src/economy/valuation.test.ts`
 
 **Interfaces:**
+
 - Consumes: `slice2SteadyIncome`, `slice2OrderRates`, `slice2GrossRockRate` from `../slice2-flow`; core economy modules (`../city`, `./factors`, `../makers`, `../mine-levels`, `../mine-piles`, `../mountain`, `../part-switch`, `../stock`, `../stockyard`, `../transport`).
 - Produces:
   - `src/slice2-flow.ts`: `export function slice2GrossRockRate(mountain: Mountain): number`
@@ -46,6 +48,7 @@
 - [ ] **Step 1: Write failing unit tests in `src/economy/valuation.test.ts`**
 
 Test assertions to pin:
+
 1. `slice2GrossRockRate` equals `pitToStockyardStones + pitTopsoilToKilns + pitGraniteToSaws + pitCrystalToGlassworks`: adding a kiln or a glassworks/Factory line never lowers `slice2GrossRockRate` below raw rock lifted off pitheads when fleet has spare capacity, and adding a horse wagon raises `slice2GrossRockRate` when the mine digs more than the fleet carries.
 2. `grossRockThroughput` delegates to `slice2GrossRockRate` when `slice2Part1On()` is true, and sums `Math.min(face, haul, lift)` across `openLevels` when `slice2Part1On()` is false.
 3. `forBuilding` places the next building order when `project.kind === "unordered"` and `nextBuilding` exists, and returns `mountain` unchanged when already ordered or no `nextBuilding` exists.
@@ -81,11 +84,13 @@ git commit -m "Extract shared steady-state valuation helpers and slice2GrossRock
 ### Task 2: Unified Multi-Good Spend Valuation in `src/economy/valuation.ts` and `src/economy/actions.ts`
 
 **Files:**
+
 - Modify: `src/economy/valuation.ts` (add spend valuation functions: `valueTierSlice2`, `valueVehicle`, `valueMaker`, `valueExpandStockyard`, `valueSinkShaft`, `valueGraniteMachine`, `valueStartResearch`, plus helper `staffedPrice` / `evaluateChannels`)
 - Modify: `src/economy/actions.ts` (re-export extended `ActionValue` and `ValueContext`, wire `valueOf` to call the spend valuators)
 - Test: `src/economy/valuation.test.ts`, `src/economy/actions.test.ts`, plus update stale stub tests in `src/fresh-orders.test.ts`, `src/part-two-moves.test.ts`, `src/part-three-moves.test.ts`, `src/slice2-part2-levels.test.ts`, `src/slice2-part2-rules.test.ts`
 
 **Interfaces:**
+
 - Consumes: Task 1's steady-state helpers in `src/economy/valuation.ts`; core domain actions (`buyCrew`, `tierLocked`, `buyVehicle`, `buyMaker`, `expandStockyard`, `sinkShaft`, `withLevelMachine`, `placeWorker`, `effectiveRates`, `paidAwayMs`).
 - Produces:
   - `src/economy/actions.ts`: `ActionValue` with optional `price?: Price`, `waitToAffordSec?: number`, `earnSec?: number`, `affordable?: boolean`; `valueOf(mountain, action, horizon, context, now)` returning truthful multi-good values for `buyTier` (under `slice2Part1On()`), `buyVehicle`, `buyMaker`, `expandStockyard`, `sinkShaft`, `buyGraniteMachine`, `startResearch`, while preserving legacy `valueTier` when `slice2Part1On()` is false.
@@ -93,6 +98,7 @@ git commit -m "Extract shared steady-state valuation helpers and slice2GrossRock
 - [ ] **Step 1: Write failing unit tests in `src/economy/valuation.test.ts`**
 
 Test assertions to pin:
+
 1. **`buyVehicle:horseWagon` beats transport-capped machines:** On a Slice 2 mine that digs more rock than its horse wagons carry, `valueOf(m, { kind: "buyVehicle", id: "horseWagon" }, ...)` returns finite `paybackSec`, `gainPerSec > 0`, `price` including driver hire when no free worker, and beats a transport-capped `buyTier:drill` (which returns `gainPerSec: 0`, `paybackSec: Infinity`). When the fleet already carries more than the mine digs and no order is transport-limited, `buyVehicle:horseWagon` returns `gainPerSec: 0`, `paybackSec: Infinity`.
 2. **`buyTier:helper` under Slice 2:** Evaluates placing the hired worker onto the best open job with room (`drilling`, `haulage`, `hoisting`, `driving`, `building`, makers, deeper levels); gets real finite payback when a stage/job benefits and `Infinity` when transport caps the mine and no job benefits. Legacy `valueTier` when `slice2Part1On()` is false remains unchanged.
 3. **`buyMaker` (`kiln`, `saw`, `glassworks`, `partsPress`, `precisionAssembly`):**
@@ -119,6 +125,7 @@ Expected: FAIL because `valueOf` still returns `gainPerSec: 0, paybackSec: Infin
 - [ ] **Step 3: Implement unified multi-good spend valuators in `src/economy/valuation.ts` and wire `src/economy/actions.ts`**
 
 Keep every function ≤ 150 lines and cognitive complexity ≤ 15:
+
 - `evaluateChannels(mountain, actionPrice, evalPrice, applyBundle, waitOverrideSec?, earnOverrideSec?)`: implements the exact throughput + building-finish channels from the spec (using `madeSeconds` `mAfter` when `tBefore === Infinity && tAfter === Infinity`, and stone-only `stones / gain` vs multi-good `earnSec * (base / gain)` on throughput).
 - `valueTierSlice2(mountain, id)`: machine tiers via `tierGood`/`tierCost` + `machineStaff` on `STAGE_JOB[tier.stage]`; `helper` evaluated across all `jobOpen` jobs with `placeable(hired, job) > 0`, taking lowest `paybackSec`.
 - `valueVehicle(mountain, id)`: 1 driver on `"driving"` (free first, else +1 helper) via `evaluateChannels`.
@@ -146,12 +153,14 @@ git commit -m "Score all good-costing spends with unified multi-good valueOf (#8
 ### Task 3: Full Spend Choice Table (`src/lab/decide.ts`, `src/lab/score.ts`, `src/lab/measure.ts`)
 
 **Files:**
+
 - Modify: `src/lab/decide.ts` (export `actionPrice`, update `actionsOnTable` to include every `priceTotal(actionPrice) > 0` action)
 - Modify: `src/lab/measure.ts` (add optional `stretchOptionKinds?: readonly Action["kind"][]` on `DecisionSample` and `bestKind?: Action["kind"] | ""` on `StretchView`)
 - Modify: `src/lab/score.ts` (use `waitToAffordSec`, `affordable`, and `paybackAfterBuy` for `byValue`; populate `stretchOptionKinds` and `stretch.payback.bestKind` / `stretch.value.bestKind`)
 - Test: `src/lab/decide.test.ts`, `src/lab/score.test.ts`
 
 **Interfaces:**
+
 - Consumes: Task 2's extended `ActionValue` from `src/economy/actions.ts`.
 - Produces:
   - `src/lab/decide.ts`: `export function actionPrice(mountain: Mountain, action: Action): Price` and updated `actionsOnTable`.
@@ -161,6 +170,7 @@ git commit -m "Score all good-costing spends with unified multi-good valueOf (#8
 - [ ] **Step 1: Write failing unit tests in `src/lab/decide.test.ts` and `src/lab/score.test.ts`**
 
 Test assertions to pin:
+
 1. `src/lab/decide.test.ts`:
    - `actionPrice` returns exact multi-good `Price` for `buyTier`, `buyUpgrade`, `promote`, `buyVehicle`, `buyMaker`, `expandStockyard`, `sinkShaft` (Granite & Crystal), `buyGraniteMachine`, `startResearch`, and `[]` for every free move (`placeWorker`, `freeWorker`, `assignHoist`, `unassignHoist`, `placeOrder`, `holdOrder`, `resumeOrder`, `cancelResearch`, `installResearch`, `station`, `send`, `recall`, `fixTrouble`).
    - `actionsOnTable` contains every good-costing spend (`buyTier`, `buyVehicle`, `buyMaker`, `expandStockyard`, `sinkShaft`, `buyGraniteMachine`, `startResearch`, `buyUpgrade`/`promote` when open), contains NO free taps, and excludes any zero-price spend.
@@ -196,6 +206,7 @@ git commit -m "Put all good-costing spends on actionsOnTable and multi-good scor
 ### Task 4: Align Lab Readers (`liveMedian`, `liveP10`, `typeEverBest`, `openingView`, `ownedCount`, `timelinesFor`)
 
 **Files:**
+
 - Modify: `src/lab/measures/liveMedian.ts`
 - Modify: `src/lab/measures/liveP10.ts`
 - Modify: `src/lab/measures/typeEverBest.ts`
@@ -203,12 +214,14 @@ git commit -m "Put all good-costing spends on actionsOnTable and multi-good scor
 - Test: `src/lab/measures.test.ts`, `src/lab/tournament.test.ts`
 
 **Interfaces:**
+
 - Consumes: Task 3's `DecisionSample.stretchOptionKinds`, `StretchView.bestKind`, and full `actionsOnTable`.
 - Produces: All choice measures, `openingView`, `ownedCount`/`boughtSince`, and `timelinesFor` reading the spend choice table consistently.
 
 - [ ] **Step 1: Write failing unit tests in `src/lab/measures.test.ts` and `src/lab/tournament.test.ts`**
 
 Test assertions to pin:
+
 1. `src/lab/measures.test.ts`:
    - `liveMedian` and `liveP10` read `sample.stretch.payback.liveCount` (different from `sample.liveCount` when free moves are present).
    - `neverBest` (`typeEverBest`) reads `sample.stretchOptionKinds` and `sample.stretch.payback.bestKind` (falling back to `optionKinds`/`bestKind` when omitted), and does NOT list `"buyVehicle"` when `buyVehicle` wins `stretch.payback.bestKind`.
@@ -248,34 +261,42 @@ git commit -m "Align lab choice readers, openingView, ownedCount, and timelines 
 ### Task 5: Full Sliver 1 Verification, Timing & Import Checks
 
 **Files:**
+
 - Verify: entire repo (`npm run gate -- fast`, bundle import check, `npx vite build --mode development`, timing benchmark, `LAB_STRICT=1 npm run lab`, `docs/pacing-ledger.md` hash check)
 
 - [ ] **Step 1: Verify zero non-lab imports of `valueOf` or `economy/valuation` and dev Vite build**
 
 Run:
+
 ```bash
 rg -n 'import[^;]*\bvalueOf\b|economy/valuation' src/ --glob '!src/lab/**' --glob '!src/**/*.test.ts'
 npx vite build --mode development
 ```
+
 Expected: `rg` returns exit code 1 (no matches); `vite build` succeeds.
 
 - [ ] **Step 2: Run fast gate and whole unit test suite**
 
 Run:
+
 ```bash
 npm run gate -- fast
 npm run test
 ```
+
 Expected: All fast-gate steps (`typecheck`, `lint`, `format`, `functions`, `cycles`, `knip`, `vitest related`) and unit tests pass.
 
 - [ ] **Step 3: Time `casual-2x10` against `main` baseline (`28.8s`) and run strict lab check**
 
 Run:
+
 ```bash
 time npm run lab -- --seeds 1 --policy casual-2x10
 LAB_STRICT=1 npm run lab -- --ci --ledger check
 ```
+
 Expected:
+
 - `casual-2x10` timing is ≤ 20% over `28.8s` (≤ `34.5s`). If slower, profile with `node --cpu-prof` and optimize before shipping.
 - `LAB_STRICT=1 npm run lab -- --ci --ledger check` passes with `slice-five-days` passing and `docs/pacing-ledger.md` hashes unchanged!
 - `git status` shows no untracked log files under `reports/`.

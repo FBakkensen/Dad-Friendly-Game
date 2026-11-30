@@ -901,9 +901,9 @@ describe("openingView", () => {
     expect(
       ownedCount({ ...base, fleet: { ...base.fleet, horseWagon: 2 } }),
     ).toBe(start + 1);
-    expect(
-      ownedCount({ ...base, makers: { ...base.makers, kiln: 1 } }),
-    ).toBe(start + 1);
+    expect(ownedCount({ ...base, makers: { ...base.makers, kiln: 1 } })).toBe(
+      start + 1,
+    );
     expect(ownedCount({ ...base, stockyard: 1 })).toBe(start + 1);
     expect(
       ownedCount({
