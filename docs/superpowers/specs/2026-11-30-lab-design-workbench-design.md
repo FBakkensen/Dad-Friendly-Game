@@ -76,7 +76,7 @@ This replaces the earlier Cloudflare R2 / Parquet / DuckDB / CI-upload section o
 
 To avoid duplicating `fresh-kit.ts` or introducing a `src/economy/` → `src/lab/` import cycle, extract the pure economy steady-state helpers into a new shared module `src/economy/valuation.ts` and export one gross pithead-flow helper from `src/slice2-flow.ts`:
 
-- `src/slice2-flow.ts` exports `slice2GrossRockRate(mountain)`: sums the steady-state pithead-to-surface run rates (`pitTopsoilToStockyard + pitTopsoilToKilns + pitGraniteToSaws + pitCrystalToGlassworks`) directly from the existing steady solver before glassworks stone consumption and Factory deductions, so adding makers or Factory lines never falsely subtracts raw rock carried off pitheads.
+- `src/slice2-flow.ts` exports `slice2GrossRockRate(mountain)`: sums the steady-state pithead-to-surface run rates (`pitToStockyardStones + pitTopsoilToKilns + pitGraniteToSaws + pitCrystalToGlassworks`) directly from the existing steady solver before glassworks stone consumption and Factory deductions, so adding makers or Factory lines never falsely subtracts raw rock carried off pitheads.
 - `src/economy/valuation.ts` imports only core economy modules (`../city`, `../economy/factors`, `../makers`, `../mine-levels`, `../mine-piles`, `../mountain`, `../part-switch`, `../research`, `../slice2-flow`, `../stock`, `../stockyard`, `../tiers`, `../transport`, `../workforce`).
 - Owns `perMountain` WeakMap memoization (keyed by `Mountain` reference + `activeFactors()` identity) and exports:
   - `goodsIncome(mountain)`, `orderRates(mountain)`, `levelsRates(mountain)`
