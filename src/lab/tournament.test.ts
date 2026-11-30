@@ -4,7 +4,6 @@ import { describe, expect, it } from "vitest";
 import { withFactors } from "../economy/factors";
 import { PLAY_FACTORS } from "../part-switch";
 import { createMountain } from "../mountain";
-import { actionsOnTable } from "./decide";
 import {
   defineMeasure,
   type DecisionSample,
@@ -27,6 +26,7 @@ import singleShare from "./measures/singleShare";
 import {
   judgeTournament,
   openingView,
+  ownedCount,
   type PolicySeedRun,
   type TournamentResult,
 } from "./tournament";
@@ -123,6 +123,8 @@ function decision(over: {
   readonly finishDay?: number;
   readonly nextPaybackRatio?: number;
   readonly outputShare?: DecisionSample["outputShare"];
+  readonly stretchLive?: number;
+  readonly stretchBestId?: string;
 }): DecisionSample {
   const liveCount = over.liveCount ?? 1;
   return {
@@ -139,16 +141,16 @@ function decision(over: {
     nextPaybackRatio: over.nextPaybackRatio ?? 1,
     stretch: {
       payback: {
-        liveCount,
+        liveCount: over.stretchLive ?? liveCount,
         affordableLive: over.affordableLive ?? 0,
         waitToAffordSec: over.waitToAffordSec ?? DEAD_STRETCH.minWaitSec,
-        bestId: over.bestId ?? "buyTier:helper",
+        bestId: over.stretchBestId ?? over.bestId ?? "buyTier:helper",
       },
       value: {
-        liveCount,
+        liveCount: over.stretchLive ?? liveCount,
         affordableLive: over.affordableLive ?? 0,
         waitToAffordSec: over.waitToAffordSec ?? DEAD_STRETCH.minWaitSec,
-        bestId: over.bestId ?? "buyTier:helper",
+        bestId: over.stretchBestId ?? over.bestId ?? "buyTier:helper",
       },
       nextPaybackRatio: over.nextPaybackRatio ?? 1,
     },
@@ -421,7 +423,7 @@ describe("tournament", () => {
     expect(markdown).toContain("saving for buyTier:machine");
   });
 
-  it("timelines the first seed of casual and optimizer only", () => {
+  it("timelines the first seed of casual and optimizer only, reading the spend table", () => {
     const casual = dad({ id: "alpha", label: "Alpha", kind: "casual" });
     const optimizer = dad({ id: "beta", label: "Beta", kind: "optimizer" });
     const extreme = dad({ id: "gamma", label: "Gamma", kind: "extreme" });
@@ -431,11 +433,25 @@ describe("tournament", () => {
       seeds: [1, 2],
       runs: [
         run(casual, 1, [
-          decision({ atMs: 0, bestId: "seed-one", liveCount: 2 }),
-          decision({ atMs: HOUR_MS, bestId: "later", liveCount: 4 }),
+          decision({
+            atMs: 0,
+            bestId: "placeWorker:drilling",
+            liveCount: 99,
+            stretchBestId: "seed-one",
+            stretchLive: 2,
+          }),
+          decision({
+            atMs: HOUR_MS,
+            bestId: "placeWorker:haulage",
+            liveCount: 88,
+            stretchBestId: "later",
+            stretchLive: 4,
+          }),
         ]),
         run(casual, 2, [decision({ bestId: "seed-two" })]),
-        run(optimizer, 1, [decision({ bestId: "smart" })]),
+        run(optimizer, 1, [
+          decision({ bestId: "placeWorker:drilling", stretchBestId: "smart" }),
+        ]),
         run(extreme, 1, [decision({ bestId: "edge" })]),
       ],
     });
@@ -444,6 +460,7 @@ describe("tournament", () => {
       "later",
       "smart",
     ]);
+    expect(result.timelines.map((row) => row.live)).toEqual([2, 4, 1]);
     expect(renderReport(result)).toContain("## Timelines");
     expect(renderReport(result)).not.toContain("seed-two");
     expect(renderReport(result)).not.toContain("edge");
@@ -838,20 +855,81 @@ describe("tournament", () => {
 describe("openingView", () => {
   const policy = dad({ id: "crafter", label: "Crafter", kind: "casual" });
 
-  it("says nothing while no crew buy on the sheet is priced to earn anything", () => {
+  it("reads the full spend table including vehicles, and says nothing only when no spend earns", () => {
     const context = valueContext(policy.params);
     withFactors(PLAY_FACTORS, () => {
-      // The "nothing" branch, read on a fresh mine's first evening: the
-      // worker, cart, hoist and drill are on the sheet, and the stretch
-      // prices none of them to earn. That is how the scoring reads the line
-      // today, not a rule (#748, Rulings). A scoring that prices them moves
-      // this case to "affordable" and this test with it.
-      const fresh = createMountain();
-      const rich = { ...fresh, stock: { ...fresh.stock, stones: 1_000_000 } };
-      const kinds = actionsOnTable(rich, 0).map((action) => action.kind);
-      expect(kinds).toContain("buyTier");
-      expect(openingView(fresh, 0, context)).toEqual({ kind: "nothing" });
-      expect(openingView(rich, 0, context)).toEqual({ kind: "nothing" });
+      // On a transport-capped mine with stones for a horse wagon, openingView
+      // reads the full actionsOnTable (not buyTier only) and sees it affordable.
+      const base = createMountain();
+      const capped = {
+        ...base,
+        owned: { ...base.owned, helper: 11, cart: 2, hoist: 2, drill: 2 },
+        fleet: { horseWagon: 1, truck: 0 },
+        jobs: {
+          ...base.jobs,
+          drilling: 3,
+          haulage: 3,
+          hoisting: 3,
+          driving: 1,
+          building: 1,
+        },
+        stock: { ...base.stock, stones: 10_000 },
+      };
+      expect(openingView(capped, 0, context)).toEqual({ kind: "affordable" });
+
+      // When all buildings are operational and no open spend improves throughput,
+      // openingView returns nothing.
+      const done = {
+        ...base,
+        operational: [
+          "lightTower",
+          "warehouse",
+          "foundry",
+          "researchLab",
+        ] as const,
+        owned: { ...base.owned, helper: 3 },
+        fleet: { horseWagon: 0, truck: 0 },
+        jobs: { ...base.jobs, drilling: 1, haulage: 1, hoisting: 1 },
+      };
+      expect(openingView(done, 0, context)).toEqual({ kind: "nothing" });
     });
+  });
+
+  it("counts all good-costing spends in ownedCount", () => {
+    const base = createMountain();
+    const start = ownedCount(base);
+    expect(
+      ownedCount({ ...base, fleet: { ...base.fleet, horseWagon: 2 } }),
+    ).toBe(start + 1);
+    expect(
+      ownedCount({ ...base, makers: { ...base.makers, kiln: 1 } }),
+    ).toBe(start + 1);
+    expect(ownedCount({ ...base, stockyard: 1 })).toBe(start + 1);
+    expect(
+      ownedCount({
+        ...base,
+        mineLevels: {
+          granite: {
+            machines: { cart: 0, drill: 0, borer: 0, train: 0 },
+            piles: { face: 0, shaft: 0, saw: 0 },
+          },
+        },
+      }),
+    ).toBe(start + 1);
+    expect(
+      ownedCount({
+        ...base,
+        research: {
+          active: { id: "workBoots", arrived: base.stock },
+          done: [],
+        },
+      }),
+    ).toBe(start + 1);
+    expect(
+      ownedCount({
+        ...base,
+        research: { done: ["workBoots"] },
+      }),
+    ).toBe(start + 1);
   });
 });
