@@ -51,11 +51,12 @@ const SUPERPOWERS_SKILLS = [
   "using-git-worktrees",
 ] as const;
 
-/** Scripts intentionally omitted when vendoring `obra/superpowers` into `.agents/skills/`. */
-const REMOVED_VENDORED_FILES = [
+/** Scripts and offers intentionally omitted when vendoring `obra/superpowers` into `.agents/skills/`. */
+const REMOVED_VENDORED_REFS = [
   "start-server.sh",
   "stop-server.sh",
   "visual-companion.md",
+  "visual companion",
   "condition-based-waiting-example.ts",
   "render-graphs.js",
 ] as const;
@@ -175,8 +176,8 @@ describe(".agents/rules and .claude/rules stay in sync", () => {
     const markdownFiles = walkMarkdown(AGENTS_SKILLS);
     expect(markdownFiles.length).toBeGreaterThan(0);
     for (const file of markdownFiles) {
-      const content = readFileSync(file, "utf8");
-      for (const removed of REMOVED_VENDORED_FILES) {
+      const content = readFileSync(file, "utf8").toLowerCase();
+      for (const removed of REMOVED_VENDORED_REFS) {
         expect(content, `${file} references removed ${removed}`).not.toContain(
           removed,
         );

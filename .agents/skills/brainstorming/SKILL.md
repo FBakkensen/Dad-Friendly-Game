@@ -167,8 +167,9 @@ next one. This is for how it gets built; for what they want, get them
 describing first.
 
 **Show, don't tell.** Whenever seeing would help more than reading,
-sketch it in text: a few lines of what they'd see. Offer the visual
-companion (below) when the look itself is theirs to decide:
+sketch it in text: a few lines of what they'd see. Offer a throwaway
+phone prototype under `prototypes/` (`working-with-flemming.md`, "Show
+him a thing he can tap") when the look itself is theirs to decide:
 
 - something they'll look at: a screen, a page, a printout, a sign
 - a layout or arrangement: of a screen, a room, a schedule
@@ -176,8 +177,7 @@ companion (below) when the look itself is theirs to decide:
 - options that would look different from each other
 - a structure that's easier to see than read: a diagram, a timeline, a map
 
-Once they've accepted, use it for mockups to react to, side-by-side
-options, and throwaway prototypes they can click.
+Once they've accepted, build a tappable throwaway prototype they can try.
 
 **Spike to feel things out.** Agentic work is waterfall, but very, very
 fast. A quick throwaway build is often the cheapest way to learn what
@@ -201,10 +201,9 @@ or missing.
 
 Before you send a chunk, check it: does it describe something they'll
 look at, like a page, a screen, a schedule, or a printout? If so, put a
-text sketch next to the description. If the look itself is theirs to
-decide and they haven't seen the visual companion offer yet, send the
-offer instead (its own message, below) and hold the chunk for the next
-message. Once they've accepted, put a mockup next to the description.
+text sketch next to the description — or offer a tappable prototype
+under `prototypes/` (`working-with-flemming.md`) when the look itself
+is theirs to decide.
 
 ## Size the Work
 
@@ -293,6 +292,6 @@ superpowers:writing-plans and no other skill.
 | "They said 'sounds good' to the idea" | Approval covers what you showed them. A design doc you haven't written isn't approved. |
 | "The spike works, I'll keep building on it" | Keeping it is a new request. Back through the gate. |
 
-## Visual Companion
+## Visual Prototypes
 
-In this repo, visual mockups and interactive screen designs use throwaway phone prototypes under `prototypes/` (`.agents/rules/working-with-flemming.md`, "Show him a thing he can tap") rather than the upstream local HTTP companion server.
+In this repo, visual mockups and interactive screen designs use throwaway phone prototypes under `prototypes/` (`.agents/rules/working-with-flemming.md`, "Show him a thing he can tap") rather than a local HTTP mockup server.
