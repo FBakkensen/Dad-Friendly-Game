@@ -27,7 +27,9 @@ import {
   GATE_DIR,
   LAB_DIRS,
   LAB_ENTRIES,
+  SIM_DIRS,
   USAGE,
+  deletedPathsAffect,
   economyChanged,
   exitCode,
   gateSteps,
@@ -40,11 +42,16 @@ import {
   recordMove,
   reuseInputs,
   reusedOutcome,
+  simRunReason,
   summaryLine,
   totalLine,
 } from "../src/gate.ts";
 import { MARKER, markerAfterFull, markerText } from "../src/signoff.ts";
-import { changedSinceMain, touchedSinceMain } from "./changed.mjs";
+import {
+  changedSinceMain,
+  deletedSinceMain,
+  touchedSinceMain,
+} from "./changed.mjs";
 
 // Every path below is repo-relative, wherever the gate was started from.
 process.chdir(fileURLToPath(new URL("..", import.meta.url)));
@@ -78,28 +85,77 @@ const changed = changedSinceMain();
 const read = (path) =>
   existsSync(path) ? readFileSync(path, "utf8") : undefined;
 
+/** Every `*.sim.test.ts` file under `dir`, repo-relative. */
+function walkSimTests(dir) {
+  if (!existsSync(dir)) return [];
+  const found = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = `${dir}/${entry.name}`;
+    if (entry.isDirectory()) found.push(...walkSimTests(full));
+    else if (entry.name.endsWith(".sim.test.ts")) found.push(full);
+  }
+  return found;
+}
+
+/** Discovered non-test TypeScript modules under `dirs`. */
+function discoveredIn(dirs) {
+  return dirs.flatMap((dir) =>
+    existsSync(dir)
+      ? readdirSync(dir)
+          .filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts"))
+          .map((name) => `${dir}/${name}`)
+      : [],
+  );
+}
+
 /** Every file the strategy lab runs: its command, loader, policies and measures. */
 function labClosure() {
-  const discovered = LAB_DIRS.flatMap((dir) =>
-    readdirSync(dir)
-      .filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts"))
-      .map((name) => `${dir}/${name}`),
-  );
-  return importClosure([...LAB_ENTRIES, ...discovered], read);
+  return importClosure([...LAB_ENTRIES, ...discoveredIn(LAB_DIRS)], read);
 }
-// Only the full tier asks whether this branch touches code the lab runs.
+
+/** Every file the `sim` project runs: every `*.sim.test.ts`, its imports, fixtures, and Vitest config. */
+function simClosure() {
+  const tests = [...walkSimTests("src"), ...walkSimTests("tools")];
+  return importClosure(
+    [...tests, ...discoveredIn([...LAB_DIRS, ...SIM_DIRS]), "vite.config.ts"],
+    read,
+  );
+}
+
+const stepClosure = (step) =>
+  step.name === "sim" ? simClosure() : labClosure();
+
+// Only the full tier asks whether this branch touches code the sims or lab run.
 const closure = tier === "full" ? labClosure() : new Set();
-// Every touched file, not only code: a hand edit of the pacing ledger (#554) runs the lab.
+const sims = tier === "full" ? simClosure() : new Set();
+const touched = touchedSinceMain();
+const deleted = tier === "full" ? deletedSinceMain() : [];
+const allChanged = [...changed, ...touched];
+// Every touched or deleted file, not only code: a hand edit of the pacing ledger (#554)
+// or a deleted policy/measure runs the lab.
 const economy =
   tier === "full" &&
-  economyChanged([...changed, ...touchedSinceMain()], closure);
+  (economyChanged(allChanged, closure) ||
+    deletedPathsAffect(deleted, { entries: LAB_ENTRIES, dirs: LAB_DIRS }));
+// Runs `sim` on economy/sim/toolchain/gate changes and always in CI (`deploy-hosting` on `main`).
+const simReason =
+  tier === "full"
+    ? simRunReason({
+        changed: allChanged,
+        deleted,
+        closure: sims,
+        economy,
+        ci: Boolean(process.env.CI),
+      })
+    : undefined;
+const sim = simReason !== undefined;
 
 // A reusable step that passed records the fingerprint of its inputs here; the same
 // fingerprint later reuses that pass instead of running it again (#403).
 const REUSE = `${GATE_DIR}/reuse`;
 const recordPath = (step) =>
   `${REUSE}/${step.name.replace(/[^\w.-]/g, "_")}.json`;
-const reuseKey = (step, files = closure) =>
+const reuseKey = (step, files) =>
   createHash("sha256")
     .update(
       reuseInputs({
@@ -112,10 +168,7 @@ const reuseKey = (step, files = closure) =>
     .digest("hex");
 const startedAt = git("rev-parse", "HEAD").trim();
 
-const plan = planTier(
-  tier,
-  gateSteps(changed, { economy, touched: touchedSinceMain() }),
-);
+const plan = planTier(tier, gateSteps(changed, { economy, sim, touched }));
 if (plan.kind === "invalid") {
   console.error(`gate: ${plan.message}`);
   process.exit(2);
@@ -129,11 +182,21 @@ if (tier === "fast") {
   );
 } else if (tier === "merge") {
   console.log("gate merge: the whole-tree checks and the unit tests (#617).");
+} else if (simReason === "economy") {
+  console.log(
+    "gate full: economy code changed; sim tests and strict strategy lab run too.",
+  );
+} else if (simReason === "sim") {
+  console.log(
+    "gate full: sim or toolchain code changed; sim tests run too (strategy lab skipped).",
+  );
+} else if (simReason === "ci") {
+  console.log(
+    "gate full: CI backstop; sim tests run too (strategy lab skipped).",
+  );
 } else {
   console.log(
-    economy
-      ? "gate full: economy code changed; the strict strategy lab runs too."
-      : "gate full: no economy code changed; strategy lab skipped.",
+    "gate full: no economy or sim code changed; sim tests and strategy lab skipped.",
   );
 }
 
@@ -215,7 +278,7 @@ for (;;) {
   }
   let reusedNow = 0;
   for (const step of start) {
-    const key = step.reusable ? reuseKey(step) : undefined;
+    const key = step.reusable ? reuseKey(step, stepClosure(step)) : undefined;
     const reused =
       key === undefined
         ? undefined
@@ -233,7 +296,7 @@ for (;;) {
       const move = recordMove({
         passed: outcomes.get(step.name)?.kind === "passed",
         before: key,
-        after: reuseKey(step, labClosure()),
+        after: reuseKey(step, stepClosure(step)),
       });
       if (move === "write") {
         mkdirSync(REUSE, { recursive: true });

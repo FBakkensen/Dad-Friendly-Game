@@ -165,10 +165,11 @@ const STATIC = [
 ];
 
 /**
- * The browser checks and the lab start once the tests are done: ten Chrome
- * pages beside the coverage run starve the long sims past their timeouts.
+ * Heavy steps (`visual`, `journeys`, `sim`, `lab`) wait for static checks, unit
+ * `coverage`, and `rules`: Chrome timing checks and full-core runs must never
+ * contend with Vitest or the Firestore emulator (#403, #802).
  */
-const AFTER_TESTS = [...STATIC, "coverage"];
+const AFTER_TESTS = [...STATIC, "coverage", "rules"];
 
 function tsc(project: string, name: string): readonly string[] {
   return [
@@ -196,6 +197,24 @@ export const LAB_ENTRIES: readonly string[] = [
 export const LAB_DIRS: readonly string[] = [
   "src/lab/fresh-policies",
   "src/lab/measures",
+];
+/** Extra fixture folders discovered dynamically by `src/lab/tournament.sim.test.ts`. */
+export const SIM_DIRS: readonly string[] = [
+  "src/lab/fixtures/extra",
+  "src/lab/fixtures/measures",
+];
+/**
+ * Dependency, Node pin, Vitest config, and gate files whose change or deletion
+ * must run `sim` even when no file in the sim import closure changed (#802).
+ */
+export const SIM_TRIGGERS: readonly string[] = [
+  "package.json",
+  "package-lock.json",
+  ".nvmrc",
+  "vite.config.ts",
+  "src/gate.ts",
+  "scripts/gate.mjs",
+  "scripts/changed.mjs",
 ];
 
 /** Relative specifiers a source file imports, re-exports, or loads lazily. */
@@ -253,29 +272,100 @@ export function economyChanged(
   return changed.some((path) => closure.has(path));
 }
 
+/**
+ * True when any deleted path since `origin/main` was an entry, a dynamically
+ * discovered module under `dirs`, or matched `suffix` (e.g. `.sim.test.ts`).
+ */
+export function deletedPathsAffect(
+  deleted: readonly string[],
+  {
+    entries = [],
+    dirs = [],
+    suffix,
+  }: {
+    readonly entries?: readonly string[];
+    readonly dirs?: readonly string[];
+    readonly suffix?: string;
+  },
+): boolean {
+  const entrySet = new Set(entries);
+  return deleted.some(
+    (path) =>
+      entrySet.has(path) ||
+      (suffix !== undefined && path.endsWith(suffix)) ||
+      dirs.some(
+        (dir) =>
+          path.startsWith(`${dir}/`) &&
+          path.endsWith(".ts") &&
+          !path.endsWith(".test.ts"),
+      ),
+  );
+}
+
+export type SimReason = "economy" | "sim" | "ci" | undefined;
+
+/** Why `sim` runs in the full tier, or undefined when it can be skipped (#802). */
+export function simRunReason({
+  changed,
+  deleted,
+  closure,
+  economy,
+  ci,
+}: {
+  readonly changed: readonly string[];
+  readonly deleted: readonly string[];
+  readonly closure: ReadonlySet<string>;
+  readonly economy: boolean;
+  readonly ci: boolean;
+}): SimReason {
+  if (economy) return "economy";
+  const triggers = new Set(SIM_TRIGGERS);
+  if (
+    economyChanged(changed, closure) ||
+    changed.some((path) => triggers.has(path)) ||
+    deletedPathsAffect(deleted, {
+      entries: SIM_TRIGGERS,
+      dirs: [...LAB_DIRS, ...SIM_DIRS],
+      suffix: ".sim.test.ts",
+    })
+  ) {
+    return "sim";
+  }
+  return ci ? "ci" : undefined;
+}
+
 const LAB = ["--import", "./tools/lab-register.mjs"];
 
 /**
  * The steps that fill every core, in the order they take turns: visual first (#403). The
  * journeys' Chrome on a jumping clock is heavy too, and its timing must not starve (#552).
  */
-const HEAVY: ReadonlySet<string> = new Set(["visual", "journeys", "lab"]);
+const HEAVY: ReadonlySet<string> = new Set([
+  "visual",
+  "journeys",
+  "sim",
+  "lab",
+]);
 
-/** The seeded lab: the same inputs give the same result, so a green run can stand (#403). */
-const REUSABLE: ReadonlySet<string> = new Set(["lab"]);
+/** Heavy steps whose green pass can stand when their inputs are byte-identical (#403, #802). */
+const REUSABLE: ReadonlySet<string> = new Set(["sim", "lab"]);
 
 /**
  * Every step either tier can run. `changed` is the code changed since
  * origin/main: the fast tier lints and tests it, and with none only
- * typechecks. `economy` adds the strict strategy lab to the full tier.
+ * typechecks. `sim` adds the `sim` Vitest project (without V8 coverage overhead)
+ * and `economy` adds the strict strategy lab to the full tier.
  */
 export function gateSteps(
   changed: readonly string[],
   {
     economy,
+    sim = economy,
     touched = [],
   }: {
     readonly economy: boolean;
+    /** True when any sim test or module it imports changed (defaults to `economy`). */
+    readonly sim?: boolean;
     /** Every file changed since origin/main, of any kind: the fast tier checks their format. */
     readonly touched?: readonly string[];
   },
@@ -284,7 +374,7 @@ export function gateSteps(
   const full: readonly Tier[] = ["full"];
   // The checks that catch two green PRs breaking each other once merged (#617): a renamed
   // export, a broken import, a test of one PR against the other's code. The browsers, the
-  // emulator and the lab stay in the full tier, which deploy-hosting runs on main.
+  // emulator, the sims and the lab stay in the full tier, which deploy-hosting runs on main.
   const whole: readonly Tier[] = ["merge", "full"];
   const step = (
     name: string,
@@ -303,6 +393,19 @@ export function gateSteps(
     lane: HEAVY.has(name) ? "heavy" : "shared",
     reusable: REUSABLE.has(name),
   });
+  // Heavy lane: nothing else runs beside `sim`, so let Vitest use every core
+  // (its default leaves one core idle, which means 1 worker on a 2-core VM).
+  const simStep: readonly Step[] = sim
+    ? [
+        step(
+          "sim",
+          `${BIN}/vitest`,
+          ["run", "--project", "sim", "--maxWorkers=100%"],
+          full,
+          AFTER_TESTS,
+        ),
+      ]
+    : [];
   // CI ran these on every PR (~18 min). Now only when the lab's code changed.
   const lab: readonly Step[] = economy
     ? [
@@ -378,7 +481,14 @@ export function gateSteps(
     step("tokens", "node", ["scripts/token-check.mjs"], whole),
     // Unit only: the sim project's long economy runs are the full tier's.
     step("test:unit", `${BIN}/vitest`, ["run", "--project", "unit"], ["merge"]),
-    step("coverage", `${BIN}/vitest`, ["run", "--coverage"], full),
+    // Waits on STATIC so env/lint/format fail fast and never contend with unit coverage (#802).
+    step(
+      "coverage",
+      `${BIN}/vitest`,
+      ["run", "--project", "unit", "--coverage"],
+      full,
+      STATIC,
+    ),
     step("rules", "node", ["scripts/test-rules.mjs"], full, STATIC),
     step("visual", "node", ["scripts/visual-check.mjs"], full, AFTER_TESTS),
     // Gameplay journeys in a real browser, read against the rules (#552). A failure keeps a
@@ -390,6 +500,7 @@ export function gateSteps(
       full,
       AFTER_TESTS,
     ),
+    ...simStep,
     ...lab,
   ];
 }

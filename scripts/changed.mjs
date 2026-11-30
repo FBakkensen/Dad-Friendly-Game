@@ -33,3 +33,8 @@ export function changedSinceMain() {
 export function touchedSinceMain() {
   return touchedFiles(sincePaths()).filter((path) => existsSync(path));
 }
+
+/** Every path deleted since origin/main, sorted, once each. */
+export function deletedSinceMain() {
+  return touchedFiles(sincePaths()).filter((path) => !existsSync(path));
+}
