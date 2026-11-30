@@ -6,7 +6,12 @@ import casual from "./fresh-policies/casual-2x10";
 import { freshPolicy } from "./plain";
 import { fixDelayMs } from "./policy";
 import { NOT_FRESH, runDone, runPolicy } from "./run";
-import { FIX_FAST_MS, FIX_SLOW_MS, MS_PER_SECOND } from "./targets";
+import {
+  FIX_FAST_MS,
+  FIX_SLOW_MS,
+  MS_PER_SECOND,
+  jitteredGap,
+} from "./targets";
 
 describe("a fresh mine's run (#655)", () => {
   it("ends when the last building built so far stands", () => {
@@ -54,6 +59,85 @@ describe("a fresh mine's run (#655)", () => {
       const run = runPolicy({ policy: brief, seed: 1, maxLiveSeconds: 60 });
       expect(run.world.clock).toBe(60 * MS_PER_SECOND);
     });
+  });
+
+  it("stamps finishDay, records buys, and stops after the session when the last building is operational", () => {
+    const brief = freshPolicy({
+      id: "brief",
+      label: "One minute",
+      kind: "extreme",
+      sessionsPerDay: 2,
+      minutesPerSession: 1,
+      moves: "once",
+    });
+    const base = createMountain();
+    const done = {
+      ...base,
+      stock: { ...base.stock, stones: 500 },
+      operational: [
+        "lightTower",
+        "warehouse",
+        "foundry",
+        "researchLab",
+      ] as const,
+    };
+    withFactors(PLAY_FACTORS, () => {
+      const run = runPolicy({
+        policy: brief,
+        seed: 1,
+        maxDays: 2,
+        mountain: done,
+      });
+      expect(run.finishDay).toBeGreaterThan(0);
+      expect(run.buys.length).toBeGreaterThan(0);
+      expect(run.world.clock).toBeGreaterThan(60 * MS_PER_SECOND);
+    });
+  });
+
+  it("stops when until triggers after an away gap and supports never fixing trouble", () => {
+    const base = freshPolicy({
+      id: "brief-never",
+      label: "One minute, never fixes",
+      kind: "extreme",
+      sessionsPerDay: 2,
+      minutesPerSession: 1,
+      moves: "once",
+    });
+    const policy = {
+      ...base,
+      params: { ...base.params, trouble: "never" as const },
+    };
+    withFactors(PLAY_FACTORS, () => {
+      const run = runPolicy({
+        policy,
+        seed: 1,
+        maxDays: 2,
+        until: (world) => world.clock > 60 * MS_PER_SECOND,
+      });
+      expect(run.finishDay).toBeUndefined();
+      expect(run.world.clock).toBeGreaterThan(60 * MS_PER_SECOND);
+    });
+    withFactors(PLAY_FACTORS, () => {
+      const completed = runPolicy({
+        policy: { ...base, params: { ...base.params, sessionsPerDay: 1 } },
+        seed: 1,
+        maxDays: 1,
+      });
+      expect(completed.finishDay).toBeUndefined();
+      expect(completed.world.clock).toBeGreaterThan(60 * MS_PER_SECOND);
+    });
+  });
+});
+
+describe("jitteredGap", () => {
+  it("returns base unchanged when jitter is zero and slides deterministically when positive", () => {
+    expect(jitteredGap(1000, 0, 1, 0)).toBe(1000);
+    const first = jitteredGap(10_000, 0.1, 1, 0);
+    expect(first).toBe(jitteredGap(10_000, 0.1, 1, 0));
+    expect(first).toBeGreaterThanOrEqual(9_000);
+    expect(first).toBeLessThanOrEqual(11_000);
+    expect(jitteredGap(10_000, 0.1, 2, 0)).not.toBe(first);
+    expect(jitteredGap(100, 2, 1, 0)).toBeGreaterThanOrEqual(0);
   });
 });
 

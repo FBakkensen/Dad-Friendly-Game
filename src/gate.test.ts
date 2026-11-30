@@ -208,34 +208,51 @@ describe("gateSteps", () => {
       "visual",
       "journeys",
     ]);
-    // Coverage names no project, so it measures unit and sim together.
-    expect(plan.steps.find((each) => each.name === "coverage")?.args).toEqual([
-      "run",
-      "--coverage",
-    ]);
+    // Coverage measures the unit project after env passes, so a Node mismatch
+    // fails fast and long sims run separately without V8 coverage overhead (#802).
+    const coverage = plan.steps.find((each) => each.name === "coverage");
+    expect(coverage?.args).toEqual(["run", "--project", "unit", "--coverage"]);
+    expect(coverage?.after).toEqual(["env"]);
     const statics = plan.steps.filter((each) => each.after.length === 0);
     const late = plan.steps.filter((each) => each.after.length > 0);
-    expect(names(late)).toEqual(["rules", "visual", "journeys"]);
-    const staticNames = names(statics).filter((name) => name !== "coverage");
+    expect(names(late)).toEqual(["coverage", "rules", "visual", "journeys"]);
+    const staticNames = names(statics);
     // The emulator is light: it runs beside the tests.
-    expect(late[0]?.after).toEqual(staticNames);
-    // The browsers wait for the tests, so the long sims never share the
-    // cores with ten Chrome pages and run past their timeouts.
-    for (const each of late.slice(1)) {
+    expect(late[1]?.after).toEqual(staticNames);
+    // The browsers wait for the tests, so Chrome never shares cores with Vitest.
+    for (const each of late.slice(2)) {
       expect(each.after).toEqual([...staticNames, "coverage"]);
     }
   });
 });
 
-describe("the strategy lab in the full tier", () => {
-  const steps = (economy: boolean) => {
-    const plan = planTier("full", gateSteps([], { economy }));
+describe("the sim tests and strategy lab in the full tier", () => {
+  const steps = (economy: boolean, sim?: boolean) => {
+    const plan = planTier(
+      "full",
+      gateSteps([], { economy, ...(sim === undefined ? {} : { sim }) }),
+    );
     if (plan.kind !== "ok") throw new Error(plan.message);
     return plan.steps;
   };
 
-  it("is left out when no economy code changed", () => {
+  it("leaves out both sim and lab when neither economy nor sim code changed", () => {
+    expect(names(steps(false))).not.toContain("sim");
     expect(names(steps(false))).not.toContain("lab");
+  });
+
+  it("runs sim without V8 coverage when only sim code changed", () => {
+    const plan = steps(false, true);
+    expect(names(plan)).toContain("sim");
+    expect(names(plan)).not.toContain("lab");
+    const sim = plan.find((each) => each.name === "sim");
+    expect(sim?.command).toBe("node_modules/.bin/vitest");
+    expect(sim?.args).toEqual(["run", "--project", "sim", "--maxWorkers=100%"]);
+    expect(sim?.lane).toBe("heavy");
+    expect(sim?.reusable).toBe(true);
+    expect(sim?.after).toEqual(
+      plan.find((other) => other.name === "visual")?.after,
+    );
   });
 
   it("runs the strict lab command beside the browser checks", () => {
@@ -260,9 +277,9 @@ describe("the strategy lab in the full tier", () => {
     expect(LAB_ENTRIES).toContain("docs/pacing-ledger.md");
   });
 
-  it("puts the browser checks and the lab in the heavy lane, visual first", () => {
+  it("puts the browser checks, sim tests, and the lab in the heavy lane, visual first", () => {
     const heavy = steps(true).filter((each) => each.lane === "heavy");
-    expect(names(heavy)).toEqual(["visual", "journeys", "lab"]);
+    expect(names(heavy)).toEqual(["visual", "journeys", "sim", "lab"]);
   });
 
   it("runs the gameplay journeys with Playwright Test's own config (#552)", () => {
@@ -273,13 +290,17 @@ describe("the strategy lab in the full tier", () => {
     expect(journeys?.reusable).toBe(false);
   });
 
-  it("reuses only the lab", () => {
+  it("reuses only the seeded sim tests and the lab", () => {
     const reusable = steps(true).filter((each) => each.reusable);
-    expect(names(reusable)).toEqual(["lab"]);
+    expect(names(reusable)).toEqual(["sim", "lab"]);
   });
 
-  it("is never in the fast tier", () => {
-    const plan = planTier("fast", gateSteps(["src/a.ts"], { economy: true }));
+  it("never puts sim or lab in the fast tier", () => {
+    const plan = planTier(
+      "fast",
+      gateSteps(["src/a.ts"], { economy: true, sim: true }),
+    );
+    expect(plan.kind === "ok" && names(plan.steps)).not.toContain("sim");
     expect(plan.kind === "ok" && names(plan.steps)).not.toContain("lab");
   });
 });
@@ -374,9 +395,16 @@ describe("the merge tier (#617)", () => {
     expect(unit?.tiers).toEqual(["merge"]);
   });
 
-  it("leaves the browsers, the emulator and the lab to the full tier", () => {
+  it("leaves the browsers, the emulator, the sims and the lab to the full tier", () => {
     const steps = merge(["src/a.ts"], true);
-    for (const heavy of ["visual", "journeys", "rules", "coverage", "lab"]) {
+    for (const heavy of [
+      "visual",
+      "journeys",
+      "rules",
+      "coverage",
+      "sim",
+      "lab",
+    ]) {
       expect(names(steps)).not.toContain(heavy);
     }
     expect(steps.every((each) => each.lane === "shared")).toBe(true);

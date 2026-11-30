@@ -259,23 +259,32 @@ const LAB = ["--import", "./tools/lab-register.mjs"];
  * The steps that fill every core, in the order they take turns: visual first (#403). The
  * journeys' Chrome on a jumping clock is heavy too, and its timing must not starve (#552).
  */
-const HEAVY: ReadonlySet<string> = new Set(["visual", "journeys", "lab"]);
+const HEAVY: ReadonlySet<string> = new Set([
+  "visual",
+  "journeys",
+  "sim",
+  "lab",
+]);
 
-/** The seeded lab: the same inputs give the same result, so a green run can stand (#403). */
-const REUSABLE: ReadonlySet<string> = new Set(["lab"]);
+/** Seeded sims and lab: the same inputs give the same result, so a green run can stand (#403, #802). */
+const REUSABLE: ReadonlySet<string> = new Set(["sim", "lab"]);
 
 /**
  * Every step either tier can run. `changed` is the code changed since
  * origin/main: the fast tier lints and tests it, and with none only
- * typechecks. `economy` adds the strict strategy lab to the full tier.
+ * typechecks. `sim` adds the `sim` Vitest project (without V8 coverage overhead)
+ * and `economy` adds the strict strategy lab to the full tier.
  */
 export function gateSteps(
   changed: readonly string[],
   {
     economy,
+    sim = economy,
     touched = [],
   }: {
     readonly economy: boolean;
+    /** True when any sim test or module it imports changed (defaults to `economy`). */
+    readonly sim?: boolean;
     /** Every file changed since origin/main, of any kind: the fast tier checks their format. */
     readonly touched?: readonly string[];
   },
@@ -284,7 +293,7 @@ export function gateSteps(
   const full: readonly Tier[] = ["full"];
   // The checks that catch two green PRs breaking each other once merged (#617): a renamed
   // export, a broken import, a test of one PR against the other's code. The browsers, the
-  // emulator and the lab stay in the full tier, which deploy-hosting runs on main.
+  // emulator, the sims and the lab stay in the full tier, which deploy-hosting runs on main.
   const whole: readonly Tier[] = ["merge", "full"];
   const step = (
     name: string,
@@ -303,6 +312,19 @@ export function gateSteps(
     lane: HEAVY.has(name) ? "heavy" : "shared",
     reusable: REUSABLE.has(name),
   });
+  // Heavy lane: nothing else runs beside `sim`, so let Vitest use every core
+  // (its default leaves one core idle, which means 1 worker on a 2-core VM).
+  const simStep: readonly Step[] = sim
+    ? [
+        step(
+          "sim",
+          `${BIN}/vitest`,
+          ["run", "--project", "sim", "--maxWorkers=100%"],
+          full,
+          AFTER_TESTS,
+        ),
+      ]
+    : [];
   // CI ran these on every PR (~18 min). Now only when the lab's code changed.
   const lab: readonly Step[] = economy
     ? [
@@ -378,7 +400,14 @@ export function gateSteps(
     step("tokens", "node", ["scripts/token-check.mjs"], whole),
     // Unit only: the sim project's long economy runs are the full tier's.
     step("test:unit", `${BIN}/vitest`, ["run", "--project", "unit"], ["merge"]),
-    step("coverage", `${BIN}/vitest`, ["run", "--coverage"], full),
+    // Waits on env so a Node mismatch fails in seconds instead of running Vitest (#802).
+    step(
+      "coverage",
+      `${BIN}/vitest`,
+      ["run", "--project", "unit", "--coverage"],
+      full,
+      ["env"],
+    ),
     step("rules", "node", ["scripts/test-rules.mjs"], full, STATIC),
     step("visual", "node", ["scripts/visual-check.mjs"], full, AFTER_TESTS),
     // Gameplay journeys in a real browser, read against the rules (#552). A failure keeps a
@@ -390,6 +419,7 @@ export function gateSteps(
       full,
       AFTER_TESTS,
     ),
+    ...simStep,
     ...lab,
   ];
 }

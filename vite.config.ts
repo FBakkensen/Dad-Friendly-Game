@@ -67,9 +67,10 @@ export default defineConfig({
     environment: "node",
     // Rules tests need the Firestore emulator: npm run test:rules.
     exclude: ["**/node_modules/**", "rules-test/**", "**/*.emulator.test.ts"],
-    // unit: the fast tier's tests. sim: long economy runs (`*.sim.test.ts`),
-    // anything that plays the economy for over a second. The full tier runs
-    // both, and coverage below is measured over both together.
+    // unit: the fast/merge tiers' tests, and what `coverage` measures (#802).
+    // sim: long economy runs (`*.sim.test.ts`), anything that plays the economy
+    // for over a second; run without V8 coverage as a heavy reusable step in
+    // the full tier when sim or economy code changes.
     projects: [
       {
         extends: true,
