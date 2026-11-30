@@ -72,18 +72,21 @@ This replaces the earlier Cloudflare R2 / Parquet / DuckDB / CI-upload section o
 
 ### Sliver 1: Unified Spend Scoring & Choice Table
 
-#### 1. Shared valuation helpers (`src/economy/valuation.ts`, new module)
+#### 1. Shared valuation helpers (`src/economy/valuation.ts`, new module; plus `src/slice2-flow.ts`)
 
-To avoid duplicating `fresh-kit.ts` or introducing a `src/economy/` → `src/lab/` import cycle, extract the pure economy steady-state helpers into a new shared module `src/economy/valuation.ts`:
+To avoid duplicating `fresh-kit.ts` or introducing a `src/economy/` → `src/lab/` import cycle, extract the pure economy steady-state helpers into a new shared module `src/economy/valuation.ts` and export one gross pithead-flow helper from `src/slice2-flow.ts`:
 
-- Imports only core economy modules (`../city`, `../economy/factors`, `../makers`, `../mine-levels`, `../mine-piles`, `../mountain`, `../part-switch`, `../research`, `../slice2-flow`, `../stock`, `../stockyard`, `../tiers`, `../transport`, `../workforce`).
+- `src/slice2-flow.ts` exports `slice2GrossRockRate(mountain)`: sums the steady-state pithead-to-surface run rates (`pitTopsoilToStockyard + pitTopsoilToKilns + pitGraniteToSaws + pitCrystalToGlassworks`) directly from the existing steady solver before glassworks stone consumption and Factory deductions, so adding makers or Factory lines never falsely subtracts raw rock carried off pitheads.
+- `src/economy/valuation.ts` imports only core economy modules (`../city`, `../economy/factors`, `../makers`, `../mine-levels`, `../mine-piles`, `../mountain`, `../part-switch`, `../research`, `../slice2-flow`, `../stock`, `../stockyard`, `../tiers`, `../transport`, `../workforce`).
 - Owns `perMountain` WeakMap memoization (keyed by `Mountain` reference + `activeFactors()` identity) and exports:
   - `goodsIncome(mountain)`, `orderRates(mountain)`, `levelsRates(mountain)`
   - `buildingSeconds(mountain)`, `madeSeconds(mountain)`, `goodsAhead(mountain)`
   - `forBuilding(mountain)`: if `mountain.project.kind === "unordered"` and `nextBuilding(mountain) !== undefined`, returns `placeOrder(mountain)` so `valueOf` evaluates against the next building the player is building toward (e.g., while waiting to sink the Granite shaft before Foundry); when `nextBuilding` is `undefined`, returns `mountain` (`buildingSeconds === Infinity`).
-  - `earnSeconds(mountain, price)`, `waitSeconds(mountain, price)`
+  - `earnSeconds(mountain, price)`: preserves `fresh-kit.ts`'s exact spare-good behavior (subtracting `stock` for goods outside `goodsAhead`) exclusively for `fresh-dad.ts`, so simulated play and `docs/pacing-ledger.md` hashes cannot shift.
+  - `priceEarnSeconds(mountain, price)`: full-price production time across all lines of `price` (`sum(line.amount / income[line.good])`, never subtracting `mountain.stock[good]`, returning `Infinity` if any required good has `income <= FRESH_DUST`). Used by `valueOf`, `byValue`, and Sliver 2's `buy.earnSec` / monoculture weighting so affordable spare-good spends never collapse to `earnSec = 0` / `paybackSec = 0`.
+  - `waitSeconds(mountain, price)`: `max` over `{ good, amount }` of `max(0, amount - stock[good]) / income[good]` (`0` when `coversPrice(mountain, price, 1)`, `Infinity` if any lacking good has `0` income).
   - `secondsSooner(before, after)`, `withPocket(mountain, price)`, `funded(mountain)`, `coversPrice(mountain, price, hoardK)`
-  - `grossRockThroughput(mountain)`: total raw rock-equivalent/s carried off pitheads into stockyard and refinery makers across all open levels (`stones + brick * makerTakes("kiln") + cutStone * makerTakes("saw") + glass * makerTakes("glassworks")`, reading pre-factory refinery output so adding makers does not falsely subtract rock). **`fresh-dad.ts` keeps its existing `slice2Throughput` untouched** so simulated play and `docs/pacing-ledger.md` hashes cannot shift.
+  - `grossRockThroughput(mountain)`: calls `slice2GrossRockRate(mountain)` when `slice2Part1On()`, else sums `steadyLevels` rock lifted across `openLevels`. **`fresh-dad.ts` keeps its existing `slice2Throughput` untouched** so simulated play and `docs/pacing-ledger.md` hashes cannot shift.
 - `src/lab/fresh-kit.ts` imports and re-exports the shared steady-state helpers from `src/economy/valuation.ts` so there is one steady-state model, never two.
 
 #### 2. Multi-good `ActionValue` and unified payback (`src/economy/actions.ts`)
@@ -99,7 +102,7 @@ export type ActionValue = {
   readonly price?: Price;
   /** Multi-good wait until pocket covers `price` at current steady income. */
   readonly waitToAffordSec?: number;
-  /** Multi-good earn time for `price` at current steady income. */
+  /** Full-price multi-good earn time (`priceEarnSeconds`) at current steady income. */
   readonly earnSec?: number;
   /** True when current pocket covers every good in `price`. */
   readonly affordable?: boolean;
@@ -109,16 +112,16 @@ export type ActionValue = {
 **Unified payback clock (agent call):**
 Every spend action is evaluated as the staffed bundle the player actually buys (using free workers first, pricing additional required workers via `helperBill`, placing them on the spend's job/stage—matching `fresh-dad.ts`).
 
-- `waitSec = waitSeconds(mountain, actionStaffedPrice)` = `max` over each `{ good, amount }` of `max(0, amount - stock[good]) / income[good]` (`0` when `affordable`, `Infinity` if any lacking good has `0` income).
-- `earnSec = earnSeconds(mountain, evalPrice)` (multi-good time the mine takes to produce `evalPrice`; equals `actionStaffedPrice` for standalone spends, or the bootstrap chain's price for unlock chains below).
+- `waitSec = waitSeconds(mountain, actionStaffedPrice)`.
+- `earnSec = priceEarnSeconds(mountain, evalPrice)` (full production time without subtracting stock; `evalPrice` equals `actionStaffedPrice` for standalone spends, or the bootstrap chain's price for unlock chains below).
 - Two primary value channels on the same Cookie Monster seconds clock (when both apply, take the lower `paybackSec`):
   1. **Throughput channel:** Let `base = grossRockThroughput(before)` and `gain = grossRockThroughput(after) - base`. When `gain > 0`:
-     - If `base > 0` and `Number.isFinite(earnSec)`: `paybackAfterBuy = earnSec * (base / gain)` (reduces identically to `cost / gain` for stone-only spends where `earnSec = cost / base`).
-     - If `base <= 0` and stone-priced: `paybackAfterBuy = cost / gain`.
+     - If `evalPrice` is stone-only (`stones = priceAmount(evalPrice, "stones") > 0` and no other goods): `paybackAfterBuy = stones / gain` (exact Cookie Monster `cost / gain` in rock-seconds, even when kilns/saws divert part of raw rock away from net `income.stones`).
+     - Else if `base > 0` and `Number.isFinite(earnSec)`: `paybackAfterBuy = earnSec * (base / gain)`.
      - `paybackSec = waitSec + paybackAfterBuy`.
   2. **Building-finish channel:** Evaluate on `target = forBuilding(mountain)`, applying the bundle on `rich = withPocket(target, evalPrice)` and comparing `T_before = buildingSeconds(rich)` vs. `T_after = buildingSeconds(bought)`, with `saved = secondsSooner(T_before, T_after)` (using `madeSeconds` fallback when both are `Infinity`, matching `fresh-kit.ts` `weighed`).
      - When `saved === Infinity` (unblocks a building that otherwise cannot finish): `paybackSec = waitSec + Math.max(1, Number.isFinite(earnSec) ? earnSec : 0)` (finite when `affordable` or `earnSec` is finite; `Infinity` if neither affordable nor earnable).
-     - When `0 < saved < Infinity` and `Number.isFinite(earnSec)`: `paybackAfterBuy = earnSec * (T_after / saved)`. (Exact identity: for a bottleneck rate `R -> R + dR`, `T_after / saved = R / dR`, so `earnSec * (T_after / saved) = (C / R) * (R / dR) = C / dR` across any good.)
+     - When `0 < saved < Infinity` and `Number.isFinite(earnSec)` and `earnSec > 0`: `paybackAfterBuy = earnSec * (T_after / saved)`. (Exact identity: for a bottleneck rate `R -> R + dR`, `T_after / saved = R / dR`, so `earnSec * (T_after / saved) = (C / R) * (R / dR) = C / dR` across any good.)
      - `paybackSec = waitSec + paybackAfterBuy`.
 
 **Per-action rules in `valueOf` (`src/economy/actions.ts`):**
@@ -126,18 +129,18 @@ Every spend action is evaluated as the staffed bundle the player actually buys (
 - `buyTier`:
   - **When `slice2Part1On()` is true (replaces legacy `valueTier`, never `min` with transport-blind `effectiveRates`):**
     - Machine tiers (`tier.staff > 0`): price using real multi-good `tierPrice` (handling `cutStone` for borers/locomotives) plus required `machineStaff` workers (free workers first, else hired via `helperBill`), placed on `STAGE_JOB[tier.stage]`. Evaluate via unified throughput + building channels. A transport-capped machine therefore gets `gain = 0` / `paybackSec = Infinity` and never falsely beats a horse wagon.
-    - Worker hire (`buyTier:helper`): price at `tierCost(helper, owned)` and evaluate placing that worker onto every currently open job (`JOB_IDS` where `jobOpen` and `placeable > 0`, including mine stages, `driving`, `building`, makers, and deeper-level jobs), taking the best payback across open jobs. Because free `placeWorker` stays off `actionsOnTable`, this lets hiring workers compete truthfully as a spend.
+    - Worker hire (`buyTier:helper`): price at `tierCost(helper, owned)` and evaluate placing that worker onto every currently open job (`JOB_IDS` where `jobOpen(mountain, job)` and `placeable(hired, job) > 0` _after_ hiring the helper—or `jobRoom(mountain, job) > 0`—including mine stages, `driving`, `building`, makers, and deeper-level jobs), taking the best payback across open jobs. Because free `placeWorker` stays off `actionsOnTable`, this lets hiring workers compete truthfully as a spend.
   - **When `slice2Part1On()` is false:** preserve existing legacy `valueTier` behavior unchanged (keeps pre-Slice-2 unit tests such as `src/economy/actions.test.ts` green).
 - `buyVehicle`: Staffed with 1 driver (free worker first, else +1 helper). Uses throughput + building channels. When mine digs more than fleet carries, `grossRockThroughput` rises immediately and `buyVehicle:horseWagon` gets a real finite payback and can win the choice table.
 - `buyMaker`: Staffed with `makerWorkersPerUnit(id)` workers on `makerJob(id)`.
   - Standalone evaluation via throughput + building channels when inputs are already flowing (`saw` with Granite rock > 0, `glassworks` with Crystal rock > 0 and `precisionAssembly > 0`, `kiln`, `partsPress`, `precisionAssembly`).
-  - Bootstrap chain (mirroring `fresh-dad.ts`'s `makerWithLevel` and `crystalBootstrapWeighed`, keeping `waitSec` from the maker's own staffed price and `earnSec` from the bootstrap chain): when `saw` or `glassworks` sits on an open level with 0 rock flow yet, include starter level workers (`1` drilling + `1` haulage on that level); when `glassworks` is evaluated with `precisionAssembly === 0` and `goodsAhead` includes `parts`, chain `precisionAssembly` so opening the Glass → Parts path gets real value when needed and `0` when not.
+  - Bootstrap chain (mirroring `fresh-dad.ts`'s `makerWithLevel` and `crystalBootstrapWeighed`, keeping `waitSec` from the maker's own staffed price and `earnSec` from `priceEarnSeconds` of the bootstrap chain): when `saw` or `glassworks` sits on an open level with 0 rock flow yet, include starter level workers (`1` drilling + `1` haulage on that level); when `glassworks` is evaluated with `precisionAssembly === 0` and `goodsAhead` includes `parts`, chain `precisionAssembly` so opening the Glass → Parts path gets real value when needed and `0` when not.
 - `expandStockyard`: Priced at `expandPrice(mountain)` (multi-good, brick). Evaluated in two ways (taking the better finite payback, or `0` / `Infinity` if neither applies):
   - **Away-cap relief (needed goods only):** Over goods in `goodsAhead(forBuilding(mountain))` with `income[g] > 0` (excluding `deadStockpiles`), starting from current `mountain.stock[g]`, compute `awayRate = income[g] * awayFactor(mountain)` over `paidAwaySec = paidAwayMs(context.awaySeconds * 1000) / 1000`. Let `extraSaved[g] = max(0, min(awayRate * paidAwaySec, max(0, newRoom - stock[g])) - min(awayRate * paidAwaySec, max(0, oldRoom - stock[g])))`. Convert to dimensionless production-time lift per schedule cycle: `lift = sum_g(extraSaved[g] / income[g]) / (context.liveSeconds + context.awaySeconds)`. When `lift > 0` and `Number.isFinite(earnSec)`, `paybackSec = waitSec + earnSec / lift`.
-  - **Unblocks a capped spend:** If any other listed spend with positive gain exceeds current `stockpileRoom` (`!priceFits(mountain, price)`) and fits after expanding (`priceFits(expanded, price)`), give `expandStockyard` `paybackSec = waitSec + Math.max(1, earnSec)`.
+  - **Unblocks a capped spend:** If any other listed spend with positive gain—excluding `expandStockyard` itself and `startResearch` (which is delivered incrementally by Transport and skips `priceFits`, per `src/research.ts:251`)—exceeds current `stockpileRoom` (`!priceFits(mountain, price)`) and fits after expanding (`priceFits(expanded, price)`), give `expandStockyard` `paybackSec = waitSec + Math.max(1, earnSec)`.
 - `sinkShaft`: Priced at `shaftPrice(action.level)` (`waitSec` from shaft price). Evaluated on `target = forBuilding(mountain)` with its immediate unlock chain:
-  - Granite shaft: only valuable when `goodsAhead(target)` includes `cutStone` (or a maker/upgrade needs Granite). Evaluate with starter Granite workers + `saw` (mirroring `waitsForShaft`), priced at the bootstrap chain's `earnSec`.
-  - Crystal shaft: only valuable when `goodsAhead(target)` includes `parts` (or `glass`). Evaluate with starter Crystal workers + `glassworks` + `precisionAssembly` (mirroring `crystalBootstrapWeighed`), priced at the bootstrap chain's `earnSec`.
+  - Granite shaft: only valuable when `goodsAhead(target)` includes `cutStone` (or a maker/upgrade needs Granite). Evaluate with starter Granite workers + `saw` (mirroring `waitsForShaft`), priced at `priceEarnSeconds` of the bootstrap chain.
+  - Crystal shaft: only valuable when `goodsAhead(target)` includes `parts` (or `glass`). Evaluate with starter Crystal workers + `glassworks` + `precisionAssembly` (mirroring `crystalBootstrapWeighed`), priced at `priceEarnSeconds` of the bootstrap chain.
   - Otherwise `0` gain / `Infinity` payback.
 - `buyGraniteMachine` (Granite or Crystal deeper-level machine): Priced at machine tier price + required workers (`machineStaff`) placed on `LEVEL_JOBS[level][stage]`. Uses throughput + building channels. Gets real value when it raises that level's steady output used by makers/building, and `0` / `Infinity` when another stage/hoist bottlenecks that level or nothing uses its output.
 - `startResearch`: Priced at `researchPrice(action.id)` (delivered physically by Transport: `waitSec` is `max(waitSeconds(mountain, price), priceTotal(price) / fleetRate(mountain))` when `fleetRate > 0`, else `Infinity`). Compare current mountain against `installResearch` applied (`done` including `action.id`) on throughput + building channels. Gets real value when installing it raises throughput or cuts `buildingSeconds`, and `0` / `Infinity` when it changes neither.
@@ -150,7 +153,7 @@ Every spend action is evaluated as the staffed bundle the player actually buys (
   - `actionsOnTable` returns every action from `listActions` whose `actionPrice` has `priceTotal(price) > 0` (covering `buyTier`, `buyVehicle`, `buyMaker`, `expandStockyard`, `sinkShaft`, `buyGraniteMachine`, `startResearch`, and `buyUpgrade`/`promote` when open). Free taps and any zero-price spend are excluded.
 - `src/lab/score.ts`:
   - `price()` uses `priced.waitToAffordSec` and `priced.affordable` when provided (falling back to stone calculation for legacy callers).
-  - For `byValue` (value-per-cost ranking without wait), compute `valueScore = paybackAfterBuy > 0 && Number.isFinite(paybackAfterBuy) ? 1 / paybackAfterBuy : 0` (where `paybackAfterBuy = paybackSec - waitSec`), so multi-good spends rank cleanly alongside stone spends on one scale.
+  - For `byValue` (value-per-cost ranking without wait): keep `cost === 0 && gain > 0` → `Infinity` (preserving existing `scoreDecision` tests on free moves when `stretchActions` is omitted), and for paid spends compute `valueScore = paybackAfterBuy > 0 && Number.isFinite(paybackAfterBuy) ? 1 / paybackAfterBuy : 0` (where `paybackAfterBuy = paybackSec - waitSec`), so multi-good spends rank cleanly alongside stone spends on one scale.
   - Add `stretchOptionKinds: readonly Action["kind"][]` and `stretch.payback.bestKind: Action["kind"] | ""` to `DecisionSample` (`src/lab/measure.ts`).
 - `src/lab/tournament.ts`:
   - `openingView` uses `actionsOnTable(mountain, now)` directly (removing the extra `.filter(a => a.kind === "buyTier")`).
@@ -194,8 +197,8 @@ Open-ended era detection driven by game state (future slices append new eras wit
   - Each `buy` record logs **both** `deducted` (actual stock deducted immediately) and `stickerPrice` (`actionPrice`, plus `earnSec`, so multi-good buys and `startResearch` carry their true production-time weight).
 - Compact NDJSON records written by `tools/strategy-lab.ts` to gitignored `reports/lab-log/<policy>-seed<n>.ndjson` (one line per record; `--no-log` skips disk write; default ON):
   - `run` header: `{ type: "run", v: 1, sha, date, policy, seed, factors, days, until, finishDay }`
-  - `minute` record (every `SAMPLE_INTERVAL_SEC` live seconds): `atMs`, `day`, `sitting`, `era`, `awayBeforeMs` (omitted when 0), `limit`, `mineRockPerSec`, `carryPerSec`, `cityDeliverPerSec`, `spent`, `spentBy`, `bestId`, `liveCount`, `close`, `table` (compact `[id, paybackSec, affordable]` tuples)
-  - `buy` record (every good-costing buy): `atMs`, `day`, `sitting`, `era`, `bundleId`, `actionId`, `kind`, `deducted`, `stickerPrice`, `earnSec`, `bestId`, `close`, `table` (included on the first buy of each bundle)
+  - `minute` record (every `SAMPLE_INTERVAL_SEC` live seconds): `atMs`, `day`, `sitting`, `era`, `awayBeforeMs` (omitted when 0), `limit`, `mineRockPerSec` (sum of `Math.min(level.face, level.haul, level.lift)` from `levelsRates(mountain)` across `openLevels(mountain)`), `carryPerSec`, `cityDeliverPerSec`, `spent`, `spentBy`, `bestId`, `liveCount`, `close`, `table` (compact `[id, paybackSec, affordable]` tuples)
+  - `buy` record (every good-costing buy): `atMs`, `day`, `sitting`, `era`, `bundleId`, `actionId`, `kind`, `deducted`, `stickerPrice`, `earnSec` (`priceEarnSeconds`), `bestId`, `close`, `table` (included on the first buy of each bundle)
 
 #### 3. Automatic weak-stretch / rut finder (`src/lab/eras.ts` + `src/lab/report.ts`)
 
@@ -207,9 +210,9 @@ Report-only, deterministic O(N) diagnostic that scans each run's timeline so age
   3. Mark every sitting covered by a window meeting a rut condition, then merge contiguous marked sittings sharing the same `(era, flagKind, subject)` into one stretch `[startDay, endDay]`.
   4. Use `(policyId, era, flagKind, subject)` as the stable identity key for `lab:compare` added/resolved diffs.
 - **Rut conditions:**
-  - **Spend monoculture (`monoculture`):** one `actionId` accounts for ≥ 80% of total `earnSec`-weighted spend across ≥ 3 buys in the window (works uniformly across stone, brick, cutStone, glass, and parts eras without false positives on late-game stone hires).
+  - **Spend monoculture (`monoculture`):** one `actionId` accounts for ≥ 80% of total `earnSec`-weighted (`priceEarnSeconds`) spend across ≥ 3 buys in the window (works uniformly across stone, brick, cutStone, glass, and parts eras without false positives on late-game stone hires).
   - **Choice collapse (`collapse`):** `liveCount <= 1` on the spend table for ≥ 80% of live minutes in the window.
-  - **Pinned bottleneck (`bottleneck`):** one limit (`transport`, `builders`, `good`, or `mine>carry`) holds ≥ 85% of live minutes in the window.
+  - **Pinned bottleneck (`bottleneck`):** either one order limit (`minute.limit` in `transport`, `builders`, `good`) holds ≥ 85% of live minutes in the window, OR `mine>carry` (`mineRockPerSec > carryPerSec`, evaluated independently of `minute.limit` because orders are often `onHold` or `unordered` during the horse stretch) holds ≥ 85% of live minutes in the window.
 - Rendered in `reports/strategy-lab.md` under three new report-only sections (`## By era`, `## Horse stretch`, `## Weak stretches`) and mirrored as structured fields (`eras`, `horseStretch`, `weakStretches`) in `reports/strategy-lab.json`.
 
 #### 4. Fast design-phase CLI (`tools/strategy-lab.ts` + `tools/lab-compare.ts`)
@@ -251,15 +254,15 @@ Report-only, deterministic O(N) diagnostic that scans each run's timeline so age
 
 ## Sliver Breakdown (after spec approval)
 
-This spec ships as its own PR against spec issue `#804` under parent `#799` (updating `#799` to drop R2/Parquet/DuckDB and reflect the Design Workbench scope), with two leaf issues under `#799`:
+This spec ships as its own PR against spec issue `#804` under parent `#799` (whose 30 Nov 2026 comment records the updated Design Workbench direction dropping R2/Parquet/DuckDB), with two leaf issues under `#799`:
 
-1. **Sliver 1 (`#805`, blocked by `#804`) — Unified spend scoring and full choice table:** `src/economy/valuation.ts`, `src/economy/actions.ts`, `src/lab/fresh-kit.ts`, `src/lab/decide.ts`, `src/lab/score.ts`, `src/lab/measure.ts`, `src/lab/tournament.ts` (`openingView`, `ownedCount`/`boughtSince`, `timelinesFor`), and choice measures (`liveMedian`, `liveP10`, `typeEverBest`).
+1. **Sliver 1 (`#805`, blocked by `#804`) — Unified spend scoring and full choice table:** `src/slice2-flow.ts` (`slice2GrossRockRate`), `src/economy/valuation.ts`, `src/economy/actions.ts`, `src/lab/fresh-kit.ts`, `src/lab/decide.ts`, `src/lab/score.ts`, `src/lab/measure.ts`, `src/lab/tournament.ts` (`openingView`, `ownedCount`/`boughtSince`, `timelinesFor`), and choice measures (`liveMedian`, `liveP10`, `typeEverBest`).
 2. **Sliver 2 (`#806`, blocked by `#805`) — Whole-run NDJSON log, era/horse-stretch/rut reports, `--until`, and `npm run lab:compare`:** `src/lab/fresh-dad.ts` (observer hook only, zero play changes), `src/lab/run.ts`, `src/lab/eras.ts`, `src/lab/run-log.ts`, `src/lab/tournament.ts`, `src/lab/report.ts`, `tools/strategy-lab.ts`, `tools/lab-compare.ts`, and `package.json`.
 
 ## Agent Calls Made (for Flemming to verify)
 
 1. **`buyTier` under Slice 2:** Replaces legacy transport-blind `valueTier` with the unified channels (multi-good `tierPrice` + placed staff; `buyTier:helper` placed on the best open job), while keeping legacy `valueTier` when Slice 2 Part 1 is off so old unit tests stay green.
-2. **Unified payback & bootstrap chains:** Multi-good building payback uses `waitSec + earnSec * (T_after / saved)` (exact Cookie Monster equivalence across all goods). Unlock prerequisites (`sinkShaft`, first `saw`/`glassworks`) evaluate their immediate bootstrap chain (mirroring `fresh-dad.ts`), using `forBuilding` so unordered waits evaluate against the next building. `fresh-dad.ts`'s `slice2Throughput` is left untouched so `pacing-ledger.md` hashes cannot move.
+2. **Unified payback & bootstrap chains:** Full-price `priceEarnSeconds` (never subtracting stock) powers `valueOf`, `byValue`, and monoculture weighting, while `fresh-dad.ts` keeps its existing `earnSeconds` and `slice2Throughput` untouched so `docs/pacing-ledger.md` hashes cannot shift. Throughput uses `slice2GrossRockRate` from `src/slice2-flow.ts` (and exact `stones / gain` for stone-only spends); multi-good building payback uses `waitSec + earnSec * (T_after / saved)`. Unlock prerequisites (`sinkShaft`, first `saw`/`glassworks`) evaluate their immediate bootstrap chain (mirroring `fresh-dad.ts`), using `forBuilding` so unordered waits evaluate against the next building.
 3. **Stockyard valuation:** `expandStockyard` values away-cap relief only over needed goods (`goodsAhead`, excluding full unused stockpiles) via dimensionless production-time saved per cycle, or unblocking a spend that exceeds `stockpileRoom`, and `0` otherwise.
 4. **Lab readers aligned in Sliver 1:** `boughtSince` / `ownedCount` covers all good-costing spends (so dead stretches end on real wagon/maker/stockyard/shaft buys), and `timelinesFor` reads the spend table (`stretch.payback`).
 5. **Era boundaries & rut-finder rules:** Four eras (`horses` → `trucks` → `factory` → `research`, omitting empty eras such as `research` today until Part 3 adds Building 5), sitting-aligned sliding/merged windows (≥ 2 sittings and ≥ 4h), and `earnSec`-weighted spend monoculture so non-stone eras are judged fairly.
