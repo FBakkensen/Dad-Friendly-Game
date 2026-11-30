@@ -203,6 +203,19 @@ export const SIM_DIRS: readonly string[] = [
   "src/lab/fixtures/extra",
   "src/lab/fixtures/measures",
 ];
+/**
+ * Dependency, Node pin, Vitest config, and gate files whose change or deletion
+ * must run `sim` even when no file in the sim import closure changed (#802).
+ */
+export const SIM_TRIGGERS: readonly string[] = [
+  "package.json",
+  "package-lock.json",
+  ".nvmrc",
+  "vite.config.ts",
+  "src/gate.ts",
+  "scripts/gate.mjs",
+  "scripts/changed.mjs",
+];
 
 /** Relative specifiers a source file imports, re-exports, or loads lazily. */
 export function relativeImports(source: string): readonly string[] {
@@ -287,6 +300,38 @@ export function deletedPathsAffect(
           !path.endsWith(".test.ts"),
       ),
   );
+}
+
+export type SimReason = "economy" | "sim" | "ci" | undefined;
+
+/** Why `sim` runs in the full tier, or undefined when it can be skipped (#802). */
+export function simRunReason({
+  changed,
+  deleted,
+  closure,
+  economy,
+  ci,
+}: {
+  readonly changed: readonly string[];
+  readonly deleted: readonly string[];
+  readonly closure: ReadonlySet<string>;
+  readonly economy: boolean;
+  readonly ci: boolean;
+}): SimReason {
+  if (economy) return "economy";
+  const triggers = new Set(SIM_TRIGGERS);
+  if (
+    economyChanged(changed, closure) ||
+    changed.some((path) => triggers.has(path)) ||
+    deletedPathsAffect(deleted, {
+      entries: SIM_TRIGGERS,
+      dirs: [...LAB_DIRS, ...SIM_DIRS],
+      suffix: ".sim.test.ts",
+    })
+  ) {
+    return "sim";
+  }
+  return ci ? "ci" : undefined;
 }
 
 const LAB = ["--import", "./tools/lab-register.mjs"];
@@ -436,13 +481,13 @@ export function gateSteps(
     step("tokens", "node", ["scripts/token-check.mjs"], whole),
     // Unit only: the sim project's long economy runs are the full tier's.
     step("test:unit", `${BIN}/vitest`, ["run", "--project", "unit"], ["merge"]),
-    // Waits on env so a Node mismatch fails in seconds instead of running Vitest (#802).
+    // Waits on STATIC so env/lint/format fail fast and never contend with unit coverage (#802).
     step(
       "coverage",
       `${BIN}/vitest`,
       ["run", "--project", "unit", "--coverage"],
       full,
-      ["env"],
+      STATIC,
     ),
     step("rules", "node", ["scripts/test-rules.mjs"], full, STATIC),
     step("visual", "node", ["scripts/visual-check.mjs"], full, AFTER_TESTS),

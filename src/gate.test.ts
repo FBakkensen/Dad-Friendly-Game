@@ -19,6 +19,8 @@ import {
   parseArgs,
   planTier,
   SIM_DIRS,
+  SIM_TRIGGERS,
+  simRunReason,
   splitGitPaths,
   summaryLine,
   totalLine,
@@ -210,15 +212,15 @@ describe("gateSteps", () => {
       "visual",
       "journeys",
     ]);
-    // Coverage measures the unit project after env passes, so a Node mismatch
-    // fails fast and long sims run separately without V8 coverage overhead (#802).
+    // Coverage waits on static checks so env/lint/format fail fast and never
+    // starve unit coverage on 2-core machines (#802).
     const coverage = plan.steps.find((each) => each.name === "coverage");
     expect(coverage?.args).toEqual(["run", "--project", "unit", "--coverage"]);
-    expect(coverage?.after).toEqual(["env"]);
     const statics = plan.steps.filter((each) => each.after.length === 0);
     const late = plan.steps.filter((each) => each.after.length > 0);
     expect(names(late)).toEqual(["coverage", "rules", "visual", "journeys"]);
     const staticNames = names(statics);
+    expect(coverage?.after).toEqual(staticNames);
     // The emulator is light: it runs beside the unit coverage run.
     expect(late[1]?.after).toEqual(staticNames);
     // Heavy steps wait for static checks, unit coverage, and rules so Chrome
@@ -333,6 +335,83 @@ describe("deletedPathsAffect", () => {
       }),
     ).toBe(false);
     expect(deletedPathsAffect(["README.md"], {})).toBe(false);
+  });
+});
+
+describe("simRunReason", () => {
+  const empty = new Set<string>();
+
+  it("puts sim in the full plan on a lock-only, toolchain, or gate change", () => {
+    for (const file of SIM_TRIGGERS) {
+      const reason = simRunReason({
+        changed: [file],
+        deleted: [],
+        closure: empty,
+        economy: false,
+        ci: false,
+      });
+      expect(reason, file).toBe("sim");
+    }
+    const lockReason = simRunReason({
+      changed: ["package-lock.json"],
+      deleted: [],
+      closure: empty,
+      economy: false,
+      ci: false,
+    });
+    const plan = planTier(
+      "full",
+      gateSteps([], { economy: false, sim: lockReason !== undefined }),
+    );
+    expect(plan.kind === "ok" && names(plan.steps)).toContain("sim");
+  });
+
+  it("distinguishes economy, sim closure, deleted sim files, CI backstop, and skipped runs", () => {
+    expect(
+      simRunReason({
+        changed: [],
+        deleted: [],
+        closure: empty,
+        economy: true,
+        ci: false,
+      }),
+    ).toBe("economy");
+    expect(
+      simRunReason({
+        changed: ["src/lab/fresh.sim.test.ts"],
+        deleted: [],
+        closure: new Set(["src/lab/fresh.sim.test.ts"]),
+        economy: false,
+        ci: false,
+      }),
+    ).toBe("sim");
+    expect(
+      simRunReason({
+        changed: [],
+        deleted: ["src/lab/old.sim.test.ts"],
+        closure: empty,
+        economy: false,
+        ci: false,
+      }),
+    ).toBe("sim");
+    expect(
+      simRunReason({
+        changed: ["README.md"],
+        deleted: [],
+        closure: empty,
+        economy: false,
+        ci: true,
+      }),
+    ).toBe("ci");
+    expect(
+      simRunReason({
+        changed: ["README.md"],
+        deleted: [],
+        closure: empty,
+        economy: false,
+        ci: false,
+      }),
+    ).toBeUndefined();
   });
 });
 

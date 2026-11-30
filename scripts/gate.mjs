@@ -42,6 +42,7 @@ import {
   recordMove,
   reuseInputs,
   reusedOutcome,
+  simRunReason,
   summaryLine,
   totalLine,
 } from "../src/gate.ts";
@@ -136,18 +137,18 @@ const economy =
   tier === "full" &&
   (economyChanged(allChanged, closure) ||
     deletedPathsAffect(deleted, { entries: LAB_ENTRIES, dirs: LAB_DIRS }));
-const simChanged =
-  tier === "full" &&
-  (economy ||
-    economyChanged(allChanged, sims) ||
-    deletedPathsAffect(deleted, {
-      entries: ["vite.config.ts"],
-      dirs: [...LAB_DIRS, ...SIM_DIRS],
-      suffix: ".sim.test.ts",
-    }));
-// In CI (`deploy-hosting` on `main`, where `origin/main...HEAD` is empty), always
-// run `sim` as the backstop for `merge-check` (#617, #802).
-const sim = tier === "full" && (simChanged || Boolean(process.env.CI));
+// Runs `sim` on economy/sim/toolchain/gate changes and always in CI (`deploy-hosting` on `main`).
+const simReason =
+  tier === "full"
+    ? simRunReason({
+        changed: allChanged,
+        deleted,
+        closure: sims,
+        economy,
+        ci: Boolean(process.env.CI),
+      })
+    : undefined;
+const sim = simReason !== undefined;
 
 // A reusable step that passed records the fingerprint of its inputs here; the same
 // fingerprint later reuses that pass instead of running it again (#403).
@@ -181,15 +182,15 @@ if (tier === "fast") {
   );
 } else if (tier === "merge") {
   console.log("gate merge: the whole-tree checks and the unit tests (#617).");
-} else if (economy) {
+} else if (simReason === "economy") {
   console.log(
     "gate full: economy code changed; sim tests and strict strategy lab run too.",
   );
-} else if (simChanged) {
+} else if (simReason === "sim") {
   console.log(
-    "gate full: sim code changed; sim tests run too (strategy lab skipped).",
+    "gate full: sim or toolchain code changed; sim tests run too (strategy lab skipped).",
   );
-} else if (sim) {
+} else if (simReason === "ci") {
   console.log(
     "gate full: CI backstop; sim tests run too (strategy lab skipped).",
   );
