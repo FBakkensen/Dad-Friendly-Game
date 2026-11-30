@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { listActions, type ValueContext } from "../economy/actions";
+import { withFactors } from "../economy/factors";
 import { createMountain, type Mountain } from "../mountain";
+import { PLAY_FACTORS } from "../part-switch";
+import { actionsOnTable } from "./decide";
 import { singleShareOf } from "./measures/singleShare";
 import { scoreDecision } from "./score";
 
@@ -83,5 +86,79 @@ describe("scoreDecision", () => {
     });
     expect(useless.stretch.value.liveCount).toBe(0);
     expect(useless.liveCount).toBe(0);
+  });
+
+  it("picks buyVehicle:horseWagon on the spend table when mine digs more than wagons carry", () => {
+    withFactors(PLAY_FACTORS, () => {
+      const start = createMountain();
+      const capped: Mountain = {
+        ...start,
+        owned: { ...start.owned, helper: 11, cart: 2, hoist: 2, drill: 2 },
+        fleet: { horseWagon: 1, truck: 0 },
+        jobs: {
+          ...start.jobs,
+          drilling: 3,
+          haulage: 3,
+          hoisting: 3,
+          driving: 1,
+          building: 1,
+        },
+        stock: { ...start.stock, stones: 5_000 },
+      };
+      const table = actionsOnTable(capped, 0);
+      const sample = scoreDecision({
+        mountain: capped,
+        now: 0,
+        context: DAD_SCHEDULE,
+        stretchActions: table,
+        atMs: 0,
+      });
+      expect(sample.stretch.payback.bestId).toBe("buyVehicle:horseWagon");
+      expect(sample.stretch.payback.bestKind).toBe("buyVehicle");
+      expect(sample.stretch.value.bestId).toBe("buyVehicle:horseWagon");
+      expect(sample.stretch.payback.affordableLive).toBeGreaterThanOrEqual(1);
+      expect(sample.stretch.payback.waitToAffordSec).toBe(0);
+      expect(sample.stretchOptionKinds).toContain("buyVehicle");
+      expect(sample.stretchOptionKinds).toContain("buyTier");
+      expect(sample.stretchOptionKinds).not.toContain("placeWorker");
+    });
+  });
+
+  it("uses multi-good waitToAffordSec and affordable for brick-priced expandStockyard", () => {
+    withFactors(PLAY_FACTORS, () => {
+      const start = createMountain();
+      // Plenty of stones (10M), NOT enough brick (0 < 150,000) to expand stockyard.
+      const m: Mountain = {
+        ...start,
+        operational: ["lightTower"],
+        owned: { ...start.owned, helper: 25, cart: 2, hoist: 2, drill: 2 },
+        fleet: { horseWagon: 15, truck: 0 },
+        makers: { ...start.makers, kiln: 5 },
+        jobs: {
+          ...start.jobs,
+          drilling: 4,
+          haulage: 4,
+          hoisting: 4,
+          driving: 15,
+          kilns: 5,
+          building: 1,
+        },
+        stock: { ...start.stock, stones: 5_900_000, brick: 0 },
+      };
+      const sample = scoreDecision({
+        mountain: m,
+        now: 0,
+        context: DAD_SCHEDULE,
+        actions: [{ kind: "expandStockyard" }],
+        stretchActions: [{ kind: "expandStockyard" }],
+        atMs: 0,
+      });
+      expect(sample.stretch.payback.bestId).toBe("expandStockyard");
+      expect(sample.stretch.payback.bestKind).toBe("expandStockyard");
+      expect(sample.stretch.payback.affordableLive).toBe(0);
+      expect(sample.stretch.payback.waitToAffordSec).toBeGreaterThan(0);
+      expect(sample.stretch.value.bestId).toBe("expandStockyard");
+      expect(sample.stretch.value.affordableLive).toBe(0);
+    });
   });
 });
