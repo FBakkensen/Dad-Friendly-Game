@@ -91,7 +91,6 @@ import {
   setOwned,
   tierById,
   tierCost,
-  tierGood,
   tierInPlay,
   type Tier,
   type TierId,
@@ -127,6 +126,9 @@ import {
   type Stock,
 } from "../stock";
 import {
+  awayFactor,
+  helperBill,
+  tierUnitPrice,
   valueExpandStockyard,
   valueGraniteMachine,
   valueMaker,
@@ -137,6 +139,8 @@ import {
   type ActionValue,
   type ValueContext,
 } from "./valuation";
+
+export { helperBill };
 
 /**
  * One legal player move. A new kind has to be handled in `listActions`,
@@ -1056,11 +1060,8 @@ export function applyAction(
 /** Multi-good sticker price of an action (empty for free moves or maxed upgrades). */
 export function actionPrice(mountain: Mountain, action: Action): Price {
   switch (action.kind) {
-    case "buyTier": {
-      const tier = tierById(action.id);
-      const amount = tierCost(tier, owned(mountain, tier));
-      return amount > 0 ? [{ good: tierGood(action.id), amount }] : [];
-    }
+    case "buyTier":
+      return tierUnitPrice(mountain, action.id);
     case "buyUpgrade":
       return upgradePrice(mountain, action.id) ?? [];
     case "promote":
@@ -1073,14 +1074,8 @@ export function actionPrice(mountain: Mountain, action: Action): Price {
       return expandPrice(mountain);
     case "sinkShaft":
       return shaftPrice(action.level);
-    case "buyGraniteMachine": {
-      const tier = tierById(action.id);
-      let amount = 0;
-      for (let i = 0; i < action.count; i += 1) {
-        amount += tierCost(tier, owned(mountain, tier) + i);
-      }
-      return amount > 0 ? [{ good: tierGood(action.id), amount }] : [];
-    }
+    case "buyGraniteMachine":
+      return tierUnitPrice(mountain, action.id, action.count);
     case "startResearch":
       return researchPrice(action.id);
     case "station":
@@ -1308,16 +1303,6 @@ function staffBill(mountain: Mountain, tier: Tier): number {
   return helperBill(mountain, short);
 }
 
-/** What the next `count` workers cost, hired one after another. */
-export function helperBill(mountain: Mountain, count: number): number {
-  const helper = tierById("helper");
-  let cost = 0;
-  for (let extra = 0; extra < count; extra += 1) {
-    cost += tierCost(helper, mountain.owned.helper + extra);
-  }
-  return cost;
-}
-
 /** Workers not already running a machine. */
 function freeHelpers(mountain: Mountain): number {
   const rates = effectiveRates(mountain);
@@ -1368,11 +1353,6 @@ function incomePerSecond(
     return liveIncome;
   }
   return (liveSeconds * liveIncome + paidAway * awayIncome) / cycle;
-}
-
-/** The pay fraction `accrueAway` applies. */
-function awayFactor(mountain: Mountain): number {
-  return Math.round(effectiveRates(mountain).awayPay * 1e9) / 1e9;
 }
 
 /**

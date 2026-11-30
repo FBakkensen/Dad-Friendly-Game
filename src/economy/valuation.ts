@@ -1,3 +1,4 @@
+import { unassignHoists } from "../cages";
 import { buildingById, nextBuilding, placeOrder, resumeOrder } from "../city";
 import { buyCrew, tierLocked } from "../crew";
 import { activeFactors } from "./factors";
@@ -15,6 +16,7 @@ import {
   graniteOpen,
   openDeeperLevel,
   openLevels,
+  shaftOpen,
   shaftPrice,
   sinkShaft,
   withLevelMachine,
@@ -48,7 +50,6 @@ import {
 } from "../stock";
 import {
   MAX_STOCKYARD_LEVEL,
-  deadStockpiles,
   expandPrice,
   expandStockyard,
   stockpileRoom,
@@ -409,22 +410,33 @@ export function combinePrices(...prices: readonly Price[]): Price {
 // ---------------------------------------------------------------------------
 // Unified multi-good spend valuation (#805)
 
-function helperCostFor(ownedHelpers: number, count: number): number {
+/** What the next `count` workers cost, hired one after another. */
+export function helperBill(mountain: Mountain, count: number): number {
   const helper = tierById("helper");
   let cost = 0;
   for (let extra = 0; extra < count; extra += 1) {
-    cost += tierCost(helper, ownedHelpers + extra);
+    cost += tierCost(helper, mountain.owned.helper + extra);
   }
   return cost;
 }
 
-function tierUnitPrice(mountain: Mountain, id: TierId, count = 1): Price {
+/** Multi-good price for `count` units of `id` bought one after another. */
+export function tierUnitPrice(
+  mountain: Mountain,
+  id: TierId,
+  count = 1,
+): Price {
   const tier = tierById(id);
   let amount = 0;
   for (let i = 0; i < count; i += 1) {
     amount += tierCost(tier, mountain.owned[id] + i);
   }
   return amount > 0 ? [{ good: tierGood(id), amount }] : [];
+}
+
+/** The pay fraction `accrueAway` applies. */
+export function awayFactor(mountain: Mountain): number {
+  return Math.round(effectiveRates(mountain).awayPay * 1e9) / 1e9;
 }
 
 function hireAndPlace(
@@ -445,7 +457,7 @@ function staffPlan(
   needed: number,
 ): { readonly toHire: number; readonly staffPrice: Price } {
   const toHire = Math.max(0, needed - freeWorkers(mountain));
-  const stones = helperCostFor(mountain.owned.helper, toHire);
+  const stones = helperBill(mountain, toHire);
   return {
     toHire,
     staffPrice: stones > 0 ? [{ good: "stones", amount: stones }] : [],
@@ -592,7 +604,27 @@ function levelLineRate(mountain: Mountain, level: MineLevelId): number {
   return Math.min(rates.face, rates.haul, rates.lift);
 }
 
-/** Starter drilling + haulage workers (1 each) on a deeper level with 0 rock flow. */
+function levelWithMostHoists(
+  state: Mountain,
+  exclude: DeeperLevelId,
+): MineLevelId | undefined {
+  let best: MineLevelId | undefined;
+  let bestCount = 0;
+  for (const other of openLevels(state)) {
+    const count = state.cages.assigned[other];
+    if (other !== exclude && count > bestCount) {
+      best = other;
+      bestCount = count;
+    }
+  }
+  return best;
+}
+
+/**
+ * Starter drilling + haulage workers (1 each) on a deeper level with 0 rock flow,
+ * plus freeing one assigned hoist (free move) or adding a hoisting worker when
+ * no cage currently serves `level`.
+ */
 function starterLevelStep(
   state: Mountain,
   level: DeeperLevelId,
@@ -607,6 +639,17 @@ function starterLevelStep(
     const { toHire, staffPrice } = staffPlan(next, 1);
     price = combinePrices(price, staffPrice);
     next = hireAndPlace(next, job, 1, toHire);
+  }
+  if (levelsRates(next)[level].lift <= RATE_DUST) {
+    const donor = levelWithMostHoists(next, level);
+    if (donor !== undefined) {
+      next = unassignHoists(next, donor, 1);
+    }
+  }
+  if (levelsRates(next)[level].lift <= RATE_DUST) {
+    const { toHire, staffPrice } = staffPlan(next, 1);
+    price = combinePrices(price, staffPrice);
+    next = hireAndPlace(next, "hoisting", 1, toHire);
   }
   return { next, price };
 }
@@ -778,6 +821,7 @@ export function valueMaker(mountain: Mountain, id: MakerId): ActionValue {
     const needCrystal =
       crystalOpen(mountain) && levelLineRate(mountain, "crystal") <= RATE_DUST;
     const needPrec =
+      mountain.makers.glassworks === 0 &&
       mountain.makers.precisionAssembly === 0 &&
       goodsAhead(forBuilding(mountain)).has("parts");
     if (needCrystal || needPrec) {
@@ -808,18 +852,14 @@ function awayLiftForStockyard(
     return 0;
   }
   const paidAwaySec = paidAwayMs(context.awaySeconds * 1000) / 1000;
-  const awayPay = Math.round(effectiveRates(mountain).awayPay * 1e9) / 1e9;
+  const awayPay = awayFactor(mountain);
   if (!(paidAwaySec > 0) || !(awayPay > 0)) {
     return 0;
   }
   const income = goodsIncome(mountain);
   const ahead = goodsAhead(forBuilding(mountain));
-  const dead = new Set(deadStockpiles(mountain));
   let savedProdSec = 0;
   for (const good of ahead) {
-    if (dead.has(good)) {
-      continue;
-    }
     const rate = income[good] ?? 0;
     if (!(rate > RATE_DUST)) {
       continue;
@@ -888,6 +928,9 @@ export function valueSinkShaft(
   level: DeeperLevelId = "granite",
 ): ActionValue {
   const actionPrice = shaftPrice(level);
+  if (!shaftOpen(mountain, level)) {
+    return zeroSpendValue(mountain, actionPrice);
+  }
   const ahead = goodsAhead(forBuilding(mountain));
   if (level === "granite") {
     if (!ahead.has("cutStone") && !ahead.has("parts")) {

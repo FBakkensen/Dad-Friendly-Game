@@ -842,4 +842,125 @@ describe("valueOf unified multi-good spend scoring", () => {
       expect(rails.paybackSec).toBe(Infinity);
     });
   });
+
+  it("handles assigned hoists in bootstrap chains, full needed stockpiles in expandStockyard, and closed/sunk sinkShaft", () => {
+    withFactors(PLAY_FACTORS, () => {
+      // 1. All hoists assigned to topsoil/granite (default levels: "need" policy):
+      // Crystal shaft and first glassworks still get finite payback by unassigning one hoist.
+      const allHoistsAssigned = slice2Mine({
+        operational: ["lightTower", "warehouse", "foundry"],
+        stockyard: 2,
+        owned: {
+          ...createMountain().owned,
+          helper: 80,
+          cart: 8,
+          hoist: 6,
+          drill: 8,
+        },
+        fleet: { horseWagon: 0, truck: 25 },
+        makers: { ...createMountain().makers, kiln: 6, saw: 4, partsPress: 1 },
+        mineLevels: {
+          granite: levelState({ drill: 2, cart: 2 }),
+        },
+        cages: {
+          ...createMountain().cages,
+          assigned: { topsoil: 3, granite: 3, crystal: 0 },
+        },
+        jobs: {
+          ...NO_JOBS,
+          drilling: 18,
+          haulage: 8,
+          hoisting: 6,
+          driving: 25,
+          kilns: 6,
+          saws: 4,
+          graniteDrilling: 6,
+          graniteHaulage: 4,
+          partsPress: 2,
+          building: 4,
+        },
+        stock: {
+          ...EMPTY_STOCK,
+          stones: 5_000_000,
+          brick: 2_000_000,
+          cutStone: 2_000_000,
+        },
+      });
+      const crystalAssigned = valueOf(
+        allHoistsAssigned,
+        { kind: "sinkShaft", level: "crystal" },
+        3600,
+        SCHEDULE,
+      );
+      expect(crystalAssigned.gainPerSec).toBeGreaterThan(0);
+      expect(Number.isFinite(crystalAssigned.paybackSec)).toBe(true);
+
+      // 2. A 100%-full needed stockpile (brick full while Warehouse is unordered)
+      // still earns away-cap relief in expandStockyard.
+      const fullNeededBrick = slice2Mine({
+        operational: ["lightTower"],
+        owned: {
+          ...createMountain().owned,
+          helper: 25,
+          cart: 2,
+          hoist: 2,
+          drill: 2,
+        },
+        fleet: { horseWagon: 15, truck: 0 },
+        makers: { ...createMountain().makers, kiln: 5 },
+        jobs: {
+          ...NO_JOBS,
+          drilling: 4,
+          haulage: 4,
+          hoisting: 4,
+          driving: 15,
+          kilns: 5,
+          building: 1,
+        },
+        stock: { ...EMPTY_STOCK, stones: 500_000, brick: 1_000_000 },
+      });
+      const fullBrickExpand = valueOf(
+        fullNeededBrick,
+        { kind: "expandStockyard" },
+        3600,
+        SCHEDULE,
+      );
+      expect(fullBrickExpand.gainPerSec).toBeGreaterThan(0);
+      expect(Number.isFinite(fullBrickExpand.paybackSec)).toBe(true);
+
+      // 3. Already-sunk Granite shaft returns 0 / Infinity even when Foundry needs cutStone.
+      const alreadySunk = slice2Mine({
+        operational: ["lightTower", "warehouse"],
+        stockyard: 1,
+        owned: {
+          ...createMountain().owned,
+          helper: 25,
+          cart: 2,
+          hoist: 2,
+          drill: 2,
+        },
+        fleet: { horseWagon: 15, truck: 0 },
+        makers: { ...createMountain().makers, kiln: 4 },
+        mineLevels: { granite: levelState() },
+        jobs: {
+          ...NO_JOBS,
+          drilling: 4,
+          haulage: 4,
+          hoisting: 4,
+          driving: 15,
+          kilns: 4,
+          building: 1,
+        },
+        stock: { ...EMPTY_STOCK, stones: 10_000_000, brick: 500_000 },
+      });
+      const sunkAgain = valueOf(
+        alreadySunk,
+        { kind: "sinkShaft" },
+        3600,
+        SCHEDULE,
+      );
+      expect(sunkAgain.gainPerSec).toBe(0);
+      expect(sunkAgain.paybackSec).toBe(Infinity);
+    });
+  });
 });
