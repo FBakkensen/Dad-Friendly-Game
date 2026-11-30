@@ -7,7 +7,7 @@ import { LAB_FACTORS, runPolicy } from "./run";
 
 /**
  * Shared Slice 2 Part 2 assertion harness (#772, #802): called by the split
- * `fresh-part2-{a,b}.sim.test.ts` files with disjoint index filters so the
+ * `fresh-part2-{a,b,c,d}.sim.test.ts` files with disjoint index filters so the
  * Research Lab assertions live in one place while Vitest parallelizes policies.
  */
 export async function checkSlice2Part2Policies(

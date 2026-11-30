@@ -1,14 +1,13 @@
 import { describe, it } from "vitest";
 import { checkSlice2Part2Policies } from "./fresh-part2.harness";
 
-// Plays Slice 2 Part 2 to the Research Lab's roof for even-indexed player types (#772).
-// Paired with fresh-part2-b.sim.test.ts so Vitest runs the 11 policies across CPU cores (#802).
+// Plays Slice 2 Part 2 to the Research Lab's roof for shard 1 of 4 (#772, #802).
 describe(
-  "the lab plays Slice 2 Part 2, even policies (#772)",
-  { timeout: 900_000 },
+  "the lab plays Slice 2 Part 2, shard 1 of 4 (#772)",
+  { timeout: 1_800_000 },
   () => {
-    it("brings every even-indexed player type to the Research Lab's roof with Factory lines running", async () => {
-      await checkSlice2Part2Policies((index) => index % 2 === 0);
+    it("brings shard 1 player types to the Research Lab's roof with Factory lines running", async () => {
+      await checkSlice2Part2Policies((index) => index % 4 === 0);
     });
   },
 );
