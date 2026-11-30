@@ -3,6 +3,7 @@ import {
   type Outcome,
   type Step,
   changedCode,
+  deletedPathsAffect,
   exitCode,
   economyChanged,
   gateSteps,
@@ -17,6 +18,9 @@ import {
   nextMoves,
   parseArgs,
   planTier,
+  SIM_DIRS,
+  SIM_TRIGGERS,
+  simRunReason,
   splitGitPaths,
   summaryLine,
   totalLine,
@@ -208,34 +212,52 @@ describe("gateSteps", () => {
       "visual",
       "journeys",
     ]);
-    // Coverage names no project, so it measures unit and sim together.
-    expect(plan.steps.find((each) => each.name === "coverage")?.args).toEqual([
-      "run",
-      "--coverage",
-    ]);
+    // Coverage waits on static checks so env/lint/format fail fast and never
+    // starve unit coverage on 2-core machines (#802).
+    const coverage = plan.steps.find((each) => each.name === "coverage");
+    expect(coverage?.args).toEqual(["run", "--project", "unit", "--coverage"]);
     const statics = plan.steps.filter((each) => each.after.length === 0);
     const late = plan.steps.filter((each) => each.after.length > 0);
-    expect(names(late)).toEqual(["rules", "visual", "journeys"]);
-    const staticNames = names(statics).filter((name) => name !== "coverage");
-    // The emulator is light: it runs beside the tests.
-    expect(late[0]?.after).toEqual(staticNames);
-    // The browsers wait for the tests, so the long sims never share the
-    // cores with ten Chrome pages and run past their timeouts.
-    for (const each of late.slice(1)) {
-      expect(each.after).toEqual([...staticNames, "coverage"]);
+    expect(names(late)).toEqual(["coverage", "rules", "visual", "journeys"]);
+    const staticNames = names(statics);
+    expect(coverage?.after).toEqual(staticNames);
+    // The emulator is light: it runs beside the unit coverage run.
+    expect(late[1]?.after).toEqual(staticNames);
+    // Heavy steps wait for static checks, unit coverage, and rules so Chrome
+    // timing checks never contend with Vitest or the Firestore emulator.
+    for (const each of late.slice(2)) {
+      expect(each.after).toEqual([...staticNames, "coverage", "rules"]);
     }
   });
 });
 
-describe("the strategy lab in the full tier", () => {
-  const steps = (economy: boolean) => {
-    const plan = planTier("full", gateSteps([], { economy }));
+describe("the sim tests and strategy lab in the full tier", () => {
+  const steps = (economy: boolean, sim?: boolean) => {
+    const plan = planTier(
+      "full",
+      gateSteps([], { economy, ...(sim === undefined ? {} : { sim }) }),
+    );
     if (plan.kind !== "ok") throw new Error(plan.message);
     return plan.steps;
   };
 
-  it("is left out when no economy code changed", () => {
+  it("leaves out both sim and lab when neither economy nor sim code changed", () => {
+    expect(names(steps(false))).not.toContain("sim");
     expect(names(steps(false))).not.toContain("lab");
+  });
+
+  it("runs sim without V8 coverage when only sim code changed", () => {
+    const plan = steps(false, true);
+    expect(names(plan)).toContain("sim");
+    expect(names(plan)).not.toContain("lab");
+    const sim = plan.find((each) => each.name === "sim");
+    expect(sim?.command).toBe("node_modules/.bin/vitest");
+    expect(sim?.args).toEqual(["run", "--project", "sim", "--maxWorkers=100%"]);
+    expect(sim?.lane).toBe("heavy");
+    expect(sim?.reusable).toBe(true);
+    expect(sim?.after).toEqual(
+      plan.find((other) => other.name === "visual")?.after,
+    );
   });
 
   it("runs the strict lab command beside the browser checks", () => {
@@ -258,11 +280,15 @@ describe("the strategy lab in the full tier", () => {
     const lab = steps(true).find((each) => each.name === "lab");
     expect(lab?.args.slice(-2)).toEqual(["--ledger", "check"]);
     expect(LAB_ENTRIES).toContain("docs/pacing-ledger.md");
+    expect(SIM_DIRS).toEqual([
+      "src/lab/fixtures/extra",
+      "src/lab/fixtures/measures",
+    ]);
   });
 
-  it("puts the browser checks and the lab in the heavy lane, visual first", () => {
+  it("puts the browser checks, sim tests, and the lab in the heavy lane, visual first", () => {
     const heavy = steps(true).filter((each) => each.lane === "heavy");
-    expect(names(heavy)).toEqual(["visual", "journeys", "lab"]);
+    expect(names(heavy)).toEqual(["visual", "journeys", "sim", "lab"]);
   });
 
   it("runs the gameplay journeys with Playwright Test's own config (#552)", () => {
@@ -273,14 +299,119 @@ describe("the strategy lab in the full tier", () => {
     expect(journeys?.reusable).toBe(false);
   });
 
-  it("reuses only the lab", () => {
+  it("reuses only the sim tests and the lab", () => {
     const reusable = steps(true).filter((each) => each.reusable);
-    expect(names(reusable)).toEqual(["lab"]);
+    expect(names(reusable)).toEqual(["sim", "lab"]);
   });
 
-  it("is never in the fast tier", () => {
-    const plan = planTier("fast", gateSteps(["src/a.ts"], { economy: true }));
+  it("never puts sim or lab in the fast tier", () => {
+    const plan = planTier(
+      "fast",
+      gateSteps(["src/a.ts"], { economy: true, sim: true }),
+    );
+    expect(plan.kind === "ok" && names(plan.steps)).not.toContain("sim");
     expect(plan.kind === "ok" && names(plan.steps)).not.toContain("lab");
+  });
+});
+
+describe("deletedPathsAffect", () => {
+  it("matches deleted entries, discovered modules, and matching suffixes", () => {
+    expect(
+      deletedPathsAffect(["docs/pacing-ledger.md"], { entries: LAB_ENTRIES }),
+    ).toBe(true);
+    expect(
+      deletedPathsAffect(["src/lab/old.sim.test.ts"], {
+        suffix: ".sim.test.ts",
+      }),
+    ).toBe(true);
+    expect(
+      deletedPathsAffect(["src/lab/fresh-policies/old.ts"], {
+        dirs: ["src/lab/fresh-policies"],
+      }),
+    ).toBe(true);
+    expect(
+      deletedPathsAffect(["src/lab/fresh-policies/old.test.ts"], {
+        dirs: ["src/lab/fresh-policies"],
+      }),
+    ).toBe(false);
+    expect(deletedPathsAffect(["README.md"], {})).toBe(false);
+  });
+});
+
+describe("simRunReason", () => {
+  const empty = new Set<string>();
+
+  it("puts sim in the full plan on a lock-only, toolchain, or gate change", () => {
+    for (const file of SIM_TRIGGERS) {
+      const reason = simRunReason({
+        changed: [file],
+        deleted: [],
+        closure: empty,
+        economy: false,
+        ci: false,
+      });
+      expect(reason, file).toBe("sim");
+    }
+    const lockReason = simRunReason({
+      changed: ["package-lock.json"],
+      deleted: [],
+      closure: empty,
+      economy: false,
+      ci: false,
+    });
+    const plan = planTier(
+      "full",
+      gateSteps([], { economy: false, sim: lockReason !== undefined }),
+    );
+    expect(plan.kind === "ok" && names(plan.steps)).toContain("sim");
+  });
+
+  it("distinguishes economy, sim closure, deleted sim files, CI backstop, and skipped runs", () => {
+    expect(
+      simRunReason({
+        changed: [],
+        deleted: [],
+        closure: empty,
+        economy: true,
+        ci: false,
+      }),
+    ).toBe("economy");
+    expect(
+      simRunReason({
+        changed: ["src/lab/fresh.sim.test.ts"],
+        deleted: [],
+        closure: new Set(["src/lab/fresh.sim.test.ts"]),
+        economy: false,
+        ci: false,
+      }),
+    ).toBe("sim");
+    expect(
+      simRunReason({
+        changed: [],
+        deleted: ["src/lab/old.sim.test.ts"],
+        closure: empty,
+        economy: false,
+        ci: false,
+      }),
+    ).toBe("sim");
+    expect(
+      simRunReason({
+        changed: ["README.md"],
+        deleted: [],
+        closure: empty,
+        economy: false,
+        ci: true,
+      }),
+    ).toBe("ci");
+    expect(
+      simRunReason({
+        changed: ["README.md"],
+        deleted: [],
+        closure: empty,
+        economy: false,
+        ci: false,
+      }),
+    ).toBeUndefined();
   });
 });
 
@@ -374,9 +505,16 @@ describe("the merge tier (#617)", () => {
     expect(unit?.tiers).toEqual(["merge"]);
   });
 
-  it("leaves the browsers, the emulator and the lab to the full tier", () => {
+  it("leaves the browsers, the emulator, the sims and the lab to the full tier", () => {
     const steps = merge(["src/a.ts"], true);
-    for (const heavy of ["visual", "journeys", "rules", "coverage", "lab"]) {
+    for (const heavy of [
+      "visual",
+      "journeys",
+      "rules",
+      "coverage",
+      "sim",
+      "lab",
+    ]) {
       expect(names(steps)).not.toContain(heavy);
     }
     expect(steps.every((each) => each.lane === "shared")).toBe(true);
