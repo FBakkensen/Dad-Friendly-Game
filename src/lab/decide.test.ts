@@ -117,6 +117,18 @@ describe("the spends the lab weighs", () => {
           }),
         ),
       ).toBeGreaterThan(0);
+      expect(
+        actionPrice(m, { kind: "buyUpgrade", id: "boots", price: [] }),
+      ).toEqual([{ good: "stones", amount: 1_625_000 }]);
+      expect(
+        actionPrice(
+          { ...m, upgrades: { ...m.upgrades, boots: 1 } },
+          { kind: "buyUpgrade", id: "boots", price: [] },
+        ),
+      ).toEqual([]);
+      expect(
+        priceTotal(actionPrice(m, { kind: "promote", price: [] })),
+      ).toBeGreaterThan(0);
       const freeMoves: readonly Action[] = [
         { kind: "placeOrder" },
         { kind: "holdOrder" },

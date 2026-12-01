@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { withFactors } from "./economy/factors";
-import { applyMove, listActions, valueOf } from "./economy/actions";
+import { applyMove, helperBill, listActions, valueOf } from "./economy/actions";
 import { accrue, accrueAway, createMountain, type Mountain } from "./mountain";
 import { effectiveRates } from "./rates";
 import { EMPTY_STOCK } from "./stock";
@@ -310,14 +310,17 @@ describe("the moves (rule 7.1, 7.9, 7.13)", () => {
     fresh(() => {
       const context = { liveSeconds: 60, awaySeconds: 0 };
       const start = mine(3, 0, 1, { kind: "unordered" });
+      const expectedCost = 500 + helperBill(start, 1);
       const value = valueOf(
         start,
         { kind: "buyVehicle", id: "horseWagon" },
         3600,
         context,
       );
-      expect(value.cost).toBeGreaterThanOrEqual(500);
-      expect(value.price).toBeDefined();
+      expect(value.cost).toBe(expectedCost);
+      expect(value.price).toEqual([{ good: "stones", amount: expectedCost }]);
+      expect(value.gainPerSec).toBe(0);
+      expect(value.paybackSec).toBe(Infinity);
       for (const kind of ["placeOrder", "holdOrder", "resumeOrder"] as const) {
         expect(valueOf(start, { kind }, 3600, context)).toEqual({
           gainPerSec: 0,

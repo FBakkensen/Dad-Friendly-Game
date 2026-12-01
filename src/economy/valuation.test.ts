@@ -2,8 +2,12 @@ import { describe, expect, it } from "vitest";
 import { withFactors } from "./factors";
 import { createMountain, type Mountain } from "../mountain";
 import { PLAY_FACTORS } from "../part-switch";
+import { researchPrice } from "../research";
 import { slice2GrossRockRate } from "../slice2-flow";
-import { EMPTY_STOCK } from "../stock";
+import { EMPTY_STOCK, priceTotal } from "../stock";
+import { expandPrice } from "../stockyard";
+import { fleetRate, vehiclePrice } from "../transport";
+import { makerPrice, makerWorkersPerUnit } from "../makers";
 import { NO_JOBS } from "../workforce";
 import {
   combinePrices,
@@ -11,7 +15,9 @@ import {
   forBuilding,
   goodsIncome,
   grossRockThroughput,
+  helperBill,
   priceEarnSeconds,
+  scheduleShare,
   waitSeconds,
 } from "./valuation";
 
@@ -225,10 +231,16 @@ function levelState(machines: Partial<typeof NO_LEVEL_MACHINES> = {}): {
 describe("valueOf unified multi-good spend scoring", () => {
   it("gives buyVehicle:horseWagon finite payback when mine digs more than fleet carries, beating transport-capped machines", () => {
     withFactors(PLAY_FACTORS, () => {
-      // Mine digs far more than 1 horse wagon (5/s) can carry.
+      // Mine digs far more than 1 horse wagon (9/s) can carry.
       const capped = slice2Mine({
         stock: { ...EMPTY_STOCK, stones: 10_000 },
       });
+      const wagonLive = valueOf(
+        capped,
+        { kind: "buyVehicle", id: "horseWagon" },
+        3600,
+        LIVE_ONLY,
+      );
       const wagon = valueOf(
         capped,
         { kind: "buyVehicle", id: "horseWagon" },
@@ -241,9 +253,20 @@ describe("valueOf unified multi-good spend scoring", () => {
         3600,
         SCHEDULE,
       );
-      expect(wagon.gainPerSec).toBeGreaterThan(0);
-      expect(Number.isFinite(wagon.paybackSec)).toBe(true);
-      expect(wagon.price).toBeDefined();
+      const wagonCost =
+        priceTotal(vehiclePrice(capped, "horseWagon")) + helperBill(capped, 1);
+      const wagonLiveGain = 18;
+      const scale = scheduleShare(capped, SCHEDULE);
+      expect(wagonLive.cost).toBe(wagonCost);
+      expect(wagonLive.gainPerSec).toBeCloseTo(wagonLiveGain, 6);
+      expect(wagonLive.paybackSec).toBeCloseTo(wagonCost / wagonLiveGain, 6);
+      expect(wagon.cost).toBe(wagonCost);
+      expect(wagon.gainPerSec).toBeCloseTo(wagonLiveGain * scale, 6);
+      expect(wagon.paybackSec).toBeCloseTo(
+        wagonCost / (wagonLiveGain * scale),
+        6,
+      );
+      expect(wagon.price).toEqual([{ good: "stones", amount: wagonCost }]);
       expect(wagon.affordable).toBe(true);
       expect(wagon.waitToAffordSec).toBe(0);
       expect(drill.gainPerSec).toBe(0);
@@ -283,7 +306,7 @@ describe("valueOf unified multi-good spend scoring", () => {
 
   it("evaluates buyTier:helper on the best open job under Slice 2", () => {
     withFactors(PLAY_FACTORS, () => {
-      // Drilling is the bottleneck while haulage, hoisting, and fleet have spare capacity.
+      // Drilling is the bottleneck (3/s) while haulage, hoisting, and fleet have spare capacity.
       const needsDriller = slice2Mine({
         owned: {
           ...createMountain().owned,
@@ -302,14 +325,26 @@ describe("valueOf unified multi-good spend scoring", () => {
         },
         stock: { ...EMPTY_STOCK, stones: 5_000 },
       });
+      const hireLive = valueOf(
+        needsDriller,
+        { kind: "buyTier", id: "helper" },
+        3600,
+        LIVE_ONLY,
+      );
       const hire = valueOf(
         needsDriller,
         { kind: "buyTier", id: "helper" },
         3600,
         SCHEDULE,
       );
-      expect(hire.gainPerSec).toBeGreaterThan(0);
-      expect(Number.isFinite(hire.paybackSec)).toBe(true);
+      const helperCost = helperBill(needsDriller, 1);
+      const scale = scheduleShare(needsDriller, SCHEDULE);
+      // Placing 1 driller lifts drilling from 3/s to 6/s (+3/s live rock).
+      expect(hireLive.cost).toBe(helperCost);
+      expect(hireLive.gainPerSec).toBeCloseTo(3, 6);
+      expect(hireLive.paybackSec).toBeCloseTo(helperCost / 3, 6);
+      expect(hire.gainPerSec).toBeCloseTo(3 * scale, 6);
+      expect(hire.paybackSec).toBeCloseTo(helperCost / (3 * scale), 6);
 
       // When every vehicle already has a driver and fleet caps the mine with no
       // building needing builders, hiring a helper cannot improve anything.
@@ -364,8 +399,17 @@ describe("valueOf unified multi-good spend scoring", () => {
         3600,
         SCHEDULE,
       );
-      expect(kilnVal.gainPerSec).toBeGreaterThan(0);
-      expect(Number.isFinite(kilnVal.paybackSec)).toBe(true);
+      const kilnCost =
+        priceTotal(makerPrice(litMine, "kiln")) +
+        helperBill(litMine, makerWorkersPerUnit("kiln"));
+      const kilnEarnWall =
+        priceEarnSeconds(litMine, [{ good: "stones", amount: kilnCost }]) /
+        scheduleShare(litMine, SCHEDULE);
+      // First kiln unlocks brick (building time drops from Infinity to finite),
+      // so affordable payback equals wall-clock earnSec.
+      expect(kilnVal.cost).toBe(kilnCost);
+      expect(kilnVal.paybackSec).toBeCloseTo(kilnEarnWall, 6);
+      expect(kilnVal.gainPerSec).toBeCloseTo(kilnCost / kilnEarnWall, 6);
 
       // Kiln when no building ahead needs brick (all buildings done): 0 / Infinity.
       const allBuiltKiln = valueOf(
@@ -422,15 +466,19 @@ describe("valueOf unified multi-good spend scoring", () => {
         3600,
         SCHEDULE,
       );
-      expect(sawVal.gainPerSec).toBeGreaterThan(0);
-      expect(Number.isFinite(sawVal.paybackSec)).toBe(true);
+      const sawCost = priceTotal(makerPrice(foundryWithIdleGranite, "saw"));
+      expect(sawVal.cost).toBe(sawCost);
+      expect(sawVal.gainPerSec).toBeCloseTo(
+        sawCost / (sawVal.paybackSec - (sawVal.waitToAffordSec ?? 0)),
+        6,
+      );
 
       // Glassworks on open idle Crystal while Research Lab needs parts (chains precisionAssembly).
       const crystalReady = slice2Mine({
         operational: ["lightTower", "warehouse", "foundry"],
         owned: {
           ...createMountain().owned,
-          helper: 80,
+          helper: 90,
           cart: 10,
           hoist: 10,
           drill: 10,
@@ -467,8 +515,15 @@ describe("valueOf unified multi-good spend scoring", () => {
         3600,
         SCHEDULE,
       );
-      expect(glassVal.gainPerSec).toBeGreaterThan(0);
-      expect(Number.isFinite(glassVal.paybackSec)).toBe(true);
+      // 89 of 90 workers placed (1 free), glassworks takes 2 -> hires 1 worker.
+      const glassCost =
+        priceTotal(makerPrice(crystalReady, "glassworks")) +
+        helperBill(crystalReady, 1);
+      expect(glassVal.cost).toBe(glassCost);
+      expect(glassVal.gainPerSec).toBeCloseTo(
+        glassCost / (glassVal.paybackSec - (glassVal.waitToAffordSec ?? 0)),
+        6,
+      );
 
       // Parts Press gets finite payback when Research Lab needs parts and brick/cutStone surplus exists.
       const pressVal = valueOf(
@@ -477,8 +532,14 @@ describe("valueOf unified multi-good spend scoring", () => {
         3600,
         SCHEDULE,
       );
-      expect(pressVal.gainPerSec).toBeGreaterThan(0);
-      expect(Number.isFinite(pressVal.paybackSec)).toBe(true);
+      const pressCost =
+        priceTotal(makerPrice(crystalReady, "partsPress")) +
+        helperBill(crystalReady, 1);
+      expect(pressVal.cost).toBe(pressCost);
+      expect(pressVal.gainPerSec).toBeCloseTo(
+        pressCost / (pressVal.paybackSec - (pressVal.waitToAffordSec ?? 0)),
+        6,
+      );
     });
   });
 
@@ -514,8 +575,15 @@ describe("valueOf unified multi-good spend scoring", () => {
         3600,
         SCHEDULE,
       );
-      expect(awayExpand.gainPerSec).toBeGreaterThan(0);
+      const expandCost = priceTotal(expandPrice(nearFull));
+      expect(awayExpand.cost).toBe(expandCost);
+      expect(awayExpand.waitToAffordSec).toBe(0);
+      expect(awayExpand.paybackSec).toBeGreaterThan(0);
       expect(Number.isFinite(awayExpand.paybackSec)).toBe(true);
+      expect(awayExpand.gainPerSec).toBeCloseTo(
+        expandCost / awayExpand.paybackSec,
+        6,
+      );
 
       // With awaySeconds = 0 and low stock, nothing caps and no spend exceeds room -> 0 / Infinity.
       const lowStock = {
@@ -562,8 +630,14 @@ describe("valueOf unified multi-good spend scoring", () => {
         3600,
         LIVE_ONLY,
       );
-      expect(unblockExpand.gainPerSec).toBeGreaterThan(0);
-      expect(Number.isFinite(unblockExpand.paybackSec)).toBe(true);
+      const unblockEarn = priceEarnSeconds(
+        needsRoomForWagon,
+        expandPrice(needsRoomForWagon),
+      );
+      expect(unblockExpand.cost).toBe(150_000);
+      expect(unblockExpand.waitToAffordSec).toBe(0);
+      expect(unblockExpand.paybackSec).toBeCloseTo(unblockEarn, 6);
+      expect(unblockExpand.gainPerSec).toBeCloseTo(150_000 / unblockEarn, 6);
 
       // startResearch skips priceFits, so a research project exceeding stockpileRoom
       // must NOT by itself give expandStockyard finite value.
@@ -649,8 +723,22 @@ describe("valueOf unified multi-good spend scoring", () => {
         3600,
         SCHEDULE,
       );
-      expect(graniteShaft.gainPerSec).toBeGreaterThan(0);
-      expect(Number.isFinite(graniteShaft.paybackSec)).toBe(true);
+      const graniteScale = scheduleShare(preFoundry, SCHEDULE);
+      const graniteWait =
+        waitSeconds(preFoundry, [
+          { good: "stones", amount: 10_000_000 },
+          { good: "brick", amount: 1_500_000 },
+        ]) / graniteScale;
+      expect(graniteShaft.cost).toBe(11_500_000);
+      expect(graniteShaft.waitToAffordSec).toBeCloseTo(graniteWait, 6);
+      expect(graniteShaft.paybackSec).toBeCloseTo(
+        graniteWait + (graniteShaft.earnSec ?? 0),
+        6,
+      );
+      expect(graniteShaft.gainPerSec).toBeCloseTo(
+        11_500_000 / (graniteShaft.earnSec ?? 1),
+        6,
+      );
 
       // Before Warehouse is built, next building is Warehouse (no cutStone) -> 0 / Infinity.
       const preWarehouse = {
@@ -708,8 +796,13 @@ describe("valueOf unified multi-good spend scoring", () => {
         3600,
         SCHEDULE,
       );
-      expect(crystalShaft.gainPerSec).toBeGreaterThan(0);
+      expect(crystalShaft.cost).toBe(2_500_000);
+      expect(crystalShaft.waitToAffordSec).toBe(0);
       expect(Number.isFinite(crystalShaft.paybackSec)).toBe(true);
+      expect(crystalShaft.gainPerSec).toBeCloseTo(
+        2_500_000 / crystalShaft.paybackSec,
+        6,
+      );
     });
   });
 
@@ -743,14 +836,23 @@ describe("valueOf unified multi-good spend scoring", () => {
         },
         stock: { ...EMPTY_STOCK, stones: 500_000 },
       });
+      const drillLive = valueOf(
+        graniteNeedsDrill,
+        { kind: "buyGraniteMachine", id: "drill", count: 1 },
+        3600,
+        LIVE_ONLY,
+      );
       const drillVal = valueOf(
         graniteNeedsDrill,
         { kind: "buyGraniteMachine", id: "drill", count: 1 },
         3600,
         SCHEDULE,
       );
-      expect(drillVal.gainPerSec).toBeGreaterThan(0);
-      expect(Number.isFinite(drillVal.paybackSec)).toBe(true);
+      const scale = scheduleShare(graniteNeedsDrill, SCHEDULE);
+      expect(drillLive.gainPerSec).toBeGreaterThan(0);
+      expect(drillVal.cost).toBe(drillLive.cost);
+      expect(drillVal.gainPerSec).toBeCloseTo(drillLive.gainPerSec * scale, 6);
+      expect(drillVal.paybackSec).toBeCloseTo(drillLive.paybackSec / scale, 6);
 
       // When hoist is pinned to topsoil only (0 lift on Granite), a Granite drill adds 0.
       const hoistBlocked: Mountain = {
@@ -820,16 +922,44 @@ describe("valueOf unified multi-good spend scoring", () => {
           parts: 2_000_000,
         },
       });
+      const couplingsLive = valueOf(
+        labMine,
+        { kind: "startResearch", id: "heavyCouplings" },
+        3600,
+        LIVE_ONLY,
+      );
       const couplings = valueOf(
         labMine,
         { kind: "startResearch", id: "heavyCouplings" },
         3600,
         SCHEDULE,
       );
-      expect(couplings.gainPerSec).toBeGreaterThan(0);
-      expect(Number.isFinite(couplings.paybackSec)).toBe(true);
-      // Even when stock covers the research price, waitToAffordSec includes Transport delivery time.
-      expect(couplings.waitToAffordSec).toBeGreaterThan(0);
+      const hcPrice = researchPrice("heavyCouplings");
+      const hcDeliveryLive = priceTotal(hcPrice) / fleetRate(labMine);
+      const hcBase = grossRockThroughput(labMine);
+      const hcLiveGain =
+        grossRockThroughput({
+          ...labMine,
+          research: {
+            ...labMine.research,
+            done: [...labMine.research.done, "heavyCouplings"],
+          },
+        }) - hcBase;
+      const hcEarnLive = priceEarnSeconds(labMine, hcPrice);
+      const hcPaybackLive = hcDeliveryLive + hcEarnLive * (hcBase / hcLiveGain);
+      const hcScale = scheduleShare(labMine, SCHEDULE);
+      // Even when stock covers the research price, waitToAffordSec equals Transport delivery time.
+      expect(hcLiveGain).toBeGreaterThan(0);
+      expect(couplingsLive.cost).toBe(priceTotal(hcPrice));
+      expect(couplingsLive.waitToAffordSec).toBeCloseTo(hcDeliveryLive, 4);
+      expect(couplingsLive.gainPerSec).toBeCloseTo(hcLiveGain, 4);
+      expect(couplingsLive.paybackSec).toBeCloseTo(hcPaybackLive, 4);
+      expect(couplings.waitToAffordSec).toBeCloseTo(
+        hcDeliveryLive / hcScale,
+        4,
+      );
+      expect(couplings.gainPerSec).toBeCloseTo(hcLiveGain * hcScale, 4);
+      expect(couplings.paybackSec).toBeCloseTo(hcPaybackLive / hcScale, 4);
 
       // ironRails boosts carts & locomotives only; with 0 carts and 0 trains, it changes nothing.
       const rails = valueOf(
@@ -840,6 +970,52 @@ describe("valueOf unified multi-good spend scoring", () => {
       );
       expect(rails.gainPerSec).toBe(0);
       expect(rails.paybackSec).toBe(Infinity);
+    });
+  });
+
+  it("weighs every Slice 2 spend kind by the live/away schedule", () => {
+    withFactors(PLAY_FACTORS, () => {
+      const live: ValueContext = { liveSeconds: 600, awaySeconds: 0 };
+      const mostlyAway: ValueContext = { liveSeconds: 60, awaySeconds: 540 };
+      const drillMine = slice2Mine({
+        owned: {
+          ...createMountain().owned,
+          helper: 20,
+          cart: 5,
+          hoist: 5,
+          drill: 0,
+        },
+        fleet: { horseWagon: 20, truck: 0 },
+        jobs: {
+          ...NO_JOBS,
+          drilling: 2,
+          haulage: 5,
+          hoisting: 5,
+          driving: 8,
+        },
+        stock: { ...EMPTY_STOCK, stones: 50_000 },
+      });
+      const liveDrill = valueOf(
+        drillMine,
+        { kind: "buyTier", id: "drill" },
+        3600,
+        live,
+      );
+      const awayDrill = valueOf(
+        drillMine,
+        { kind: "buyTier", id: "drill" },
+        3600,
+        mostlyAway,
+      );
+      const share = scheduleShare(drillMine, mostlyAway);
+      expect(share).toBeCloseTo((60 + 540 * 0.3) / 600, 6);
+      expect(awayDrill.gainPerSec).toBeCloseTo(liveDrill.gainPerSec * share, 6);
+      expect(awayDrill.paybackSec).toBeCloseTo(liveDrill.paybackSec / share, 6);
+      expect(awayDrill.earnSec).toBeCloseTo(
+        (liveDrill.earnSec ?? 0) / share,
+        6,
+      );
+      expect(awayDrill.paybackSec).toBeGreaterThan(liveDrill.paybackSec);
     });
   });
 

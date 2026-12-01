@@ -147,9 +147,9 @@ export const TARGETS: readonly Target[] = [
 
 /**
  * A fresh mine's dad (slice 1, #655). A gain or a difference this small is
- * float dust, not a move of the line.
+ * float dust, not a move of the line. Shared with `src/economy/valuation.ts`.
  */
-export const FRESH_DUST = 1e-9;
+export { RATE_DUST as FRESH_DUST } from "../economy/valuation";
 
 /** Most buys one raise of the line may chain: three stages tied, and room for a tool step. */
 export const RAISE_STEPS = 6;

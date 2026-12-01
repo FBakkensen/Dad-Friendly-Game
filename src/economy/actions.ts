@@ -1141,7 +1141,7 @@ export function valueOf(
   switch (action.kind) {
     case "buyTier":
       return slice2Part1On()
-        ? valueTierSlice2(mountain, action.id)
+        ? valueTierSlice2(mountain, action.id, context)
         : valueTier(mountain, action.id, context);
     case "buyUpgrade":
       return valueUpgrade(mountain, action.id, context);
@@ -1176,11 +1176,11 @@ export function valueOf(
     case "installResearch":
       return { gainPerSec: 0, cost: 0, paybackSec: Infinity };
     case "startResearch":
-      return valueStartResearch(mountain, action.id);
+      return valueStartResearch(mountain, action.id, context);
     case "buyVehicle":
-      return valueVehicle(mountain, action.id);
+      return valueVehicle(mountain, action.id, context);
     case "buyMaker":
-      return valueMaker(mountain, action.id);
+      return valueMaker(mountain, action.id, context);
     case "expandStockyard":
       return valueExpandStockyard(mountain, context, (expanded) =>
         expandUnblocksSpend(mountain, expanded, horizon, context, now),
@@ -1195,12 +1195,13 @@ export function valueOf(
         context,
       );
     case "sinkShaft":
-      return valueSinkShaft(mountain, action.level);
+      return valueSinkShaft(mountain, context, action.level);
     case "buyGraniteMachine":
       return valueGraniteMachine(
         mountain,
         action.id,
         action.count,
+        context,
         action.level,
       );
     case "assignHoist":
