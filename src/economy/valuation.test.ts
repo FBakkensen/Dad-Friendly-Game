@@ -231,7 +231,7 @@ function levelState(machines: Partial<typeof NO_LEVEL_MACHINES> = {}): {
 describe("valueOf unified multi-good spend scoring", () => {
   it("gives buyVehicle:horseWagon finite payback when mine digs more than fleet carries, beating transport-capped machines", () => {
     withFactors(PLAY_FACTORS, () => {
-      // Mine digs far more than 1 horse wagon (9/s) can carry.
+      // Mine digs far more than 1 horse wagon (18/s under Slice 2) can carry.
       const capped = slice2Mine({
         stock: { ...EMPTY_STOCK, stones: 10_000 },
       });
@@ -1016,6 +1016,31 @@ describe("valueOf unified multi-good spend scoring", () => {
         6,
       );
       expect(awayDrill.paybackSec).toBeGreaterThan(liveDrill.paybackSec);
+
+      // Legacy incomePerSecond (when Slice 2 Part 1 is off) agrees with scheduleShare
+      // on the exact same ValueContext (including the away cap clamp).
+      const cappedSchedule: ValueContext = {
+        liveSeconds: 600,
+        awaySeconds: 12 * 60 * 60 - 600,
+      };
+      withFactors({ "slice2Part1.off": 1 }, () => {
+        const legacyLive = valueOf(
+          drillMine,
+          { kind: "buyTier", id: "drill" },
+          3600,
+          live,
+        );
+        const legacyAway = valueOf(
+          drillMine,
+          { kind: "buyTier", id: "drill" },
+          3600,
+          cappedSchedule,
+        );
+        expect(legacyAway.gainPerSec / legacyLive.gainPerSec).toBeCloseTo(
+          scheduleShare(drillMine, cappedSchedule),
+          9,
+        );
+      });
     });
   });
 

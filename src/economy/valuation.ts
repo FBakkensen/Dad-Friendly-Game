@@ -438,22 +438,40 @@ export function awayFactor(mountain: Mountain): number {
   return Math.round(effectiveRates(mountain).awayPay * 1e9) / 1e9;
 }
 
+/** Paid away seconds in one schedule cycle, clamped at the away cap. */
+function paidAwaySeconds(awaySeconds: number): number {
+  return awaySeconds <= 0 ? 0 : paidAwayMs(awaySeconds * 1000) / 1000;
+}
+
 /**
- * Fraction of wall-clock time the mine produces at live speed under `context`:
- * `(liveSeconds + paidAway * awayPay) / (liveSeconds + awaySeconds)`,
- * or `1` when the schedule cycle is zero (matching `incomePerSecond`).
+ * Rate averaged across one live/away schedule cycle: live time earns
+ * `liveRate`, paid away time earns `awayRate * awayPay`, and unpaid away time
+ * earns 0. Returns `liveRate` when the cycle is zero.
+ */
+export function scheduleWeighted(
+  liveRate: number,
+  awayRate: number,
+  context: ValueContext,
+  awayPay: number,
+): number {
+  const { liveSeconds, awaySeconds } = context;
+  const cycle = liveSeconds + awaySeconds;
+  if (!(cycle > 0)) {
+    return liveRate;
+  }
+  const paidAway = paidAwaySeconds(awaySeconds);
+  return (liveSeconds * liveRate + paidAway * awayRate * awayPay) / cycle;
+}
+
+/**
+ * Fraction of wall-clock time the mine produces at live speed under `context`,
+ * sharing the exact schedule weighting used by `incomePerSecond`.
  */
 export function scheduleShare(
   mountain: Mountain,
   context: ValueContext,
 ): number {
-  const { liveSeconds, awaySeconds } = context;
-  const cycle = liveSeconds + awaySeconds;
-  if (!(cycle > 0)) {
-    return 1;
-  }
-  const paidAway = awaySeconds <= 0 ? 0 : paidAwayMs(awaySeconds * 1000) / 1000;
-  return (liveSeconds + paidAway * awayFactor(mountain)) / cycle;
+  return scheduleWeighted(1, 1, context, awayFactor(mountain));
 }
 
 function scaleTime(liveSec: number, scale: number): number {
@@ -926,7 +944,7 @@ function awayLiftForStockyard(
   if (!(cycle > 0) || !(context.awaySeconds > 0)) {
     return 0;
   }
-  const paidAwaySec = paidAwayMs(context.awaySeconds * 1000) / 1000;
+  const paidAwaySec = paidAwaySeconds(context.awaySeconds);
   const awayPay = awayFactor(mountain);
   if (!(paidAwaySec > 0) || !(awayPay > 0)) {
     return 0;

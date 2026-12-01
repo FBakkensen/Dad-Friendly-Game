@@ -84,7 +84,7 @@ import {
   showsDot,
   type TeachId,
 } from "../teach";
-import { effectiveRates, paidAwayMs } from "../rates";
+import { effectiveRates } from "../rates";
 import {
   TIERS,
   owned,
@@ -128,6 +128,7 @@ import {
 import {
   awayFactor,
   helperBill,
+  scheduleWeighted,
   tierUnitPrice,
   valueExpandStockyard,
   valueGraniteMachine,
@@ -1344,16 +1345,12 @@ function incomePerSecond(
 ): number {
   const liveRates = effectiveRates(mountain, clock?.now, clock?.trouble);
   const awayRates = effectiveRates(mountain);
-  const liveIncome = liveRates.exactCrewPerSecond;
-  const liveSeconds = context.liveSeconds;
-  const awaySeconds = context.awaySeconds;
-  const cycle = liveSeconds + awaySeconds;
-  const paidAway = awaySeconds <= 0 ? 0 : paidAwayMs(awaySeconds * 1000) / 1000;
-  const awayIncome = awayRates.exactCrewPerSecond * awayFactor(mountain);
-  if (!(cycle > 0)) {
-    return liveIncome;
-  }
-  return (liveSeconds * liveIncome + paidAway * awayIncome) / cycle;
+  return scheduleWeighted(
+    liveRates.exactCrewPerSecond,
+    awayRates.exactCrewPerSecond,
+    context,
+    awayFactor(mountain),
+  );
 }
 
 /**
