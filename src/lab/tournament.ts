@@ -3,7 +3,6 @@ import {
   aggregatePolicyEras,
   aggregatePolicyHorseStretch,
   findWeakStretches,
-  summarizeEras,
   summarizeHorseStretch,
   type PolicyEraRow,
   type PolicyHorseStretchRow,
@@ -233,6 +232,7 @@ export function samplePolicy(
   const ledger = createLedgerLog();
   const context = valueContext(policy.params);
   const runLog = createRunLogCollector(context);
+  let runSitting = 0;
   let ownedBefore = 0;
   let before: Mountain | undefined;
   const run = runPolicy({
@@ -242,6 +242,7 @@ export function samplePolicy(
     onBundleStart: runLog.onBundleStart,
     onMove: runLog.onMove,
     onAway(_world, awayMs) {
+      runSitting += 1;
       runLog.onAway(awayMs);
     },
     ...(options?.until === undefined ? {} : { until: options.until }),
@@ -316,7 +317,7 @@ export function samplePolicy(
         runLog.onMinute({
           mountain: world.mountain,
           atMs: world.clock,
-          sitting,
+          sitting: runSitting,
           fresh,
           table: scored.table,
         });
@@ -452,12 +453,7 @@ function diagnosticsFor(
     if (runs.length === 0) {
       continue;
     }
-    eras.push(
-      ...aggregatePolicyEras(
-        policy,
-        runs.map((run) => summarizeEras(run.samples, run.log)),
-      ),
-    );
+    eras.push(...aggregatePolicyEras(policy, runs));
     const horse = aggregatePolicyHorseStretch(
       policy,
       runs.map((run) => summarizeHorseStretch(run.log)),

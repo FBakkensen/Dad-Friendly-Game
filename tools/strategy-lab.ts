@@ -2,8 +2,10 @@ import { execFileSync } from "node:child_process";
 import {
   existsSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
   realpathSync,
+  rmSync,
   writeFileSync,
 } from "node:fs";
 import { availableParallelism } from "node:os";
@@ -547,8 +549,15 @@ export async function executeLab(
     `${JSON.stringify(json, null, 2)}\n`,
   );
   writeFileSync(path.join(outDir, "pacing-ledger.md"), ledger);
+  const logDir = path.join(outDir, "lab-log");
+  if (existsSync(logDir)) {
+    for (const name of readdirSync(logDir)) {
+      if (name.endsWith(".ndjson")) {
+        rmSync(path.join(logDir, name), { force: true });
+      }
+    }
+  }
   if (args.noLog !== true && result.runLogs.length > 0) {
-    const logDir = path.join(outDir, "lab-log");
     mkdirSync(logDir, { recursive: true });
     const sha = currentGitSha(root);
     const date = new Date().toISOString().slice(0, 10);

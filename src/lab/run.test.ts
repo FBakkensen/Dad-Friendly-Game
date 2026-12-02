@@ -141,6 +141,40 @@ describe("a fresh mine's run (#655)", () => {
       );
     });
   });
+
+  it("fires onBundleStart, onMove, and onAway with sitting and away duration (#806)", () => {
+    const oneSitting = freshPolicy({
+      id: "brief-hook",
+      label: "Hook check",
+      kind: "extreme",
+      sessionsPerDay: 1,
+      minutesPerSession: 1,
+      moves: "once",
+    });
+    withFactors(PLAY_FACTORS, () => {
+      let bundles = 0;
+      const moveSittings: number[] = [];
+      const awayDurations: number[] = [];
+      runPolicy({
+        policy: oneSitting,
+        seed: 1,
+        maxDays: 1,
+        onBundleStart() {
+          bundles += 1;
+        },
+        onMove(event) {
+          moveSittings.push(event.sitting);
+        },
+        onAway(_world, awayMs) {
+          awayDurations.push(awayMs);
+        },
+      });
+      expect(bundles).toBeGreaterThan(0);
+      expect(moveSittings.length).toBeGreaterThan(0);
+      expect(moveSittings.every((s) => s === 0)).toBe(true);
+      expect(awayDurations).toEqual([oneSitting.schedule.gapMs(0, 1)]);
+    });
+  });
 });
 
 describe("jitteredGap", () => {

@@ -199,12 +199,36 @@ describe("summarizeEras and aggregation (#806)", () => {
       topSpendShare: 1,
     });
 
+    // Seed 1 had buyVehicle win in horses (leaving buyTier neverBest); seed 2 has buyTier win
+    // in horses. Pooling across seeds means neither kind is "never best" in horses.
+    const seed2Samples = [
+      makeSample(t0, {
+        liveCount: 2,
+        bestId: "buyTier:drill",
+        bestKind: "buyTier",
+        limit: "transport",
+      }),
+      makeSample(t1, {
+        liveCount: 2,
+        bestId: "buyTier:drill",
+        bestKind: "buyTier",
+        limit: "transport",
+      }),
+    ];
+    const seed2Log: RunLogData = {
+      minutes: [makeMinute(t0, 0, "horses"), makeMinute(t1, 1, "horses")],
+      buys: [makeBuy(t0, 0, "horses", "buyTier:drill", { earnSec: 500 })],
+    };
     const aggregated = aggregatePolicyEras(
       { id: "casual-2x10", label: "Casual" },
-      [eras, eras],
+      [
+        { samples, log },
+        { samples: seed2Samples, log: seed2Log },
+      ],
     );
     expect(aggregated).toHaveLength(2);
     expect(aggregated[0]?.policyId).toBe("casual-2x10");
+    expect(aggregated[0]?.typeEverBest).toEqual([]);
   });
 });
 
@@ -361,5 +385,29 @@ describe("findWeakStretches (#806)", () => {
       sittings: 2,
       endDay: 0.5,
     });
+  });
+
+  it("detects pinned order-limit bottlenecks (transport/builders/good >= 85%)", () => {
+    const log: RunLogData = {
+      minutes: [
+        makeMinute(0, 0, "trucks", {
+          limit: "transport",
+          liveCount: 3,
+          mineRockPerSec: 100,
+          carryPerSec: 200,
+        }),
+        makeMinute(5 * HOUR_MS, 1, "trucks", {
+          limit: "transport",
+          liveCount: 3,
+          mineRockPerSec: 100,
+          carryPerSec: 200,
+        }),
+      ],
+      buys: [],
+    };
+    const ruts = findWeakStretches(meta, log);
+    expect(ruts.map(weakStretchKey)).toEqual([
+      "casual-2x10|trucks|bottleneck|transport",
+    ]);
   });
 });

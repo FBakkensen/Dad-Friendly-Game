@@ -373,7 +373,18 @@ describe("strategy lab command", () => {
       if (withLog.kind !== "run" || withoutLog.kind !== "run") {
         return;
       }
+      // Stale .ndjson from a prior run in the same outDir must be cleared.
+      const staleFile = path.join(
+        logDir,
+        "lab-log",
+        "stale-policy-seed9.ndjson",
+      );
+      const { mkdirSync, writeFileSync } = await import("node:fs");
+      mkdirSync(path.dirname(staleFile), { recursive: true });
+      writeFileSync(staleFile, '{"type":"run"}\n');
+
       const res = await executeLab(withLog);
+      expect(existsSync(staleFile)).toBe(false);
       expect(res.markdown).toContain("## By era");
       const ndjsonPath = path.join(
         logDir,

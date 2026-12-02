@@ -4,13 +4,13 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createInterface } from "node:readline";
 import { pathToFileURL } from "node:url";
-import { realpathSync } from "node:fs";
 import { BUILDING_IDS, type BuildingId } from "../src/city";
 import {
   ERA_IDS,
@@ -249,20 +249,184 @@ export function formatSliceSpec(slice: SliceSpec): string {
   return `days:${String(slice.startDay)}..${String(slice.endDay)}`;
 }
 
-export function parseCompareArgs(argv: readonly string[]): CompareArgs {
-  const policyIds: string[] = [];
-  let seeds = LOCAL_SEEDS;
-  let days = DEFAULT_MAX_DAYS;
-  let factors: Readonly<Record<string, number>> = {};
-  let until: BuildingId | undefined;
-  let jobs: number | undefined;
-  let baseDir: string | undefined;
-  let headDir: string | undefined;
-  let inDir: string | undefined;
-  let slice: SliceSpec | undefined;
-  let json = false;
-  let index = 0;
+type ParsedFlags = {
+  readonly policyIds: string[];
+  seeds: number | undefined;
+  days: number | undefined;
+  factors: Readonly<Record<string, number>>;
+  until: BuildingId | undefined;
+  jobs: number | undefined;
+  baseDir: string | undefined;
+  headDir: string | undefined;
+  inDir: string | undefined;
+  slice: SliceSpec | undefined;
+  json: boolean;
+};
 
+function missingValue(value: string | undefined): boolean {
+  return value === undefined || value.startsWith("-") || value.trim() === "";
+}
+
+function applyCompareFlag(
+  state: ParsedFlags,
+  arg: string,
+  value: string | undefined,
+): string | undefined {
+  if (arg === "--policy") {
+    if (missingValue(value)) return "--policy needs a player-type id.";
+    state.policyIds.push(value as string);
+    return undefined;
+  }
+  if (arg === "--factors") {
+    const parsed = parseFactors(value);
+    if (parsed === undefined) {
+      return "--factors needs id=number pairs, split by commas.";
+    }
+    state.factors = { ...state.factors, ...parsed };
+    return undefined;
+  }
+  if (arg === "--until") {
+    const building = BUILDING_IDS.find((id) => id === value);
+    if (building === undefined) {
+      return `--until needs one of: ${BUILDING_IDS.join(", ")}.`;
+    }
+    state.until = building;
+    return undefined;
+  }
+  if (arg === "--slice") {
+    const parsed = parseSliceSpec(value);
+    if (parsed === undefined) {
+      return "--slice must be horse-stretch, era:<horses|trucks|factory|research>, or days:<a>..<b>.";
+    }
+    state.slice = parsed;
+    return undefined;
+  }
+  if (arg === "--base" || arg === "--head" || arg === "--in") {
+    if (missingValue(value)) return `${arg} needs a directory path.`;
+    if (arg === "--base") state.baseDir = value;
+    else if (arg === "--head") state.headDir = value;
+    else state.inDir = value;
+    return undefined;
+  }
+  if (arg === "--seeds" || arg === "--days" || arg === "--jobs") {
+    const parsed = positiveInt(value);
+    if (parsed === undefined) {
+      return `${arg} must be a whole number, 1 or more.`;
+    }
+    if (arg === "--seeds") state.seeds = parsed;
+    else if (arg === "--days") state.days = parsed;
+    else state.jobs = parsed;
+    return undefined;
+  }
+  return `Unknown argument ${arg}.`;
+}
+
+function hasExperimentFlags(state: ParsedFlags): boolean {
+  return (
+    Object.keys(state.factors).length > 0 ||
+    state.until !== undefined ||
+    state.seeds !== undefined ||
+    state.days !== undefined ||
+    state.jobs !== undefined
+  );
+}
+
+function finalizeCompareArgs(state: ParsedFlags): CompareArgs {
+  if (state.slice !== undefined) {
+    if (hasExperimentFlags(state)) {
+      return {
+        kind: "error",
+        message:
+          "--slice cannot be combined with --factors, --until, --seeds, --days, or --jobs.",
+      };
+    }
+    const hasPair = state.baseDir !== undefined || state.headDir !== undefined;
+    if (state.inDir !== undefined && hasPair) {
+      return {
+        kind: "error",
+        message:
+          "Use either --in <dir> or --base <dir> --head <dir> with --slice.",
+      };
+    }
+    if (
+      state.inDir === undefined &&
+      (state.baseDir === undefined || state.headDir === undefined)
+    ) {
+      return {
+        kind: "error",
+        message:
+          "--slice needs --in <dir> or both --base <dir> and --head <dir>.",
+      };
+    }
+    return {
+      kind: "slice",
+      slice: state.slice,
+      ...(state.inDir === undefined ? {} : { inDir: state.inDir }),
+      ...(state.baseDir === undefined ? {} : { baseDir: state.baseDir }),
+      ...(state.headDir === undefined ? {} : { headDir: state.headDir }),
+      policyIds: state.policyIds,
+      json: state.json,
+    };
+  }
+  if (state.inDir !== undefined) {
+    return { kind: "error", message: "--in requires --slice <spec>." };
+  }
+  if (state.baseDir !== undefined || state.headDir !== undefined) {
+    if (state.baseDir === undefined || state.headDir === undefined) {
+      return {
+        kind: "error",
+        message:
+          "Directory comparison requires both --base <dir> and --head <dir>.",
+      };
+    }
+    if (hasExperimentFlags(state) || state.policyIds.length > 0) {
+      return {
+        kind: "error",
+        message:
+          "--base/--head directory comparison cannot be combined with --factors, --until, --policy, --seeds, --days, or --jobs.",
+      };
+    }
+    return {
+      kind: "dirs",
+      baseDir: state.baseDir,
+      headDir: state.headDir,
+      json: state.json,
+    };
+  }
+  if (Object.keys(state.factors).length === 0) {
+    return {
+      kind: "error",
+      message:
+        "Specify --factors <id=val,...>, --base/--head <dirs>, or --slice <spec>.",
+    };
+  }
+  return {
+    kind: "experiment",
+    policyIds: state.policyIds,
+    seeds: state.seeds ?? LOCAL_SEEDS,
+    days: state.days ?? DEFAULT_MAX_DAYS,
+    factors: state.factors,
+    ...(state.until === undefined ? {} : { until: state.until }),
+    ...(state.jobs === undefined ? {} : { jobs: state.jobs }),
+    json: state.json,
+  };
+}
+
+export function parseCompareArgs(argv: readonly string[]): CompareArgs {
+  const state: ParsedFlags = {
+    policyIds: [],
+    seeds: undefined,
+    days: undefined,
+    factors: {},
+    until: undefined,
+    jobs: undefined,
+    baseDir: undefined,
+    headDir: undefined,
+    inDir: undefined,
+    slice: undefined,
+    json: false,
+  };
+  let index = 0;
   while (index < argv.length) {
     const arg = argv[index];
     if (arg === undefined) {
@@ -273,143 +437,17 @@ export function parseCompareArgs(argv: readonly string[]): CompareArgs {
       return { kind: "help" };
     }
     if (arg === "--json") {
-      json = true;
+      state.json = true;
       index += 1;
       continue;
     }
-    const value = argv[index + 1];
-    if (arg === "--policy") {
-      if (value === undefined || value.startsWith("-") || value.trim() === "") {
-        return { kind: "error", message: "--policy needs a player-type id." };
-      }
-      policyIds.push(value);
-      index += 2;
-      continue;
+    const err = applyCompareFlag(state, arg, argv[index + 1]);
+    if (err !== undefined) {
+      return { kind: "error", message: err };
     }
-    if (arg === "--factors") {
-      const parsed = parseFactors(value);
-      if (parsed === undefined) {
-        return {
-          kind: "error",
-          message: "--factors needs id=number pairs, split by commas.",
-        };
-      }
-      factors = { ...factors, ...parsed };
-      index += 2;
-      continue;
-    }
-    if (arg === "--until") {
-      const building = BUILDING_IDS.find((id) => id === value);
-      if (building === undefined) {
-        return {
-          kind: "error",
-          message: `--until needs one of: ${BUILDING_IDS.join(", ")}.`,
-        };
-      }
-      until = building;
-      index += 2;
-      continue;
-    }
-    if (arg === "--slice") {
-      const parsed = parseSliceSpec(value);
-      if (parsed === undefined) {
-        return {
-          kind: "error",
-          message:
-            "--slice must be horse-stretch, era:<horses|trucks|factory|research>, or days:<a>..<b>.",
-        };
-      }
-      slice = parsed;
-      index += 2;
-      continue;
-    }
-    if (arg === "--base" || arg === "--head" || arg === "--in") {
-      if (value === undefined || value.startsWith("-") || value.trim() === "") {
-        return { kind: "error", message: `${arg} needs a directory path.` };
-      }
-      if (arg === "--base") baseDir = value;
-      else if (arg === "--head") headDir = value;
-      else inDir = value;
-      index += 2;
-      continue;
-    }
-    if (arg === "--seeds" || arg === "--days" || arg === "--jobs") {
-      const parsed = positiveInt(value);
-      if (parsed === undefined) {
-        return {
-          kind: "error",
-          message: `${arg} must be a whole number, 1 or more.`,
-        };
-      }
-      if (arg === "--seeds") seeds = parsed;
-      else if (arg === "--days") days = parsed;
-      else jobs = parsed;
-      index += 2;
-      continue;
-    }
-    return { kind: "error", message: `Unknown argument ${arg}.` };
+    index += 2;
   }
-
-  if (slice !== undefined) {
-    if (
-      inDir !== undefined &&
-      (baseDir !== undefined || headDir !== undefined)
-    ) {
-      return {
-        kind: "error",
-        message:
-          "Use either --in <dir> or --base <dir> --head <dir> with --slice.",
-      };
-    }
-    if (
-      inDir === undefined &&
-      (baseDir === undefined || headDir === undefined)
-    ) {
-      return {
-        kind: "error",
-        message:
-          "--slice needs --in <dir> or both --base <dir> and --head <dir>.",
-      };
-    }
-    return {
-      kind: "slice",
-      slice,
-      ...(inDir === undefined ? {} : { inDir }),
-      ...(baseDir === undefined ? {} : { baseDir }),
-      ...(headDir === undefined ? {} : { headDir }),
-      policyIds,
-      json,
-    };
-  }
-
-  if (baseDir !== undefined || headDir !== undefined) {
-    if (baseDir === undefined || headDir === undefined) {
-      return {
-        kind: "error",
-        message:
-          "Directory comparison requires both --base <dir> and --head <dir>.",
-      };
-    }
-    return { kind: "dirs", baseDir, headDir, json };
-  }
-
-  if (Object.keys(factors).length === 0) {
-    return {
-      kind: "error",
-      message:
-        "Specify --factors <id=val,...>, --base/--head <dirs>, or --slice <spec>.",
-    };
-  }
-  return {
-    kind: "experiment",
-    policyIds,
-    seeds,
-    days,
-    factors,
-    ...(until === undefined ? {} : { until }),
-    ...(jobs === undefined ? {} : { jobs }),
-    json,
-  };
+  return finalizeCompareArgs(state);
 }
 
 function asFinite(value: number | string | null | undefined): number | null {
@@ -473,33 +511,41 @@ function averageMilestones(
 
 function groupWeakByKey(
   stretches: readonly WeakStretch[],
+  seedCount: number,
 ): ReadonlyMap<
   string,
   { readonly sample: WeakStretch; readonly days: number }
 > {
-  const totals = new Map<
+  const denom = Math.max(1, seedCount);
+  const perKey = new Map<
     string,
-    { readonly sample: WeakStretch; totalDays: number; count: number }
+    { readonly sample: WeakStretch; readonly bySeed: Map<number, number> }
   >();
   for (const stretch of stretches) {
     const key = weakStretchKey(stretch);
     const span = Math.max(0, stretch.endDay - stretch.startDay);
-    const existing = totals.get(key);
-    if (existing === undefined) {
-      totals.set(key, { sample: stretch, totalDays: span, count: 1 });
-    } else {
-      existing.totalDays += span;
-      existing.count += 1;
-    }
+    const entry = perKey.get(key) ?? {
+      sample: stretch,
+      bySeed: new Map<number, number>(),
+    };
+    entry.bySeed.set(
+      stretch.seed,
+      (entry.bySeed.get(stretch.seed) ?? 0) + span,
+    );
+    perKey.set(key, entry);
   }
   const out = new Map<
     string,
     { readonly sample: WeakStretch; readonly days: number }
   >();
-  for (const [key, entry] of totals) {
+  for (const [key, entry] of perKey) {
+    let totalDays = 0;
+    for (const seedDays of entry.bySeed.values()) {
+      totalDays += seedDays;
+    }
     out.set(key, {
       sample: entry.sample,
-      days: round3(entry.totalDays / entry.count),
+      days: round3(totalDays / denom),
     });
   }
   return out;
@@ -573,8 +619,8 @@ export function compareReports(
     };
   });
 
-  const baseRuts = groupWeakByKey(base.weakStretches ?? []);
-  const headRuts = groupWeakByKey(head.weakStretches ?? []);
+  const baseRuts = groupWeakByKey(base.weakStretches ?? [], base.seeds.length);
+  const headRuts = groupWeakByKey(head.weakStretches ?? [], head.seeds.length);
   const added: WeakStretch[] = [];
   const resolved: WeakStretch[] = [];
   const shortened: RutDiff["shortened"][number][] = [];
@@ -731,11 +777,11 @@ function resolveLogFiles(
   dir: string,
   policyIds: readonly string[],
 ): readonly string[] {
+  if (!existsSync(dir)) {
+    throw new Error(`Missing log directory ${dir}`);
+  }
   const candidate = path.join(dir, "lab-log");
   const logDir = existsSync(candidate) ? candidate : dir;
-  if (!existsSync(logDir)) {
-    return [];
-  }
   const wanted = new Set(policyIds);
   return readdirSync(logDir)
     .filter((name) => name.endsWith(".ndjson"))
@@ -901,6 +947,23 @@ export function renderSliceDiffMarkdown(
   base: SliceSummary,
   head: SliceSummary,
 ): string {
+  const limitKeys = [
+    ...new Set([
+      ...Object.keys(base.bottlenecks),
+      ...Object.keys(head.bottlenecks),
+    ]),
+  ].sort();
+  const baseBuys = new Map(base.topBuys.map((row) => [row.actionId, row]));
+  const headBuys = new Map(head.topBuys.map((row) => [row.actionId, row]));
+  const buyIds = [...new Set([...headBuys.keys(), ...baseBuys.keys()])];
+  const baseClose = new Map(
+    base.topCloseOptions.map((row) => [row.id, row.share]),
+  );
+  const headClose = new Map(
+    head.topCloseOptions.map((row) => [row.id, row.share]),
+  );
+  const closeIds = [...new Set([...headClose.keys(), ...baseClose.keys()])];
+
   const lines = [
     `# Slice diff: ${base.slice}`,
     "",
@@ -912,14 +975,37 @@ export function renderSliceDiffMarkdown(
     `| Live >= 2 | ${base.liveAtLeastTwoShare.toFixed(3)} | ${head.liveAtLeastTwoShare.toFixed(3)} | ${fmtSigned(head.liveAtLeastTwoShare - base.liveAtLeastTwoShare)} |`,
     `| Live <= 1 | ${base.liveAtMostOneShare.toFixed(3)} | ${head.liveAtMostOneShare.toFixed(3)} | ${fmtSigned(head.liveAtMostOneShare - base.liveAtMostOneShare)} |`,
     "",
-    "## Top buys (head)",
+    "## Bottlenecks (base vs head)",
     "",
-    "| Action | Count | Stone share | Earn-time share |",
+    "| Limit | Base | Head | Delta |",
     "| --- | --- | --- | --- |",
-    ...head.topBuys.map(
-      (row) =>
-        `| ${row.actionId} | ${String(row.count)} | ${row.stoneShare.toFixed(3)} | ${row.earnShare.toFixed(3)} |`,
-    ),
+    ...limitKeys.map((limit) => {
+      const b = base.bottlenecks[limit] ?? 0;
+      const h = head.bottlenecks[limit] ?? 0;
+      return `| ${limit} | ${b.toFixed(3)} | ${h.toFixed(3)} | ${fmtSigned(h - b)} |`;
+    }),
+    "",
+    "## Top buys (base vs head)",
+    "",
+    "| Action | Base stone | Head stone | Stone Δ | Base earn | Head earn | Earn Δ |",
+    "| --- | --- | --- | --- | --- | --- | --- |",
+    ...buyIds.map((actionId) => {
+      const bStone = baseBuys.get(actionId)?.stoneShare ?? 0;
+      const hStone = headBuys.get(actionId)?.stoneShare ?? 0;
+      const bEarn = baseBuys.get(actionId)?.earnShare ?? 0;
+      const hEarn = headBuys.get(actionId)?.earnShare ?? 0;
+      return `| ${actionId} | ${bStone.toFixed(3)} | ${hStone.toFixed(3)} | ${fmtSigned(hStone - bStone)} | ${bEarn.toFixed(3)} | ${hEarn.toFixed(3)} | ${fmtSigned(hEarn - bEarn)} |`;
+    }),
+    "",
+    "## Close-option frequency (base vs head)",
+    "",
+    "| Option | Base | Head | Delta |",
+    "| --- | --- | --- | --- |",
+    ...closeIds.map((id) => {
+      const b = baseClose.get(id) ?? 0;
+      const h = headClose.get(id) ?? 0;
+      return `| ${id} | ${b.toFixed(3)} | ${h.toFixed(3)} | ${fmtSigned(h - b)} |`;
+    }),
     "",
   ];
   return `${lines.join("\n").trim()}\n`;

@@ -73,6 +73,27 @@ describe("lab:compare CLI argument and slice parsing (#806)", () => {
     expect(parseCompareArgs(["--base", "reports/a"]).kind).toBe("error");
     expect(parseCompareArgs(["--slice", "horse-stretch"]).kind).toBe("error");
     expect(parseCompareArgs(["--until", "rocket"]).kind).toBe("error");
+    expect(
+      parseCompareArgs([
+        "--base",
+        "reports/a",
+        "--head",
+        "reports/b",
+        "--factors",
+        "a=1",
+      ]).kind,
+    ).toBe("error");
+    expect(
+      parseCompareArgs([
+        "--slice",
+        "era:horses",
+        "--in",
+        "reports",
+        "--until",
+        "warehouse",
+      ]).kind,
+    ).toBe("error");
+    expect(parseCompareArgs(["--in", "reports"]).kind).toBe("error");
   });
 });
 
@@ -215,6 +236,41 @@ describe("compareReports and saved-dir / slice modes (#806)", () => {
     expect(md).toContain(
       "shortened: casual-2x10 [horses] monoculture:buyVehicle:horseWagon",
     );
+
+    // Splitting a 3-day rut into two stretches totaling 3.5 days on seed 1
+    // must NOT be misreported as shortened.
+    const splitHead: StoredReportJson = {
+      ...headReport,
+      weakStretches: [
+        {
+          policyId: "casual-2x10",
+          label: "Casual",
+          seed: 1,
+          era: "horses",
+          flagKind: "monoculture",
+          subject: "buyVehicle:horseWagon",
+          startDay: 1,
+          endDay: 2.5,
+          sittings: 2,
+          share: 0.85,
+        },
+        {
+          policyId: "casual-2x10",
+          label: "Casual",
+          seed: 1,
+          era: "horses",
+          flagKind: "monoculture",
+          subject: "buyVehicle:horseWagon",
+          startDay: 3,
+          endDay: 5,
+          sittings: 3,
+          share: 0.85,
+        },
+      ],
+    };
+    expect(
+      compareReports(baseReport, splitHead).weakStretches.shortened,
+    ).toEqual([]);
   });
 
   it("reads saved report directories and streams NDJSON slices for --in and --base/--head", async () => {
@@ -332,7 +388,19 @@ describe("compareReports and saved-dir / slice modes (#806)", () => {
         stoneShare: 1,
       });
 
-      // Mode 3: --slice --base --head (Markdown)
+      // Mode 3: days:a..b slice
+      const daysSlice = JSON.parse(
+        await executeCompare({
+          kind: "slice",
+          slice: { kind: "days", startDay: 0.5, endDay: 1.5 },
+          inDir: baseDir,
+          policyIds: [],
+          json: true,
+        }),
+      ) as { readonly minutes: number; readonly buys: number };
+      expect(daysSlice).toMatchObject({ minutes: 1, buys: 1 });
+
+      // Mode 3: --slice --base --head (Markdown includes bottlenecks, top buys, and close options)
       const sliceDiffMd = await executeCompare({
         kind: "slice",
         slice: { kind: "era", era: "horses" },
@@ -342,6 +410,20 @@ describe("compareReports and saved-dir / slice modes (#806)", () => {
         json: false,
       });
       expect(sliceDiffMd).toContain("# Slice diff: era:horses");
+      expect(sliceDiffMd).toContain("## Bottlenecks (base vs head)");
+      expect(sliceDiffMd).toContain("## Top buys (base vs head)");
+      expect(sliceDiffMd).toContain("## Close-option frequency (base vs head)");
+
+      // Missing directory fails loudly.
+      await expect(
+        executeCompare({
+          kind: "slice",
+          slice: { kind: "horse-stretch" },
+          inDir: path.join(root, "does-not-exist"),
+          policyIds: [],
+          json: true,
+        }),
+      ).rejects.toThrow(/Missing log directory/);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

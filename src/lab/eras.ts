@@ -492,7 +492,10 @@ function applyBucket(
   }
   totals.mineAheadMinutes += sign * bucket.mineAheadMinutes;
   totals.buys += sign * bucket.buys;
-  totals.totalEarnSec += sign * bucket.totalEarnSec;
+  totals.totalEarnSec =
+    totals.buys === 0
+      ? 0
+      : Math.max(0, totals.totalEarnSec + sign * bucket.totalEarnSec);
   for (const [id, earn] of bucket.earnByAction) {
     const next = (totals.earnByAction.get(id) ?? 0) + sign * earn;
     if (next > 1e-6) {
@@ -724,11 +727,24 @@ function modeId(ids: readonly string[]): string {
   return topCount(counts).id;
 }
 
-/** Averages per-era summaries across seeds for one policy (#806). */
+/** Averages per-era summaries across seeds for one policy, pooling samples for `typeEverBest` (#806). */
 export function aggregatePolicyEras(
   policy: { readonly id: string; readonly label: string },
-  perRun: readonly (readonly EraMetrics[])[],
+  runs: readonly {
+    readonly samples: readonly DecisionSample[];
+    readonly log: RunLogData;
+  }[],
 ): readonly PolicyEraRow[] {
+  const perRun = runs.map((run) => summarizeEras(run.samples, run.log));
+  const pooledSamplesByEra = new Map<EraId, DecisionSample[]>();
+  for (const run of runs) {
+    const grouped = eraSamplesByEra(run.samples, run.log.minutes);
+    for (const [era, list] of grouped) {
+      const target = pooledSamplesByEra.get(era) ?? [];
+      target.push(...list);
+      pooledSamplesByEra.set(era, target);
+    }
+  }
   const rows: PolicyEraRow[] = [];
   for (const era of ERA_IDS) {
     const entries = perRun.flatMap((list) =>
@@ -736,12 +752,6 @@ export function aggregatePolicyEras(
     );
     if (entries.length === 0) {
       continue;
-    }
-    const neverSeen = new Set<string>();
-    for (const entry of entries) {
-      for (const kind of entry.typeEverBest) {
-        neverSeen.add(kind);
-      }
     }
     rows.push({
       policyId: policy.id,
@@ -755,7 +765,7 @@ export function aggregatePolicyEras(
       longestDeadStretch: round2(
         mean(entries.map((entry) => entry.longestDeadStretch)),
       ),
-      typeEverBest: [...neverSeen].sort(),
+      typeEverBest: neverBest(pooledSamplesByEra.get(era) ?? []),
       transportLimit: round3(
         finiteMean(entries.map((entry) => entry.transportLimit)),
       ),
