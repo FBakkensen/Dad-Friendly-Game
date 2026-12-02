@@ -3,7 +3,7 @@ import { percentile } from "../stats";
 import { LIVE_P10 } from "../targets";
 
 function liveCount(sample: DecisionSample): number {
-  return sample.liveCount;
+  return sample.stretch.payback.liveCount;
 }
 
 /** Tenth percentile of the live-option count. Thin moments show up here. */

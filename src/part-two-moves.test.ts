@@ -1,16 +1,17 @@
 import { describe, expect, it } from "vitest";
 import {
   applyMove,
+  helperBill,
   listActions,
   valueOf,
   type Action,
 } from "./economy/actions";
 import { withFactors } from "./economy/factors";
 import { createMountain, type Mountain } from "./mountain";
-import { makerPrice } from "./makers";
+import { makerPrice, makerWorkersPerUnit } from "./makers";
 import { PART_TWO_OFF } from "./part-switch";
 import { sticker } from "./lab/decide";
-import { EMPTY_STOCK, type Stock } from "./stock";
+import { EMPTY_STOCK, priceTotal, type Stock } from "./stock";
 import { MAX_STOCKYARD_LEVEL, expandPrice } from "./stockyard";
 
 /**
@@ -108,21 +109,26 @@ describe("part 2's buys as moves (#667)", () => {
     });
   });
 
-  it("adds no stone income: the lab's own planner weighs them (#667)", () => {
+  it("values kiln and expandStockyard with multi-good prices in valueOf (#805)", () => {
     partTwo(() => {
       const start = mine({});
       const context = { liveSeconds: 600, awaySeconds: 0 };
       const price = makerPrice(start, "kiln")[0]?.amount ?? 0;
-      expect(valueOf(start, KILN, 3600, context)).toEqual({
-        gainPerSec: 0,
-        cost: price,
-        paybackSec: Infinity,
-      });
-      expect(valueOf(start, EXPAND, 3600, context)).toEqual({
-        gainPerSec: 0,
-        cost: 0,
-        paybackSec: Infinity,
-      });
+      const expectedKilnCost =
+        price + helperBill(start, makerWorkersPerUnit("kiln"));
+      const kilnVal = valueOf(start, KILN, 3600, context);
+      expect(kilnVal.cost).toBe(expectedKilnCost);
+      expect(kilnVal.price).toEqual([
+        { good: "stones", amount: expectedKilnCost },
+      ]);
+      expect(kilnVal.gainPerSec).toBe(0);
+      expect(kilnVal.paybackSec).toBe(Infinity);
+      const expectedExpandPrice = expandPrice(start);
+      const expandVal = valueOf(start, EXPAND, 3600, context);
+      expect(expandVal.cost).toBe(priceTotal(expectedExpandPrice));
+      expect(expandVal.price).toEqual(expectedExpandPrice);
+      expect(expandVal.gainPerSec).toBe(0);
+      expect(expandVal.paybackSec).toBe(Infinity);
       // The stone price the lab records: the kiln's, and none for brick.
       expect(sticker(start, KILN)).toBe(price);
       expect(sticker(start, EXPAND)).toBe(0);

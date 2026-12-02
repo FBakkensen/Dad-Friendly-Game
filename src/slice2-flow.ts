@@ -2774,7 +2774,11 @@ function steadyPart2Solve(
   cityOpen: Readonly<Record<GoodId, boolean>>,
   build: number,
   includeStock: boolean,
-): { readonly income: Partial<Stock>; readonly cityCarry: number } {
+): {
+  readonly income: Partial<Stock>;
+  readonly cityCarry: number;
+  readonly runRates: Readonly<Record<RunId, number>>;
+} {
   const spec = steadyPart2Spec(mountain);
   let state = initialSteadyPart2(base, spec);
   for (let pass = 0; pass < 6; pass += 1) {
@@ -2823,6 +2827,7 @@ function steadyPart2Solve(
       parts: state.gross.parts,
     },
     cityCarry: cityUsed + Math.max(0, base.fleet - totalUsed),
+    runRates: state.runRates,
   };
 }
 
@@ -2830,6 +2835,34 @@ function hasPart2Maker(mountain: Mountain): boolean {
   return (
     (crystalOpen(mountain) && mountain.makers.glassworks > 0) ||
     hasOwnedFactoryLine(mountain)
+  );
+}
+
+/**
+ * Steady-state gross rock/s carried off all pitheads (pithead -> stockyard and
+ * pithead -> refinery makers), before glassworks stone consumption and Factory
+ * deductions (#805).
+ */
+export function slice2GrossRockRate(mountain: Mountain): number {
+  const base = steadyBase(mountain);
+  if (base.fleet <= 0) {
+    return 0;
+  }
+  const runRates =
+    slice2Part2On() && hasPart2Maker(mountain)
+      ? steadyPart2Solve(mountain, base, NO_CITY_OPEN, 0, false).runRates
+      : runSteadyAlloc(
+          mountain,
+          base,
+          NO_CITY_OPEN,
+          ZERO_STOCK_CAP,
+          ZERO_STOCK_CAP,
+        ).runRates;
+  return (
+    runRates.pitToStockyardStones +
+    runRates.pitTopsoilToKilns +
+    runRates.pitGraniteToSaws +
+    runRates.pitCrystalToGlassworks
   );
 }
 

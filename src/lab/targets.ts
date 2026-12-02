@@ -147,9 +147,9 @@ export const TARGETS: readonly Target[] = [
 
 /**
  * A fresh mine's dad (slice 1, #655). A gain or a difference this small is
- * float dust, not a move of the line.
+ * float dust, not a move of the line. Shared with `src/economy/valuation.ts`.
  */
-export const FRESH_DUST = 1e-9;
+export { RATE_DUST as FRESH_DUST } from "../economy/valuation";
 
 /** Most buys one raise of the line may chain: three stages tied, and room for a tool step. */
 export const RAISE_STEPS = 6;
@@ -168,9 +168,6 @@ export const WHOLE_MOVE_MARGIN = 2;
 
 /** The even dad's split of the Topsoil's drilling and haulage: one part in this many to the Granite. */
 export const EVEN_SPLIT = 2;
-
-/** Goods a second, for a good of a level nobody works: as if it came at once while he weighs the rest. */
-export const AT_ONCE = 1e12;
 
 /** Seconds of the mine played live against the rates at a sitting's open (`cageGap`). */
 export const CAGE_GAP_SECONDS = 600;

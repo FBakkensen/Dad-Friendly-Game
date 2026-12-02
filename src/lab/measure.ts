@@ -42,6 +42,8 @@ export type DecisionSample = {
   readonly fresh?: FreshView;
   /** Kinds on the table at this moment. */
   readonly optionKinds: readonly Action["kind"][];
+  /** Spend kinds on the stretch choice table (`actionsOnTable`, #805). */
+  readonly stretchOptionKinds?: readonly Action["kind"][];
   /**
    * Appear and first-use events since the previous sample. The last sample
    * of a run also carries any events after it.
@@ -141,6 +143,7 @@ type StretchView = {
   readonly affordableLive: number;
   readonly waitToAffordSec: number;
   readonly bestId: string;
+  readonly bestKind?: Action["kind"] | "";
 };
 
 type MeasureSpec = {

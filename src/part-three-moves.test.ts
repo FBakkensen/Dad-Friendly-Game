@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { NO_HOISTS_ASSIGNED } from "./cages";
 import {
   applyMove,
+  helperBill,
   listActions,
   valueOf,
   type Action,
@@ -19,7 +20,7 @@ import {
 import { createMountain, type Mountain } from "./mountain";
 import { PART_THREE_OFF, PART_TWO_OFF } from "./part-switch";
 import { EMPTY_STOCK, type Stock } from "./stock";
-import { tierById, tierGood, tierQuote } from "./tiers";
+import { machineStaff, tierById, tierGood, tierQuote } from "./tiers";
 
 const partThree = <T>(body: () => T): T =>
   withFactors({ [PART_TWO_OFF]: 0, [PART_THREE_OFF]: 0 }, body);
@@ -257,19 +258,29 @@ describe("the shaft and the Granite's machines as moves (#673)", () => {
     });
   });
 
-  it("values neither as income (the lab's, #675)", () => {
+  it("values sinkShaft and buyGraniteMachine with multi-good prices in valueOf (#805)", () => {
     partThree(() => {
-      const context = { tapsPerSecond: 0, liveSeconds: 600, awaySeconds: 0 };
-      expect(valueOf(mine(false), SINK, 3600, context)).toEqual({
-        gainPerSec: 0,
-        cost: 10_000_000,
-        paybackSec: Infinity,
-      });
-      expect(valueOf(mine(true), GRANITE_BORER, 3600, context)).toEqual({
-        gainPerSec: 0,
-        cost: 0,
-        paybackSec: Infinity,
-      });
+      const context = { liveSeconds: 600, awaySeconds: 0 };
+      const sinkVal = valueOf(mine(false), SINK, 3600, context);
+      expect(sinkVal.cost).toBe(11_500_000);
+      expect(sinkVal.price).toEqual([
+        { good: "stones", amount: 10_000_000 },
+        { good: "brick", amount: 1_500_000 },
+      ]);
+      expect(sinkVal.gainPerSec).toBe(0);
+      expect(sinkVal.paybackSec).toBe(Infinity);
+      const sunkMine = mine(true);
+      const borerTier = tierById("borer");
+      const borerCost = tierQuote(sunkMine, borerTier, "one").cost;
+      const staffStones = helperBill(sunkMine, machineStaff(borerTier));
+      const borerVal = valueOf(sunkMine, GRANITE_BORER, 3600, context);
+      expect(borerVal.cost).toBe(borerCost + staffStones);
+      expect(borerVal.price).toEqual([
+        { good: tierGood("borer"), amount: borerCost },
+        { good: "stones", amount: staffStones },
+      ]);
+      expect(borerVal.gainPerSec).toBe(0);
+      expect(borerVal.paybackSec).toBe(Infinity);
       // The stone price the lab records: the shaft's, and none for a Granite machine.
       expect(sticker(mine(false), SINK)).toBe(10_000_000);
       expect(sticker(mine(true), GRANITE_BORER)).toBe(0);

@@ -22,6 +22,7 @@ import {
   type SittingOpen,
 } from "./sittings";
 import type { ValueContext } from "../economy/actions";
+import { DEEPER_LEVEL_IDS } from "../mine-levels";
 import type { Mountain } from "../mountain";
 import { TIERS, owned } from "../tiers";
 import { narrowAt, zeroGainBuysBetween } from "./line-view";
@@ -149,16 +150,33 @@ export type JudgedInput = TournamentInput & {
 };
 
 /**
- * Crew and upgrade levels: what a buy adds to (#335). Crafts are timers
- * and are not counted.
+ * Every good-costing spend owned or started (#335, #805): tiers (including
+ * deeper-level machines), upgrades, vehicles, makers, stockyard levels,
+ * sunk deeper shafts, and started/done research.
  */
-function ownedCount(mountain: Mountain): number {
+export function ownedCount(mountain: Mountain): number {
   const crew = TIERS.reduce((total, tier) => total + owned(mountain, tier), 0);
   const levels = Object.values(mountain.upgrades).reduce(
     (total: number, level) => total + level,
     0,
   );
-  return crew + levels;
+  const fleet = Object.values(mountain.fleet).reduce(
+    (total: number, count) => total + count,
+    0,
+  );
+  const makers = Object.values(mountain.makers).reduce(
+    (total: number, count) => total + count,
+    0,
+  );
+  const shafts = DEEPER_LEVEL_IDS.filter(
+    (level) => mountain.mineLevels[level] !== undefined,
+  ).length;
+  const research =
+    mountain.research.done.length +
+    (mountain.research.active === undefined ? 0 : 1);
+  return (
+    crew + levels + fleet + makers + mountain.stockyard + shafts + research
+  );
 }
 
 /**
@@ -341,9 +359,7 @@ export function openingView(
   now: number,
   context: ValueContext,
 ): SittingOpen {
-  const table = actionsOnTable(mountain, now).filter(
-    (action) => action.kind === "buyTier",
-  );
+  const table = actionsOnTable(mountain, now);
   const view = scoreDecision({
     mountain,
     now,
@@ -693,8 +709,8 @@ function timelinesFor(
         seed,
         hour,
         day: dayNumber(last.atMs),
-        live: median(bucket.map((sample) => sample.liveCount)),
-        bestId: last.bestId,
+        live: median(bucket.map((sample) => sample.stretch.payback.liveCount)),
+        bestId: last.stretch.payback.bestId,
         crewPerSec: last.crewPerSec,
         pocket: last.pocket,
       });

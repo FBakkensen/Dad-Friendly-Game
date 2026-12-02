@@ -37,6 +37,8 @@ function decision(
     readonly stretchAffordable?: number;
     readonly stretchWait?: number;
     readonly stretchBestId?: string;
+    readonly stretchBestKind?: DecisionSample["bestKind"];
+    readonly stretchOptionKinds?: DecisionSample["optionKinds"];
   } = {},
 ): DecisionSample {
   const liveCount = over.liveCount ?? 1;
@@ -54,6 +56,9 @@ function decision(
     pocket: 0,
     outputShare: over.outputShare ?? {},
     optionKinds: over.optionKinds ?? ["buyTier"],
+    ...(over.stretchOptionKinds === undefined
+      ? {}
+      : { stretchOptionKinds: over.stretchOptionKinds }),
     nextPaybackRatio: 1,
     stretch: {
       payback: {
@@ -61,6 +66,9 @@ function decision(
         affordableLive: over.stretchAffordable ?? affordableLive,
         waitToAffordSec: over.stretchWait ?? wait,
         bestId: over.stretchBestId ?? bestId,
+        ...(over.stretchBestKind === undefined
+          ? {}
+          : { bestKind: over.stretchBestKind }),
       },
       value: {
         liveCount: over.valueLive ?? over.stretchLive ?? liveCount,
@@ -132,15 +140,15 @@ describe("measures", () => {
     }
   });
 
-  it("takes the median and the tenth percentile of the live count", () => {
-    const samples = [1, 2, 3, 4].map((liveCount, index) =>
-      decision({ atMs: index, liveCount }),
+  it("takes the median and the tenth percentile of the live count from the spend table", () => {
+    const samples = [1, 2, 3, 4].map((stretchLive, index) =>
+      decision({ atMs: index, liveCount: 99, stretchLive }),
     );
     expect(liveMedian.aggregate(samples)).toBe(2.5);
     expect(liveMedian.aggregate([])).toBe(0);
     expect(liveP10.aggregate(samples)).toBeCloseTo(1.3, 5);
-    const wide = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((liveCount, index) =>
-      decision({ atMs: index, liveCount }),
+    const wide = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((stretchLive, index) =>
+      decision({ atMs: index, liveCount: 99, stretchLive }),
     );
     expect(liveP10.aggregate(wide)).toBeCloseTo(1.9, 5);
   });
@@ -286,7 +294,7 @@ describe("measures", () => {
     expect(dominantShare.aggregate(empty)).toBe(0.5);
   });
 
-  it("lists kinds that were offered and never best", () => {
+  it("lists kinds that were offered and never best, reading the spend table when present", () => {
     expect(
       neverBest([
         decision({
@@ -295,6 +303,16 @@ describe("measures", () => {
         }),
       ]),
     ).toEqual(["buyUpgrade"]);
+    expect(
+      neverBest([
+        decision({
+          optionKinds: ["buyTier", "placeWorker", "buyVehicle"],
+          bestKind: "placeWorker",
+          stretchOptionKinds: ["buyTier", "buyVehicle", "buyMaker"],
+          stretchBestKind: "buyVehicle",
+        }),
+      ]),
+    ).toEqual(["buyTier", "buyMaker"]);
     expect(neverBest([])).toEqual([]);
   });
 

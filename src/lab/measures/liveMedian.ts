@@ -2,7 +2,7 @@ import { defineMeasure, type DecisionSample } from "../measure";
 import { median } from "../stats";
 
 function liveCount(sample: DecisionSample): number {
-  return sample.liveCount;
+  return sample.stretch.payback.liveCount;
 }
 
 /** Median live-option count. The guardrail drops the first hour itself. */
