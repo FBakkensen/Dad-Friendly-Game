@@ -5,7 +5,7 @@
  *   npm run gate -- fast   the edit loop: typecheck, lint and tests on changes
  *   npm run gate -- merge  the quick whole-tree checks, run by merge-check.yml on
  *                          each PR merged with main (#617)
- *   npm run gate -- full   everything, before the PR (`npm run check`)
+ *   npm run gate -- full   everything, on the PR's final commit (`npm run check`)
  *   npm run gate -- signoff  the signoff status on HEAD (src/signoff.ts)
  */
 
@@ -190,6 +190,7 @@ function tsc(project: string, name: string): readonly string[] {
  */
 export const LAB_ENTRIES: readonly string[] = [
   "tools/strategy-lab.ts",
+  "tools/lab-worker.ts",
   "tools/lab-register.mjs",
   "tools/lab-hooks.mjs",
   "docs/pacing-ledger.md",
@@ -203,6 +204,28 @@ export const SIM_DIRS: readonly string[] = [
   "src/lab/fixtures/extra",
   "src/lab/fixtures/measures",
 ];
+/** Static files hashed for `rules` reuse alongside emulator test import closures (#813). */
+export const RULES_ENTRIES: readonly string[] = [
+  "firestore.rules",
+  "firebase.json",
+  ".firebaserc",
+  "scripts/test-rules.mjs",
+  "tools/field-log.ts",
+  "rules-test/vitest.config.ts",
+  "tools/vitest.config.ts",
+];
+/** Static app-shell and build files hashed for `visual` and `journeys` reuse (#813). */
+export const APP_ENTRIES: readonly string[] = [
+  "index.html",
+  "src/main.ts",
+  "vite.config.ts",
+  "tsconfig.json",
+  "package.json",
+];
+/** Visual-check runner entry hashed beside `APP_ENTRIES` (#813). */
+export const VISUAL_ENTRIES: readonly string[] = ["scripts/visual-check.mjs"];
+/** Gameplay journey folder hashed beside `APP_ENTRIES` (#813). */
+export const JOURNEYS_DIR = "tools/journeys";
 /**
  * Dependency, Node pin, Vitest config, and gate files whose change or deletion
  * must run `sim` even when no file in the sim import closure changed (#802).
@@ -256,12 +279,119 @@ export function importClosure(
         base,
         `${base}.ts`,
         `${base}.mjs`,
+        `${base}.js`,
+        `${base}.css`,
         `${base}/index.ts`,
       ].find((path) => read(path) !== undefined);
       if (found !== undefined) queue.push(found);
     }
   }
   return seen;
+}
+
+/** Filesystem hooks for building a reusable step's input closure (#813). */
+export interface ClosureIo {
+  readonly read: (path: string) => string | undefined;
+  readonly walk: (
+    dir: string,
+    match: (name: string) => boolean,
+  ) => readonly string[];
+  readonly listDir: (dir: string) => readonly string[];
+}
+
+function discoveredIn(
+  dirs: readonly string[],
+  listDir: ClosureIo["listDir"],
+): readonly string[] {
+  return dirs.flatMap((dir) =>
+    listDir(dir)
+      .filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts"))
+      .map((name) => `${dir}/${name}`),
+  );
+}
+
+/** Every file the strategy lab runs: its command, loader, policies and measures. */
+export function labClosure(io: ClosureIo): ReadonlySet<string> {
+  return importClosure(
+    [...LAB_ENTRIES, ...discoveredIn(LAB_DIRS, io.listDir)],
+    io.read,
+  );
+}
+
+/** Every file the `sim` project runs: every `*.sim.test.ts`, its imports, fixtures, and config. */
+export function simClosure(io: ClosureIo): ReadonlySet<string> {
+  const tests = [
+    ...io.walk("src", (name) => name.endsWith(".sim.test.ts")),
+    ...io.walk("tools", (name) => name.endsWith(".sim.test.ts")),
+  ];
+  return importClosure(
+    [
+      ...tests,
+      ...discoveredIn([...LAB_DIRS, ...SIM_DIRS], io.listDir),
+      "vite.config.ts",
+      "package.json",
+    ],
+    io.read,
+  );
+}
+
+/** Every file the Firestore emulator `rules` step runs (#813). */
+function rulesClosure(io: ClosureIo): ReadonlySet<string> {
+  const tests = [
+    ...io.walk("rules-test", (name) => name.endsWith(".test.ts")),
+    ...io.walk("tools", (name) => name.endsWith(".emulator.test.ts")),
+  ];
+  return importClosure([...RULES_ENTRIES, ...tests], io.read);
+}
+
+/** Every file in the phone app bundle: HTML, entry closure, styles, source assets, and public assets (#813). */
+function appClosure(io: ClosureIo): ReadonlySet<string> {
+  return new Set([
+    ...importClosure(APP_ENTRIES, io.read),
+    ...io.walk("src", (name) => name.endsWith(".css")),
+    ...io.walk("src/assets", () => true),
+    ...io.walk("public", () => true),
+  ]);
+}
+
+/** Phone app bundle plus the visual-check harness and sections (#813). */
+function visualClosure(io: ClosureIo): ReadonlySet<string> {
+  return new Set([
+    ...appClosure(io),
+    ...importClosure(VISUAL_ENTRIES, io.read),
+  ]);
+}
+
+/** Phone app bundle plus Playwright gameplay journeys and helpers (#813). */
+function journeysClosure(io: ClosureIo): ReadonlySet<string> {
+  return new Set([
+    ...appClosure(io),
+    ...importClosure(
+      io.walk(JOURNEYS_DIR, () => true),
+      io.read,
+    ),
+  ]);
+}
+
+/** Every repo-relative file a reusable gate step depends on (#813). */
+export function stepClosure(
+  stepName: string,
+  io: ClosureIo,
+): ReadonlySet<string> {
+  switch (stepName) {
+    case "rules":
+      return rulesClosure(io);
+    case "visual":
+      return visualClosure(io);
+    case "journeys":
+      return journeysClosure(io);
+    case "sim":
+      return simClosure(io);
+    case "lab":
+      return labClosure(io);
+    default:
+      throw new Error(`No reuse closure for step ${stepName}`);
+  }
 }
 
 /** True when a changed file is one the strategy lab runs. */
@@ -347,8 +477,14 @@ const HEAVY: ReadonlySet<string> = new Set([
   "lab",
 ]);
 
-/** Heavy steps whose green pass can stand when their inputs are byte-identical (#403, #802). */
-const REUSABLE: ReadonlySet<string> = new Set(["sim", "lab"]);
+/** Steps whose green pass can stand when their input closures are byte-identical (#403, #802, #813). */
+const REUSABLE: ReadonlySet<string> = new Set([
+  "rules",
+  "visual",
+  "journeys",
+  "sim",
+  "lab",
+]);
 
 /**
  * Every step either tier can run. `changed` is the code changed since

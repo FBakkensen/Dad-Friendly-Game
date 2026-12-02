@@ -4,7 +4,7 @@
  * .gate/logs/<step>.log, and a failed step prints its tail.
  *   npm run gate -- fast   the edit loop (npm run check:fast)
  *   npm run gate -- merge  what merge-check.yml runs on each PR merged with main
- *   npm run gate -- full   before the PR is opened (npm run check)
+ *   npm run gate -- full   on the PR's final commit (npm run check)
  *   npm run gate -- signoff  after the push: the signoff status (signoff.mjs)
  * The step table and its rules are in src/gate.ts.
  */
@@ -27,13 +27,12 @@ import {
   GATE_DIR,
   LAB_DIRS,
   LAB_ENTRIES,
-  SIM_DIRS,
   USAGE,
   deletedPathsAffect,
   economyChanged,
   exitCode,
   gateSteps,
-  importClosure,
+  labClosure,
   logTail,
   nextMoves,
   parseArgs,
@@ -42,7 +41,9 @@ import {
   recordMove,
   reuseInputs,
   reusedOutcome,
+  simClosure,
   simRunReason,
+  stepClosure,
   summaryLine,
   totalLine,
 } from "../src/gate.ts";
@@ -85,49 +86,30 @@ const changed = changedSinceMain();
 const read = (path) =>
   existsSync(path) ? readFileSync(path, "utf8") : undefined;
 
-/** Every `*.sim.test.ts` file under `dir`, repo-relative. */
-function walkSimTests(dir) {
+/** SHA-256 of raw file bytes so binary assets (art, fonts) hash cleanly too. */
+const fileDigest = (path) =>
+  existsSync(path)
+    ? createHash("sha256").update(readFileSync(path)).digest("hex")
+    : "";
+
+/** Every matching file under `dir`, repo-relative. */
+function walkFiles(dir, match) {
   if (!existsSync(dir)) return [];
   const found = [];
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const full = `${dir}/${entry.name}`;
-    if (entry.isDirectory()) found.push(...walkSimTests(full));
-    else if (entry.name.endsWith(".sim.test.ts")) found.push(full);
+    if (entry.isDirectory()) found.push(...walkFiles(full, match));
+    else if (match(entry.name)) found.push(full);
   }
   return found;
 }
 
-/** Discovered non-test TypeScript modules under `dirs`. */
-function discoveredIn(dirs) {
-  return dirs.flatMap((dir) =>
-    existsSync(dir)
-      ? readdirSync(dir)
-          .filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts"))
-          .map((name) => `${dir}/${name}`)
-      : [],
-  );
-}
-
-/** Every file the strategy lab runs: its command, loader, policies and measures. */
-function labClosure() {
-  return importClosure([...LAB_ENTRIES, ...discoveredIn(LAB_DIRS)], read);
-}
-
-/** Every file the `sim` project runs: every `*.sim.test.ts`, its imports, fixtures, and Vitest config. */
-function simClosure() {
-  const tests = [...walkSimTests("src"), ...walkSimTests("tools")];
-  return importClosure(
-    [...tests, ...discoveredIn([...LAB_DIRS, ...SIM_DIRS]), "vite.config.ts"],
-    read,
-  );
-}
-
-const stepClosure = (step) =>
-  step.name === "sim" ? simClosure() : labClosure();
+const listDir = (dir) => (existsSync(dir) ? readdirSync(dir) : []);
+const closureIo = { read, walk: walkFiles, listDir };
 
 // Only the full tier asks whether this branch touches code the sims or lab run.
-const closure = tier === "full" ? labClosure() : new Set();
-const sims = tier === "full" ? simClosure() : new Set();
+const closure = tier === "full" ? labClosure(closureIo) : new Set();
+const sims = tier === "full" ? simClosure(closureIo) : new Set();
 const touched = touchedSinceMain();
 const deleted = tier === "full" ? deletedSinceMain() : [];
 const allChanged = [...changed, ...touched];
@@ -151,7 +133,7 @@ const simReason =
 const sim = simReason !== undefined;
 
 // A reusable step that passed records the fingerprint of its inputs here; the same
-// fingerprint later reuses that pass instead of running it again (#403).
+// fingerprint later reuses that pass instead of running it again (#403, #813).
 const REUSE = `${GATE_DIR}/reuse`;
 const recordPath = (step) =>
   `${REUSE}/${step.name.replace(/[^\w.-]/g, "_")}.json`;
@@ -160,8 +142,8 @@ const reuseKey = (step, files) =>
     .update(
       reuseInputs({
         step,
-        files: [...files].map((path) => [path, read(path) ?? ""]),
-        lock: read("package-lock.json") ?? "",
+        files: [...files].map((path) => [path, fileDigest(path)]),
+        lock: fileDigest("package-lock.json"),
         node: process.version,
       }),
     )
@@ -255,11 +237,19 @@ function run(step) {
       );
       resolve();
     };
+    const childEnv = {
+      ...process.env,
+      FORCE_COLOR: "0",
+      NO_COLOR: "1",
+      ...step.env,
+    };
+    delete childEnv.VISUAL_ONLY;
+    delete childEnv.VISUAL_URL;
     const child = spawn(step.command, step.args, {
       stdio: ["ignore", log, log],
       shell: process.platform === "win32",
       detached: process.platform !== "win32",
-      env: { ...process.env, FORCE_COLOR: "0", NO_COLOR: "1", ...step.env },
+      env: childEnv,
     });
     children.add(child);
     child.on("error", (error) => {
@@ -278,7 +268,9 @@ for (;;) {
   }
   let reusedNow = 0;
   for (const step of start) {
-    const key = step.reusable ? reuseKey(step, stepClosure(step)) : undefined;
+    const key = step.reusable
+      ? reuseKey(step, stepClosure(step.name, closureIo))
+      : undefined;
     const reused =
       key === undefined
         ? undefined
@@ -296,7 +288,7 @@ for (;;) {
       const move = recordMove({
         passed: outcomes.get(step.name)?.kind === "passed",
         before: key,
-        after: reuseKey(step, stepClosure(step)),
+        after: reuseKey(step, stepClosure(step.name, closureIo)),
       });
       if (move === "write") {
         mkdirSync(REUSE, { recursive: true });
