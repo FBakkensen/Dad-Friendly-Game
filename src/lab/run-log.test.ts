@@ -58,17 +58,35 @@ describe("createRunLogCollector and NDJSON round-trip (#806)", () => {
   it("scores bundle choice table once on clean pre-bundle state, logs deducted & sticker prices, and marks away gaps", () => {
     withSlice2(() => {
       const collector = createRunLogCollector(CONTEXT);
+      const base = createMountain();
       const start: Mountain = {
-        ...createMountain(),
+        ...base,
+        owned: { ...base.owned, helper: 6 },
+        jobs: { ...base.jobs, drilling: 2, haulage: 2, hoisting: 2 },
         stock: { ...EMPTY_STOCK, stones: 50_000 },
       };
 
-      // Bundle 1: leading free move followed by two good-costing buys in one bundle.
+      // Bundle 1: leading free move (freeWorker) followed by two good-costing buys in one bundle.
       collector.onBundleStart(start);
-      const buyCart: Action = { kind: "buyTier", id: "cart" };
-      const afterCart = applyAction(start, buyCart, 60_000);
+      const freeDriller: Action = {
+        kind: "freeWorker",
+        job: "drilling",
+        count: 1,
+      };
+      const afterFree = applyAction(start, freeDriller, 60_000);
       collector.onMove({
         before: start,
+        after: afterFree,
+        action: freeDriller,
+        day: 0.001,
+        atMs: 60_000,
+        sitting: 0,
+      });
+
+      const buyCart: Action = { kind: "buyTier", id: "cart" };
+      const afterCart = applyAction(afterFree, buyCart, 60_000);
+      collector.onMove({
+        before: afterFree,
         after: afterCart,
         action: buyCart,
         day: 0.001,
@@ -160,9 +178,23 @@ describe("createRunLogCollector and NDJSON round-trip (#806)", () => {
 
       const log = collector.finish();
       expect(log.buys).toHaveLength(3);
-      // First buy in bundle 1 carries table; second buy shares bundleId & bestId without duplicating table.
+      // First buy in bundle 1 carries the clean pre-bundle table (before the leading free move).
+      const expectedPreBundle = scoreSpendTable(
+        start,
+        60_000,
+        CONTEXT,
+        actionsOnTable(start, 60_000),
+      );
+      const midBundleTable = scoreSpendTable(
+        afterFree,
+        60_000,
+        CONTEXT,
+        actionsOnTable(afterFree, 60_000),
+      );
+      expect(expectedPreBundle.table).not.toEqual(midBundleTable.table);
       expect(log.buys[0]?.bundleId).toBe(1);
-      expect(log.buys[0]?.table).toBeDefined();
+      expect(log.buys[0]?.table).toEqual(expectedPreBundle.table);
+      expect(log.buys[0]?.bestId).toBe(expectedPreBundle.bestId);
       expect(log.buys[1]?.bundleId).toBe(1);
       expect(log.buys[1]?.table).toBeUndefined();
       expect(log.buys[1]?.bestId).toBe(log.buys[0]?.bestId);

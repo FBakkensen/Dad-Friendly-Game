@@ -137,6 +137,7 @@ export function parseLabArgs(
   let ci = false;
   let days = DEFAULT_MAX_DAYS;
   let outDir = defaults?.outDir ?? "reports";
+  let explicitOut = false;
   let factors: Readonly<Record<string, number>> = {};
   let ledger: LedgerMode = "off";
   let jobs: number | undefined;
@@ -221,6 +222,7 @@ export function parseLabArgs(
       }
       if (arg === "--out") {
         outDir = value;
+        explicitOut = true;
       } else {
         const parsed = positiveInt(value);
         if (parsed === undefined) {
@@ -242,12 +244,16 @@ export function parseLabArgs(
     }
     return { kind: "error", message: `Unknown argument ${arg}.` };
   }
+  const resolvedOutDir =
+    !explicitOut && until !== undefined
+      ? path.join(outDir, `until-${until}`)
+      : outDir;
   const run: Extract<LabArgs, { kind: "run" }> = {
     kind: "run",
     policyIds,
     seeds: seeds ?? (ci ? CI_SEEDS : LOCAL_SEEDS),
     days,
-    outDir,
+    outDir: resolvedOutDir,
     factors,
     ledger,
     ...(jobs === undefined ? {} : { jobs }),
@@ -545,9 +551,13 @@ export async function executeLab(
   const outDir = path.resolve(args.outDir);
   mkdirSync(outDir, { recursive: true });
   writeFileSync(path.join(outDir, "strategy-lab.md"), markdown);
+  const jsonPayload =
+    untilBuilding === undefined
+      ? json
+      : { ...(json as Record<string, unknown>), until: untilBuilding };
   writeFileSync(
     path.join(outDir, "strategy-lab.json"),
-    `${JSON.stringify(json, null, 2)}\n`,
+    `${JSON.stringify(jsonPayload, null, 2)}\n`,
   );
   writeFileSync(path.join(outDir, "pacing-ledger.md"), ledger);
   const logDir = path.join(outDir, "lab-log");

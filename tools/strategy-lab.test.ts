@@ -332,6 +332,7 @@ describe("strategy lab command", () => {
     expect(parseLabArgs(["--until", "warehouse"])).toMatchObject({
       kind: "run",
       until: "warehouse",
+      outDir: path.join("reports", "until-warehouse"),
     });
     expect(parseLabArgs(["--until", "notABuilding"]).kind).toBe("error");
     expect(
@@ -391,6 +392,10 @@ describe("strategy lab command", () => {
       );
       expect(res.markdown).not.toContain("pass</span>");
       expect(res.markdown).toContain("## By era");
+      const json = JSON.parse(
+        readFileSync(path.join(logDir, "strategy-lab.json"), "utf8"),
+      ) as { readonly until?: string };
+      expect(json.until).toBe("lightTower");
       const ndjsonPath = path.join(
         logDir,
         "lab-log",
