@@ -10,21 +10,24 @@ import {
 } from "./run-log";
 import { mean, median } from "./stats";
 import { longestDeadHours } from "./stretch";
-import { DAY_MS, HOUR_MS } from "./targets";
+import {
+  DAY_MS,
+  LOG_ROUND_2,
+  LOG_ROUND_3,
+  RUT_BOTTLENECK_SHARE,
+  RUT_COLLAPSE_SHARE,
+  RUT_MIN_HOURS_MS,
+  RUT_MIN_SITTINGS,
+  RUT_MONOCULTURE_MIN_BUYS,
+  RUT_MONOCULTURE_SHARE,
+} from "./targets";
 
 export { ERA_IDS, type EraId } from "./run-log";
 
 /**
- * Era cuts, `horse-stretch` diagnostics, and deterministic O(N) sitting-aligned
+ * Era cuts, `horse-stretch` diagnostics, and deterministic sitting-aligned
  * weak-stretch / rut finder (#806). Pure module: zero filesystem I/O.
  */
-
-const RUT_MIN_SITTINGS = 2;
-const RUT_MIN_HOURS_MS = 4 * HOUR_MS;
-const RUT_MONOCULTURE_SHARE = 0.8;
-const RUT_MONOCULTURE_MIN_BUYS = 3;
-const RUT_COLLAPSE_SHARE = 0.8;
-const RUT_BOTTLENECK_SHARE = 0.85;
 
 const BOTTLENECK_LIMITS = ["transport", "builders", "good"] as const;
 type BottleneckLimit = (typeof BOTTLENECK_LIMITS)[number];
@@ -87,11 +90,11 @@ export function weakStretchKey(
 }
 
 function round2(value: number): number {
-  return Math.round(value * 100) / 100;
+  return Math.round(value * LOG_ROUND_2) / LOG_ROUND_2;
 }
 
 function round3(value: number): number {
-  return Math.round(value * 1000) / 1000;
+  return Math.round(value * LOG_ROUND_3) / LOG_ROUND_3;
 }
 
 function topCount(counts: ReadonlyMap<string, number>): {
@@ -380,7 +383,7 @@ function dominantEra(
 ): EraId {
   const source = minuteCounts.size > 0 ? minuteCounts : buyCounts;
   let best: EraId = "horses";
-  let bestCount = -1;
+  let bestCount = 0;
   for (const era of ERA_IDS) {
     const count = source.get(era) ?? 0;
     if (count > bestCount) {
@@ -480,29 +483,17 @@ function createWindowTotals(): WindowTotals {
   };
 }
 
-function applyBucket(
-  totals: WindowTotals,
-  bucket: SittingBucket,
-  sign: 1 | -1,
-): void {
-  totals.minutes += sign * bucket.minutes;
-  totals.collapseMinutes += sign * bucket.collapseMinutes;
+function addBucket(totals: WindowTotals, bucket: SittingBucket): void {
+  totals.minutes += bucket.minutes;
+  totals.collapseMinutes += bucket.collapseMinutes;
   for (const limit of BOTTLENECK_LIMITS) {
-    totals.limitCounts[limit] += sign * bucket.limitCounts[limit];
+    totals.limitCounts[limit] += bucket.limitCounts[limit];
   }
-  totals.mineAheadMinutes += sign * bucket.mineAheadMinutes;
-  totals.buys += sign * bucket.buys;
-  totals.totalEarnSec =
-    totals.buys === 0
-      ? 0
-      : Math.max(0, totals.totalEarnSec + sign * bucket.totalEarnSec);
+  totals.mineAheadMinutes += bucket.mineAheadMinutes;
+  totals.buys += bucket.buys;
+  totals.totalEarnSec += bucket.totalEarnSec;
   for (const [id, earn] of bucket.earnByAction) {
-    const next = (totals.earnByAction.get(id) ?? 0) + sign * earn;
-    if (next > 1e-6) {
-      totals.earnByAction.set(id, next);
-    } else {
-      totals.earnByAction.delete(id);
-    }
+    totals.earnByAction.set(id, (totals.earnByAction.get(id) ?? 0) + earn);
   }
 }
 
@@ -549,7 +540,7 @@ function spanShare(
   for (let index = left; index <= right; index += 1) {
     const bucket = buckets[index];
     if (bucket !== undefined) {
-      applyBucket(totals, bucket, 1);
+      addBucket(totals, bucket);
     }
   }
   if (flagKind === "monoculture") {
@@ -662,23 +653,16 @@ function scanEraBuckets(
   },
 ): readonly WeakStretch[] {
   const ranges = new Map<string, RangeEntry>();
-  const totals = createWindowTotals();
-  let right = -1;
   for (let left = 0; left < buckets.length; left += 1) {
-    while (right + 1 < buckets.length && !windowReady(buckets, left, right)) {
-      right += 1;
+    const totals = createWindowTotals();
+    for (let right = left; right < buckets.length; right += 1) {
       const added = buckets[right];
       if (added !== undefined) {
-        applyBucket(totals, added, 1);
+        addBucket(totals, added);
       }
-    }
-    if (!windowReady(buckets, left, right)) {
-      break;
-    }
-    recordHits(ranges, evaluateWindow(totals), left, right);
-    const removed = buckets[left];
-    if (removed !== undefined) {
-      applyBucket(totals, removed, -1);
+      if (windowReady(buckets, left, right)) {
+        recordHits(ranges, evaluateWindow(totals), left, right);
+      }
     }
   }
   return materializeStretches(era, buckets, ranges, meta);

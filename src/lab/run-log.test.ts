@@ -63,8 +63,8 @@ describe("createRunLogCollector and NDJSON round-trip (#806)", () => {
         stock: { ...EMPTY_STOCK, stones: 50_000 },
       };
 
-      // Bundle 1: two good-costing buys in one bundle (machine + bundled worker hire).
-      collector.onBundleStart();
+      // Bundle 1: leading free move followed by two good-costing buys in one bundle.
+      collector.onBundleStart(start);
       const buyCart: Action = { kind: "buyTier", id: "cart" };
       const afterCart = applyAction(start, buyCart, 60_000);
       collector.onMove({
@@ -128,7 +128,7 @@ describe("createRunLogCollector and NDJSON round-trip (#806)", () => {
           parts: 100_000,
         },
       };
-      collector.onBundleStart();
+      collector.onBundleStart(labReady);
       const research: Action = { kind: "startResearch", id: "highDraftKilns" };
       const afterResearch = applyAction(
         labReady,
@@ -266,7 +266,7 @@ describe("createRunLogCollector and NDJSON round-trip (#806)", () => {
         table: emptyTable,
       });
       // Buying first truck at 180_000 closes horse-stretch.
-      collector.onBundleStart();
+      collector.onBundleStart(base);
       const buyTruck: Action = { kind: "buyVehicle", id: "truck" };
       const afterTruck = applyAction(base, buyTruck, 180_000);
       collector.onMove({

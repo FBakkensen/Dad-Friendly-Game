@@ -368,8 +368,7 @@ describe("findWeakStretches (#806)", () => {
       "casual-2x10|horses|collapse|live<=1",
       "casual-2x10|horses|monoculture|buyVehicle:horseWagon",
     ]);
-    // Collapse and mine>carry trigger on [0,1] and [1,2] and merge into sittings 0..2 (3 sittings).
-    // Monoculture needs >= 3 buys so it triggers on [1,2] (sittings 1..2, 2 sittings).
+    // Collapse, mine>carry, and monoculture (900/950 = 94.7% across sittings 0..2) all span 3 sittings.
     const byKind = new Map(ruts.map((rut) => [rut.flagKind, rut]));
     expect(byKind.get("collapse")).toMatchObject({
       sittings: 3,
@@ -382,7 +381,8 @@ describe("findWeakStretches (#806)", () => {
       endDay: 0.5,
     });
     expect(byKind.get("monoculture")).toMatchObject({
-      sittings: 2,
+      sittings: 3,
+      startDay: 0,
       endDay: 0.5,
     });
   });
@@ -409,5 +409,50 @@ describe("findWeakStretches (#806)", () => {
     expect(ruts.map(weakStretchKey)).toEqual([
       "casual-2x10|trucks|bottleneck|transport",
     ]);
+  });
+
+  it("flags a 3-sitting X / XY / X monoculture even when each 2-sitting pair sits below 80%", () => {
+    // Sitting 0: 100 X; Sitting 1: 50 X + 50 Y; Sitting 2: 100 X.
+    // Pair (0,1) = 150/200 = 75%; pair (1,2) = 150/200 = 75%; triple (0,1,2) = 250/300 = 83.3%.
+    const log: RunLogData = {
+      minutes: [
+        makeMinute(0, 0, "horses", {
+          limit: "onHold",
+          liveCount: 3,
+          mineRockPerSec: 100,
+          carryPerSec: 200,
+        }),
+        makeMinute(5 * HOUR_MS, 1, "horses", {
+          limit: "onHold",
+          liveCount: 3,
+          mineRockPerSec: 100,
+          carryPerSec: 200,
+        }),
+        makeMinute(10 * HOUR_MS, 2, "horses", {
+          limit: "onHold",
+          liveCount: 3,
+          mineRockPerSec: 100,
+          carryPerSec: 200,
+        }),
+      ],
+      buys: [
+        makeBuy(0, 0, "horses", "buyVehicle:horseWagon", { earnSec: 100 }),
+        makeBuy(5 * HOUR_MS, 1, "horses", "buyVehicle:horseWagon", {
+          earnSec: 50,
+        }),
+        makeBuy(5 * HOUR_MS + 1000, 1, "horses", "buyTier:helper", {
+          earnSec: 50,
+        }),
+        makeBuy(10 * HOUR_MS, 2, "horses", "buyVehicle:horseWagon", {
+          earnSec: 100,
+        }),
+      ],
+    };
+    const ruts = findWeakStretches(meta, log);
+    expect(ruts.map(weakStretchKey)).toEqual([
+      "casual-2x10|horses|monoculture|buyVehicle:horseWagon",
+    ]);
+    expect(ruts[0]?.sittings).toBe(3);
+    expect(ruts[0]?.share).toBeCloseTo(250 / 300, 2);
   });
 });

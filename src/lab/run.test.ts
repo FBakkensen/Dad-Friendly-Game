@@ -5,7 +5,8 @@ import { PLAY_FACTORS } from "../part-switch";
 import casual from "./fresh-policies/casual-2x10";
 import { freshPolicy } from "./plain";
 import { fixDelayMs } from "./policy";
-import { NOT_FRESH, runDone, runPolicy } from "./run";
+import { NOT_FRESH, runDone, runPolicy, untilBuildingOperational } from "./run";
+import { createWorld } from "./world";
 import {
   FIX_FAST_MS,
   FIX_SLOW_MS,
@@ -173,6 +174,19 @@ describe("a fresh mine's run (#655)", () => {
       expect(moveSittings.length).toBeGreaterThan(0);
       expect(moveSittings.every((s) => s === 0)).toBe(true);
       expect(awayDurations).toEqual([oneSitting.schedule.gapMs(0, 1)]);
+
+      const stopAtWarehouse = untilBuildingOperational("warehouse");
+      const start = createWorld(1);
+      expect(stopAtWarehouse(start)).toBe(false);
+      expect(
+        stopAtWarehouse({
+          ...start,
+          mountain: {
+            ...start.mountain,
+            operational: ["lightTower", "warehouse"],
+          },
+        }),
+      ).toBe(true);
     });
   });
 });

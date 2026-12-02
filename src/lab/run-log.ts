@@ -26,6 +26,15 @@ import {
   type SpendTableSnapshot,
 } from "./score";
 import { dayNumber } from "./sittings";
+import {
+  HORSE_STRETCH_WAGON_MIN_STONES,
+  LOG_EPSILON,
+  LOG_ROUND_1,
+  LOG_ROUND_2,
+  LOG_ROUND_3,
+} from "./targets";
+
+export { HORSE_STRETCH_WAGON_MIN_STONES } from "./targets";
 
 /**
  * Pure whole-run NDJSON log collector and serializer (#806). Disk writes stay
@@ -34,9 +43,6 @@ import { dayNumber } from "./sittings";
 
 export const ERA_IDS = ["horses", "trucks", "factory", "research"] as const;
 export type EraId = (typeof ERA_IDS)[number];
-
-/** Stone price threshold where the `horse-stretch` diagnostic window opens (#806). */
-export const HORSE_STRETCH_WAGON_MIN_STONES = 250_000;
 
 type StockAmounts = Readonly<Partial<Record<GoodId, number>>>;
 
@@ -125,15 +131,15 @@ export function eraOf(mountain: Mountain): EraId {
 }
 
 function round1(value: number): number {
-  return Math.round(value * 10) / 10;
+  return Math.round(value * LOG_ROUND_1) / LOG_ROUND_1;
 }
 
 function round2(value: number): number {
-  return Math.round(value * 100) / 100;
+  return Math.round(value * LOG_ROUND_2) / LOG_ROUND_2;
 }
 
 function round3(value: number): number {
-  return Math.round(value * 1000) / 1000;
+  return Math.round(value * LOG_ROUND_3) / LOG_ROUND_3;
 }
 
 function compactPrice(price: Price): StockAmounts {
@@ -154,7 +160,7 @@ function stockDeducted(before: Stock, after: Stock): StockAmounts {
   const out: Partial<Record<GoodId, number>> = {};
   for (const good of GOOD_IDS) {
     const diff = before[good] - after[good];
-    if (diff > 1e-6) {
+    if (diff > LOG_EPSILON) {
       out[good] = round2(diff);
     }
   }
@@ -194,7 +200,7 @@ function cityDeliverRate(mountain: Mountain): number {
 }
 
 export type RunLogCollector = {
-  readonly onBundleStart: () => void;
+  readonly onBundleStart: (mountain: Mountain) => void;
   readonly onMove: (event: RunMoveEvent) => void;
   readonly onAway: (awayMs: number) => void;
   readonly onMinute: (input: {
@@ -209,13 +215,14 @@ export type RunLogCollector = {
 
 /**
  * Collects compact minute and buy records during one `samplePolicy` run (#806).
- * Scores each `freshPlan` bundle's choice table once on the clean pre-bundle
- * mountain right before its first good-costing buy.
+ * Captures the clean pre-bundle mountain on `onBundleStart` and scores its
+ * choice table once on the bundle's first good-costing buy.
  */
 export function createRunLogCollector(context: ValueContext): RunLogCollector {
   const minutes: MinuteLogRecord[] = [];
   const buys: BuyLogRecord[] = [];
   let bundleId = 0;
+  let bundleStartMountain: Mountain | undefined;
   let bundleTable: SpendTableSnapshot | undefined;
   let pendingAwayMs = 0;
   let minuteSpent: Partial<Record<GoodId, number>> = {};
@@ -241,8 +248,9 @@ export function createRunLogCollector(context: ValueContext): RunLogCollector {
   };
 
   return {
-    onBundleStart() {
+    onBundleStart(mountain) {
       bundleId += 1;
+      bundleStartMountain = mountain;
       bundleTable = undefined;
     },
     onAway(awayMs) {
@@ -272,11 +280,12 @@ export function createRunLogCollector(context: ValueContext): RunLogCollector {
       }
       const firstInBundle = bundleTable === undefined;
       if (bundleTable === undefined) {
+        const cleanBefore = bundleStartMountain ?? before;
         bundleTable = scoreSpendTable(
-          before,
+          cleanBefore,
           atMs,
           context,
-          actionsOnTable(before, atMs),
+          actionsOnTable(cleanBefore, atMs),
         );
       }
       const rawEarn = priceEarnSeconds(before, price);

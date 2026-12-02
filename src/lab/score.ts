@@ -12,9 +12,11 @@ import {
 } from "../economy/actions";
 import { MOVE_KINDS, type DecisionSample } from "./measure";
 import {
+  COMPARE_LESS,
   CRAFTED_SOURCE,
   HORIZON_SEC,
   LIVE_RATIO,
+  LOG_ROUND_1,
   TENDING_SOURCE,
   VALUE_TIE,
 } from "./targets";
@@ -193,7 +195,10 @@ function betterPayback(move: Priced, best: Priced): boolean {
   return (best.paybackSec - move.paybackSec) / scale > VALUE_TIE;
 }
 
-function byPayback(moves: readonly Priced[]): Summary {
+function evaluatePayback(moves: readonly Priced[]): {
+  readonly summary: Summary;
+  readonly close: readonly string[];
+} {
   let best: Priced | undefined;
   for (const move of moves) {
     if (!Number.isFinite(move.paybackSec)) {
@@ -204,26 +209,30 @@ function byPayback(moves: readonly Priced[]): Summary {
     }
   }
   if (best === undefined) {
-    return EMPTY;
+    return { summary: EMPTY, close: [] };
   }
   const ceiling = best.paybackSec * LIVE_RATIO;
-  let liveCount = 0;
+  const closeMoves: Priced[] = [];
   let affordableLive = 0;
   for (const move of moves) {
     if (!(move.paybackSec <= ceiling)) {
       continue;
     }
-    liveCount += 1;
+    closeMoves.push(move);
     if (move.affordable) {
       affordableLive += 1;
     }
   }
+  closeMoves.sort(comparePayback);
   return {
-    liveCount,
-    affordableLive,
-    bestId: best.id,
-    bestKind: best.kind,
-    waitToAffordSec: best.waitSec,
+    summary: {
+      liveCount: closeMoves.length,
+      affordableLive,
+      bestId: best.id,
+      bestKind: best.kind,
+      waitToAffordSec: best.waitSec,
+    },
+    close: closeMoves.map((move) => move.id),
   };
 }
 
@@ -352,7 +361,9 @@ function viewOf(summary: Summary): DecisionSample["stretch"]["payback"] {
 }
 
 function roundPayback(seconds: number): number | null {
-  return Number.isFinite(seconds) ? Math.round(seconds * 10) / 10 : null;
+  return Number.isFinite(seconds)
+    ? Math.round(seconds * LOG_ROUND_1) / LOG_ROUND_1
+    : null;
 }
 
 function comparePayback(left: Priced, right: Priced): number {
@@ -362,43 +373,25 @@ function comparePayback(left: Priced, right: Priced): number {
     return left.paybackSec - right.paybackSec;
   }
   if (leftFinite) {
-    return -1;
+    return COMPARE_LESS;
   }
   return rightFinite ? 1 : 0;
 }
 
-function bestPaybackMove(moves: readonly Priced[]): Priced | undefined {
-  let best: Priced | undefined;
-  for (const move of moves) {
-    if (!Number.isFinite(move.paybackSec)) {
-      continue;
-    }
-    if (best === undefined || betterPayback(move, best)) {
-      best = move;
-    }
-  }
-  return best;
-}
-
-function compactTable(moves: readonly Priced[]): SpendTableSnapshot {
-  const best = bestPaybackMove(moves);
+function compactTable(
+  moves: readonly Priced[],
+  evaluated = evaluatePayback(moves),
+): SpendTableSnapshot {
   const ordered = [...moves].sort(comparePayback);
-  const ceiling = best === undefined ? -1 : best.paybackSec * LIVE_RATIO;
-  const close =
-    best === undefined
-      ? []
-      : ordered
-          .filter((move) => move.paybackSec <= ceiling)
-          .map((move) => move.id);
   const table: CompactTableEntry[] = ordered.map((move) => [
     move.id,
     roundPayback(move.paybackSec),
     move.affordable,
   ]);
   return {
-    bestId: best?.id ?? "",
-    liveCount: close.length,
-    close,
+    bestId: evaluated.summary.bestId,
+    liveCount: evaluated.summary.liveCount,
+    close: evaluated.close,
     table,
   };
 }
@@ -425,7 +418,7 @@ export function scoreDecisionWithTable(input: ScoreInput): {
   const priced = actions.map((action) =>
     price(input.mountain, action, input.context, input.now),
   );
-  const payback = byPayback(priced);
+  const paybackEval = evaluatePayback(priced);
   const pricedById = new Map(priced.map((entry) => [entry.id, entry]));
   const stretchList = input.stretchActions ?? actions;
   const stretchPriced =
@@ -436,19 +429,21 @@ export function scoreDecisionWithTable(input: ScoreInput): {
             pricedById.get(actionId(action)) ??
             price(input.mountain, action, input.context, input.now),
         );
-  const stretchPayback =
-    input.stretchActions === undefined ? payback : byPayback(stretchPriced);
+  const stretchEval =
+    input.stretchActions === undefined
+      ? paybackEval
+      : evaluatePayback(stretchPriced);
   const stretchValue = byValue(stretchPriced);
   const rates = effectiveRates(input.mountain, input.now, input.trouble);
   return {
-    table: compactTable(stretchPriced),
+    table: compactTable(stretchPriced, stretchEval),
     sample: {
       atMs: input.atMs,
-      liveCount: payback.liveCount,
-      affordableLive: payback.affordableLive,
-      bestId: payback.bestId,
-      bestKind: payback.bestKind,
-      waitToAffordSec: payback.waitToAffordSec,
+      liveCount: paybackEval.summary.liveCount,
+      affordableLive: paybackEval.summary.affordableLive,
+      bestId: paybackEval.summary.bestId,
+      bestKind: paybackEval.summary.bestKind,
+      waitToAffordSec: paybackEval.summary.waitToAffordSec,
       crewPerSec: rates.exactCrewPerSecond,
       pocket: input.mountain.stock.stones,
       outputShare: outputShare(input.mountain, input.now, input.trouble),
@@ -457,7 +452,7 @@ export function scoreDecisionWithTable(input: ScoreInput): {
       stretchOptionKinds: optionKinds(stretchList),
       nextPaybackRatio: nextPaybackRatio(priced),
       stretch: {
-        payback: viewOf(stretchPayback),
+        payback: viewOf(stretchEval.summary),
         value: viewOf(stretchValue),
         nextPaybackRatio: nextPaybackRatio(stretchPriced),
       },

@@ -5,6 +5,7 @@ import type { LedgerEntry } from "../src/lab/ledger";
 import type { DecisionSample } from "../src/lab/measure";
 import { parsePolicyExport, type Policy } from "../src/lab/policy";
 import { discover } from "../src/lab/registry";
+import { untilBuildingOperational } from "../src/lab/run";
 import type { RunLogData } from "../src/lab/run-log";
 import { samplePolicy } from "../src/lab/tournament";
 
@@ -51,11 +52,7 @@ async function start(): Promise<void> {
   const sampleOptions =
     untilBuilding === undefined
       ? undefined
-      : {
-          until: (world: {
-            readonly mountain: { readonly operational: readonly BuildingId[] };
-          }) => world.mountain.operational.includes(untilBuilding),
-        };
+      : { until: untilBuildingOperational(untilBuilding) };
   port.on("message", (task: LabWorkerTask) => {
     const policy = byId.get(task.policyId);
     if (policy === undefined) {

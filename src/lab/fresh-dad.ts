@@ -1457,13 +1457,13 @@ export function playFresh(
   habits: FreshHabits,
   hoardK: number,
   onMove?: (before: Mountain, action: Action, after: Mountain) => void,
-  onBundleStart?: () => void,
+  onBundleStart?: (mountain: Mountain) => void,
 ): Mountain {
   let mountain = start;
   for (let count = 0; count < PLANS_A_SECOND; count += 1) {
     const plan = freshPlan(mountain, habits, hoardK);
     if (plan.length > 0) {
-      onBundleStart?.();
+      onBundleStart?.(mountain);
     }
     let next = mountain;
     for (const action of plan) {

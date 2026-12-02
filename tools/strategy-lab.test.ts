@@ -385,6 +385,11 @@ describe("strategy lab command", () => {
 
       const res = await executeLab(withLog);
       expect(existsSync(staleFile)).toBe(false);
+      expect(res.checks).toEqual([]);
+      expect(res.markdown).toContain(
+        "Stopped early at lightTower; guardrails not judged.",
+      );
+      expect(res.markdown).not.toContain("pass</span>");
       expect(res.markdown).toContain("## By era");
       const ndjsonPath = path.join(
         logDir,

@@ -24,7 +24,7 @@ import {
 import { renderReport, reportJson } from "../src/lab/report";
 import { ledgerDiff, renderLedger } from "../src/lab/ledger";
 import { discover } from "../src/lab/registry";
-import { LAB_FACTORS } from "../src/lab/run";
+import { LAB_FACTORS, untilBuildingOperational } from "../src/lab/run";
 import { formatRunLogNdjson } from "../src/lab/run-log";
 import {
   judgeTournament,
@@ -492,6 +492,7 @@ export async function executeLab(
     args.jobs ?? Math.max(1, availableParallelism()),
   );
   const untilBuilding = args.until;
+  const activeTargets = untilBuilding === undefined ? TARGETS : [];
   const started = performance.now();
   let played: TournamentResult;
   if (workerCount > 1) {
@@ -509,7 +510,7 @@ export async function executeLab(
       judgeTournament({
         policies,
         measures,
-        targets: TARGETS,
+        targets: activeTargets,
         seeds,
         days: args.days,
         runs,
@@ -520,27 +521,27 @@ export async function executeLab(
       runTournament({
         policies,
         measures,
-        targets: TARGETS,
+        targets: activeTargets,
         seeds,
         days: args.days,
         ...(untilBuilding === undefined
           ? {}
-          : {
-              until: (world) =>
-                world.mountain.operational.includes(untilBuilding),
-            }),
+          : { until: untilBuildingOperational(untilBuilding) }),
       }),
     );
   }
   // The run and the report read the factors (#534); the checks read none.
   const { result, markdown, json, ledger } = withFactors(factors, () => ({
     result: played,
-    markdown: withFactorLine(renderReport(played), args.factors),
+    markdown: withUntilLine(
+      withFactorLine(renderReport(played), args.factors),
+      untilBuilding,
+    ),
     json: reportJson(played),
     ledger: renderLedger(played.ledger),
   }));
   const elapsedMs = performance.now() - started;
-  const checks = guardrailChecks(TARGETS, result.rows);
+  const checks = guardrailChecks(activeTargets, result.rows);
   const outDir = path.resolve(args.outDir);
   mkdirSync(outDir, { recursive: true });
   writeFileSync(path.join(outDir, "strategy-lab.md"), markdown);
@@ -620,6 +621,22 @@ function withFactorLine(
   }
   const [title = "", ...rest] = markdown.split("\n");
   return [title, "", `Factors: ${pairs.join(", ")}`, ...rest].join("\n");
+}
+
+function withUntilLine(
+  markdown: string,
+  untilBuilding: BuildingId | undefined,
+): string {
+  if (untilBuilding === undefined) {
+    return markdown;
+  }
+  const [title = "", ...rest] = markdown.split("\n");
+  return [
+    title,
+    "",
+    `Stopped early at ${untilBuilding}; guardrails not judged.`,
+    ...rest,
+  ].join("\n");
 }
 
 function positiveInt(text: string): number | undefined {

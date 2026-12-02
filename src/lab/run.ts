@@ -1,6 +1,7 @@
+import type { BuildingId } from "../city";
+import { nextBuilding } from "../city";
 import type { Action } from "../economy/actions";
 import type { Mountain } from "../mountain";
-import { nextBuilding } from "../city";
 import { activeFactors } from "../economy/factors";
 import { PART_TWO_OFF, PLAY_FACTORS } from "../part-switch";
 import { createWorld, step, type World } from "./world";
@@ -44,8 +45,8 @@ export type RunOptions = {
   readonly mountain?: Mountain;
   /** Called at the end of each live second, after the dad's moves. */
   readonly observe?: (world: World) => void;
-  /** Called before each non-empty `freshPlan` bundle executes (#806). */
-  readonly onBundleStart?: () => void;
+  /** Called before each non-empty `freshPlan` bundle executes, with the clean pre-bundle mountain (#806). */
+  readonly onBundleStart?: (mountain: Mountain) => void;
   /** Called for every applied move inside `playFresh` (#806). */
   readonly onMove?: (event: RunMoveEvent) => void;
   /** Called after an away gap completes, with its duration in ms (#806). */
@@ -53,6 +54,13 @@ export type RunOptions = {
   /** Stop after the second or gap where this becomes true. */
   readonly until?: (world: World) => boolean;
 };
+
+/** Shared `--until <buildingId>` stop predicate used by both in-process and worker runs (#806). */
+export function untilBuildingOperational(
+  buildingId: BuildingId,
+): (world: World) => boolean {
+  return (world) => world.mountain.operational.includes(buildingId);
+}
 
 /**
  * The mine the strategy lab plays (#772, #780): the live game's `PLAY_FACTORS`
