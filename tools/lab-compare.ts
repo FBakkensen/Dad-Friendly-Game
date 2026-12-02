@@ -89,6 +89,7 @@ export type CompareArgs =
 export type StoredReportJson = {
   readonly seeds: readonly number[];
   readonly days: number;
+  readonly until?: BuildingId;
   readonly rows: readonly {
     readonly id: string;
     readonly label: string;
@@ -1019,6 +1020,30 @@ function readStoredReport(dir: string): StoredReportJson {
   return JSON.parse(readFileSync(file, "utf8")) as StoredReportJson;
 }
 
+function assertComparableReports(
+  base: StoredReportJson,
+  head: StoredReportJson,
+  baseDir: string,
+  headDir: string,
+): void {
+  if (base.until === head.until) {
+    return;
+  }
+  if (base.until !== undefined && head.until === undefined) {
+    throw new Error(
+      `${baseDir} stopped early at ${base.until}; not comparable to a full run (${headDir}).`,
+    );
+  }
+  if (base.until === undefined && head.until !== undefined) {
+    throw new Error(
+      `${headDir} stopped early at ${head.until}; not comparable to a full run (${baseDir}).`,
+    );
+  }
+  throw new Error(
+    `${baseDir} stopped early at ${String(base.until)}, while ${headDir} stopped early at ${String(head.until)}; not comparable.`,
+  );
+}
+
 /** Executes one `lab:compare` command and returns formatted output (#806). */
 export async function executeCompare(
   args: Exclude<CompareArgs, { kind: "help" | "error" }>,
@@ -1026,6 +1051,7 @@ export async function executeCompare(
   if (args.kind === "dirs") {
     const base = readStoredReport(args.baseDir);
     const head = readStoredReport(args.headDir);
+    assertComparableReports(base, head, args.baseDir, args.headDir);
     const diff = compareReports(base, head);
     return args.json
       ? `${JSON.stringify(diff, null, 2)}\n`

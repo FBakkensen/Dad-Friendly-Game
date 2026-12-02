@@ -364,6 +364,41 @@ describe("compareReports and saved-dir / slice modes (#806)", () => {
       });
       expect(dirMd).toContain("warehouse");
 
+      // Mode 2 refuses comparing a cut-short --until report against a full run or another stop.
+      const untilDir = mkdtempSync(path.join(tmpdir(), "lab-compare-until-"));
+      try {
+        writeFileSync(
+          path.join(untilDir, "strategy-lab.json"),
+          JSON.stringify({ ...baseReport, until: "warehouse" }),
+        );
+        await expect(
+          executeCompare({
+            kind: "dirs",
+            baseDir,
+            headDir: untilDir,
+            json: false,
+          }),
+        ).rejects.toThrow(/stopped early at warehouse; not comparable/i);
+        await expect(
+          executeCompare({
+            kind: "dirs",
+            baseDir: untilDir,
+            headDir: baseDir,
+            json: false,
+          }),
+        ).rejects.toThrow(/stopped early at warehouse; not comparable/i);
+        // Same --until stop on both sides is comparable.
+        const sameUntilMd = await executeCompare({
+          kind: "dirs",
+          baseDir: untilDir,
+          headDir: untilDir,
+          json: false,
+        });
+        expect(sameUntilMd).toContain("Lab compare:");
+      } finally {
+        rmSync(untilDir, { recursive: true, force: true });
+      }
+
       // Mode 3: --slice --in (JSON)
       const sliceJson = JSON.parse(
         await executeCompare({

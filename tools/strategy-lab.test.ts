@@ -336,6 +336,9 @@ describe("strategy lab command", () => {
     });
     expect(parseLabArgs(["--until", "notABuilding"]).kind).toBe("error");
     expect(
+      parseLabArgs(["--until", "warehouse", "--out", "reports"]).kind,
+    ).toBe("error");
+    expect(
       parseLabArgs(["--ci", "--ledger", "check", "--until", "warehouse"]).kind,
     ).toBe("error");
 
@@ -396,6 +399,7 @@ describe("strategy lab command", () => {
         readFileSync(path.join(logDir, "strategy-lab.json"), "utf8"),
       ) as { readonly until?: string };
       expect(json.until).toBe("lightTower");
+      expect(existsSync(path.join(logDir, "pacing-ledger.md"))).toBe(false);
       const ndjsonPath = path.join(
         logDir,
         "lab-log",

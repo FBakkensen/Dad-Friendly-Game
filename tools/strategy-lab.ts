@@ -244,6 +244,17 @@ export function parseLabArgs(
     }
     return { kind: "error", message: `Unknown argument ${arg}.` };
   }
+  if (
+    explicitOut &&
+    until !== undefined &&
+    path.resolve(outDir) === path.resolve("reports")
+  ) {
+    return {
+      kind: "error",
+      message:
+        "--until cannot write into reports/; omit --out (writes to reports/until-<building>) or pick another directory.",
+    };
+  }
   const resolvedOutDir =
     !explicitOut && until !== undefined
       ? path.join(outDir, `until-${until}`)
@@ -559,7 +570,9 @@ export async function executeLab(
     path.join(outDir, "strategy-lab.json"),
     `${JSON.stringify(jsonPayload, null, 2)}\n`,
   );
-  writeFileSync(path.join(outDir, "pacing-ledger.md"), ledger);
+  if (untilBuilding === undefined) {
+    writeFileSync(path.join(outDir, "pacing-ledger.md"), ledger);
+  }
   const logDir = path.join(outDir, "lab-log");
   if (existsSync(logDir)) {
     for (const name of readdirSync(logDir)) {
