@@ -5,11 +5,13 @@ import {
   realpathSync,
   writeFileSync,
 } from "node:fs";
+import { availableParallelism } from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { Worker } from "node:worker_threads";
 import { withFactors } from "../src/economy/factors";
 import { parseMeasureExport } from "../src/lab/measure";
-import { parsePolicyExport } from "../src/lab/policy";
+import { parsePolicyExport, type Policy } from "../src/lab/policy";
 import {
   guardrailChecks,
   labStatusCode,
@@ -19,8 +21,18 @@ import { renderReport, reportJson } from "../src/lab/report";
 import { ledgerDiff, renderLedger } from "../src/lab/ledger";
 import { discover } from "../src/lab/registry";
 import { LAB_FACTORS } from "../src/lab/run";
-import { runTournament } from "../src/lab/tournament";
+import {
+  judgeTournament,
+  runTournament,
+  type PolicySeedRun,
+  type TournamentResult,
+} from "../src/lab/tournament";
 import { parseFactors } from "./lab-factors";
+import type {
+  LabWorkerInit,
+  LabWorkerMessage,
+  LabWorkerTask,
+} from "./lab-worker";
 import {
   CI_SEEDS,
   DEFAULT_MAX_DAYS,
@@ -46,12 +58,14 @@ Usage:
   npm run lab -- --ci
   npm run lab -- --policy <id> [--policy <id>]
   npm run lab -- --seeds <n> --days <n> --out <dir>
+  npm run lab -- --jobs <n>
   npm run lab -- --factors part3.off=1
   npm run lab -- --ci --ledger check
   npm run lab:ledger
 
 Seeds default to ${String(LOCAL_SEEDS)} (1 through that count). --ci uses ${String(CI_SEEDS)}.
 --seeds wins over both. Days default to ${String(DEFAULT_MAX_DAYS)}.
+--jobs sets worker threads (defaults to available CPUs; 1 runs in-process).
 --policy limits the rows. The columns are still every registered measure.
 Every run plays the whole of slice 1: the fresh mine with parts 2 and 3
 (part2.off=0, part3.off=0), with the player types in src/lab/fresh-policies,
@@ -85,6 +99,7 @@ export type LabArgs =
       readonly outDir: string;
       readonly factors: Readonly<Record<string, number>>;
       readonly ledger: LedgerMode;
+      readonly jobs?: number;
     };
 
 export function seedsFromCount(count: number): readonly number[] {
@@ -106,6 +121,7 @@ export function parseLabArgs(
   let outDir = defaults?.outDir ?? "reports";
   let factors: Readonly<Record<string, number>> = {};
   let ledger: LedgerMode = "off";
+  let jobs: number | undefined;
   let index = 0;
   while (index < argv.length) {
     const arg = argv[index];
@@ -156,7 +172,12 @@ export function parseLabArgs(
       index += 2;
       continue;
     }
-    if (arg === "--seeds" || arg === "--days" || arg === "--out") {
+    if (
+      arg === "--seeds" ||
+      arg === "--days" ||
+      arg === "--out" ||
+      arg === "--jobs"
+    ) {
       const value = argv[index + 1];
       if (value === undefined || value.startsWith("-") || value.trim() === "") {
         return { kind: "error", message: `${arg} needs a value.` };
@@ -173,8 +194,10 @@ export function parseLabArgs(
         }
         if (arg === "--seeds") {
           seeds = parsed;
-        } else {
+        } else if (arg === "--days") {
           days = parsed;
+        } else {
+          jobs = parsed;
         }
       }
       index += 2;
@@ -182,7 +205,7 @@ export function parseLabArgs(
     }
     return { kind: "error", message: `Unknown argument ${arg}.` };
   }
-  const run = {
+  const run: Extract<LabArgs, { kind: "run" }> = {
     kind: "run",
     policyIds,
     seeds: seeds ?? (ci ? CI_SEEDS : LOCAL_SEEDS),
@@ -190,7 +213,8 @@ export function parseLabArgs(
     outDir,
     factors,
     ledger,
-  } as const;
+    ...(jobs === undefined ? {} : { jobs }),
+  };
   if (ledger !== "off" && !gateRun(run)) {
     return {
       kind: "error",
@@ -250,6 +274,128 @@ export function ledgerVerdict(
   };
 }
 
+type ScheduledTask = LabWorkerTask & {
+  readonly policy: Policy;
+  readonly weight: number;
+};
+
+/**
+ * Runs `(policy, seed)` pairs across a worker pool using longest-job-first
+ * dispatch, storing results back at each task's original index so judging
+ * and report output stay byte-for-byte identical to single-threaded runs (#813).
+ */
+async function sampleRunsInPool({
+  root,
+  policiesDir,
+  policies,
+  seeds,
+  days,
+  factors,
+  workers,
+}: {
+  readonly root: string;
+  readonly policiesDir: string;
+  readonly policies: readonly Policy[];
+  readonly seeds: readonly number[];
+  readonly days: number;
+  readonly factors: Readonly<Record<string, number>>;
+  readonly workers: number;
+}): Promise<readonly PolicySeedRun[]> {
+  const ordered: ScheduledTask[] = [];
+  for (const policy of policies) {
+    const weight =
+      policy.params.sessionsPerDay * policy.params.minutesPerSession;
+    for (const seed of seeds) {
+      ordered.push({
+        index: ordered.length,
+        policyId: policy.id,
+        seed,
+        policy,
+        weight,
+      });
+    }
+  }
+  const queue = [...ordered].sort(
+    (left, right) => right.weight - left.weight || left.index - right.index,
+  );
+  const results = new Array<PolicySeedRun | undefined>(ordered.length);
+  const workerFile = path.join(root, "tools/lab-worker.ts");
+  const registerFile = path.join(root, "tools/lab-register.mjs");
+  const init: LabWorkerInit = { policiesDir, factors, days };
+  const pool: Worker[] = [];
+  let cursor = 0;
+  let completed = 0;
+
+  try {
+    await new Promise<void>((resolve, reject) => {
+      let settled = false;
+      const fail = (error: unknown) => {
+        if (settled) return;
+        settled = true;
+        reject(error instanceof Error ? error : new Error(String(error)));
+      };
+      const dispatch = (worker: Worker) => {
+        if (settled) return;
+        const next = queue[cursor];
+        if (next === undefined) return;
+        cursor += 1;
+        const task: LabWorkerTask = {
+          index: next.index,
+          policyId: next.policyId,
+          seed: next.seed,
+        };
+        worker.postMessage(task);
+      };
+      for (let i = 0; i < workers; i += 1) {
+        const worker = new Worker(workerFile, {
+          workerData: init,
+          execArgv: ["--import", registerFile],
+        });
+        pool.push(worker);
+        worker.on("message", (message: LabWorkerMessage) => {
+          if (settled) return;
+          if (message.kind === "ready") {
+            dispatch(worker);
+            return;
+          }
+          const task = ordered[message.index];
+          if (task === undefined) {
+            fail(new Error(`Unexpected worker index ${String(message.index)}`));
+            return;
+          }
+          results[message.index] = {
+            policy: task.policy,
+            seed: task.seed,
+            samples: message.samples,
+            ...(message.ledger === undefined ? {} : { ledger: message.ledger }),
+          };
+          completed += 1;
+          if (completed === ordered.length) {
+            settled = true;
+            resolve();
+            return;
+          }
+          dispatch(worker);
+        });
+        worker.on("error", fail);
+        worker.on("exit", (code) => {
+          if (!settled) {
+            fail(new Error(`lab-worker exited with code ${String(code)}`));
+          }
+        });
+      }
+    });
+  } finally {
+    await Promise.all(pool.map((worker) => worker.terminate()));
+  }
+  return results.map((run) => {
+    if (run === undefined) {
+      throw new Error("Missing worker result in strategy-lab pool.");
+    }
+    return run;
+  });
+}
+
 export async function executeLab(
   args: Extract<LabArgs, { kind: "run" }>,
   dirs?: { readonly policies: string; readonly measures: string },
@@ -279,23 +425,52 @@ export async function executeLab(
   const measures = await discover(measuresDir, parseMeasureExport, {
     targets: TARGETS,
   });
+  const seeds = seedsFromCount(args.seeds);
+  const taskCount = policies.length * seeds.length;
+  const workerCount = Math.min(
+    taskCount,
+    args.jobs ?? Math.max(1, availableParallelism()),
+  );
   const started = performance.now();
-  // The run and the report read the factors (#534); the checks read none.
-  const { result, markdown, json, ledger } = withFactors(factors, () => {
-    const played = runTournament({
+  let played: TournamentResult;
+  if (workerCount > 1) {
+    const runs = await sampleRunsInPool({
+      root,
+      policiesDir,
       policies,
-      measures,
-      targets: TARGETS,
-      seeds: seedsFromCount(args.seeds),
+      seeds,
       days: args.days,
+      factors,
+      workers: workerCount,
     });
-    return {
-      result: played,
-      markdown: withFactorLine(renderReport(played), args.factors),
-      json: reportJson(played),
-      ledger: renderLedger(played.ledger),
-    };
-  });
+    played = withFactors(factors, () =>
+      judgeTournament({
+        policies,
+        measures,
+        targets: TARGETS,
+        seeds,
+        days: args.days,
+        runs,
+      }),
+    );
+  } else {
+    played = withFactors(factors, () =>
+      runTournament({
+        policies,
+        measures,
+        targets: TARGETS,
+        seeds,
+        days: args.days,
+      }),
+    );
+  }
+  // The run and the report read the factors (#534); the checks read none.
+  const { result, markdown, json, ledger } = withFactors(factors, () => ({
+    result: played,
+    markdown: withFactorLine(renderReport(played), args.factors),
+    json: reportJson(played),
+    ledger: renderLedger(played.ledger),
+  }));
   const elapsedMs = performance.now() - started;
   const checks = guardrailChecks(TARGETS, result.rows);
   const outDir = path.resolve(args.outDir);

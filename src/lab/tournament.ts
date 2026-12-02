@@ -183,7 +183,7 @@ export function ownedCount(mountain: Mountain): number {
  * One policy on one seed, sampled every play-minute, with the finish day
  * stamped on, and its pacing ledger row.
  */
-function samplePolicy(
+export function samplePolicy(
   policy: Policy,
   seed: number,
   days: number,
