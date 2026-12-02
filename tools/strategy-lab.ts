@@ -353,6 +353,7 @@ async function sampleRunsInPool({
         });
         pool.push(worker);
         worker.on("message", (message: LabWorkerMessage) => {
+          if (settled) return;
           if (message.kind === "ready") {
             dispatch(worker);
             return;
@@ -378,7 +379,7 @@ async function sampleRunsInPool({
         });
         worker.on("error", fail);
         worker.on("exit", (code) => {
-          if (!settled && code !== 0) {
+          if (!settled) {
             fail(new Error(`lab-worker exited with code ${String(code)}`));
           }
         });

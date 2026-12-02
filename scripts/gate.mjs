@@ -4,7 +4,7 @@
  * .gate/logs/<step>.log, and a failed step prints its tail.
  *   npm run gate -- fast   the edit loop (npm run check:fast)
  *   npm run gate -- merge  what merge-check.yml runs on each PR merged with main
- *   npm run gate -- full   before the PR is opened (npm run check)
+ *   npm run gate -- full   on the PR's final commit (npm run check)
  *   npm run gate -- signoff  after the push: the signoff status (signoff.mjs)
  * The step table and its rules are in src/gate.ts.
  */
@@ -130,7 +130,12 @@ function simClosure() {
     ...walkFiles("tools", (name) => name.endsWith(".sim.test.ts")),
   ];
   return importClosure(
-    [...tests, ...discoveredIn([...LAB_DIRS, ...SIM_DIRS]), "vite.config.ts"],
+    [
+      ...tests,
+      ...discoveredIn([...LAB_DIRS, ...SIM_DIRS]),
+      "vite.config.ts",
+      "package.json",
+    ],
     read,
   );
 }
@@ -144,11 +149,12 @@ function rulesClosure() {
   return importClosure([...RULES_ENTRIES, ...tests], read);
 }
 
-/** Every file in the phone app bundle: HTML, entry closure, styles, and public assets (#813). */
+/** Every file in the phone app bundle: HTML, entry closure, styles, source assets, and public assets (#813). */
 function appClosure() {
   return new Set([
     ...importClosure(APP_ENTRIES, read),
     ...walkFiles("src", (name) => name.endsWith(".css")),
+    ...walkFiles("src/assets", () => true),
     ...walkFiles("public", () => true),
   ]);
 }
@@ -179,8 +185,10 @@ function stepClosure(step) {
       return journeysClosure();
     case "sim":
       return simClosure();
-    default:
+    case "lab":
       return labClosure();
+    default:
+      throw new Error(`No reuse closure for step ${step.name}`);
   }
 }
 
@@ -314,11 +322,19 @@ function run(step) {
       );
       resolve();
     };
+    const childEnv = {
+      ...process.env,
+      FORCE_COLOR: "0",
+      NO_COLOR: "1",
+      ...step.env,
+    };
+    delete childEnv.VISUAL_ONLY;
+    delete childEnv.VISUAL_URL;
     const child = spawn(step.command, step.args, {
       stdio: ["ignore", log, log],
       shell: process.platform === "win32",
       detached: process.platform !== "win32",
-      env: { ...process.env, FORCE_COLOR: "0", NO_COLOR: "1", ...step.env },
+      env: childEnv,
     });
     children.add(child);
     child.on("error", (error) => {

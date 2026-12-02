@@ -528,7 +528,7 @@ describe("3-level hoisting, 30 s Crystal trips, and pithead flow (#770)", () => 
       expect(steady.crystal.lift).toBeGreaterThan(0);
       expect(slice2SteadyIncome(start).stones ?? 0).toBeGreaterThan(0);
 
-      // Accrue wrapper also advances Crystal Caves cleanly in live mode.
+      // Accrue wrapper also advances Crystal Caves cleanly in live and away modes.
       const stepped = accrue({
         mountain: start,
         from: 0,
@@ -536,6 +536,14 @@ describe("3-level hoisting, 30 s Crystal trips, and pithead flow (#770)", () => 
         live: true,
       });
       expect(stepped.mountain.rockDug).toBeGreaterThan(start.rockDug);
+      const offline = accrue({
+        mountain: start,
+        from: 0,
+        to: 10_000,
+        pay: 1,
+        live: false,
+      });
+      expect(offline.mountain.rockDug).toBeGreaterThan(start.rockDug);
     });
   });
 });

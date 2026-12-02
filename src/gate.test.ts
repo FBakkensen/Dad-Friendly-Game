@@ -901,6 +901,8 @@ describe("reuse closure entries (#813)", () => {
   it("lists the root entries for rules, visual, and journeys reuse", () => {
     expect(RULES_ENTRIES).toContain("firestore.rules");
     expect(RULES_ENTRIES).toContain("scripts/test-rules.mjs");
+    expect(RULES_ENTRIES).toContain("tools/field-log.ts");
+    expect(RULES_ENTRIES).toContain(".firebaserc");
     expect(APP_ENTRIES).toContain("index.html");
     expect(APP_ENTRIES).toContain("src/main.ts");
     expect(VISUAL_ENTRIES).toEqual(["scripts/visual-check.mjs"]);

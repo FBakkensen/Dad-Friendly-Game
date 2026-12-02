@@ -5,7 +5,7 @@
  *   npm run gate -- fast   the edit loop: typecheck, lint and tests on changes
  *   npm run gate -- merge  the quick whole-tree checks, run by merge-check.yml on
  *                          each PR merged with main (#617)
- *   npm run gate -- full   everything, before the PR (`npm run check`)
+ *   npm run gate -- full   everything, on the PR's final commit (`npm run check`)
  *   npm run gate -- signoff  the signoff status on HEAD (src/signoff.ts)
  */
 
@@ -208,7 +208,9 @@ export const SIM_DIRS: readonly string[] = [
 export const RULES_ENTRIES: readonly string[] = [
   "firestore.rules",
   "firebase.json",
+  ".firebaserc",
   "scripts/test-rules.mjs",
+  "tools/field-log.ts",
   "rules-test/vitest.config.ts",
   "tools/vitest.config.ts",
 ];

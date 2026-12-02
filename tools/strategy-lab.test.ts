@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -274,35 +274,46 @@ describe("strategy lab command", () => {
 
     const singleDir = mkdtempSync(path.join(tmpdir(), "lab-single-"));
     const poolDir = mkdtempSync(path.join(tmpdir(), "lab-pool-"));
-    const common = [
-      "--policy",
-      "five-min-a-day",
-      "--policy",
-      "checkin-4x2",
-      "--seeds",
-      "2",
-      "--days",
-      "1",
-    ];
-    const singleArgs = parseLabArgs([
-      ...common,
-      "--jobs",
-      "1",
-      "--out",
-      singleDir,
-    ]);
-    const poolArgs = parseLabArgs([...common, "--jobs", "2", "--out", poolDir]);
-    expect(singleArgs.kind).toBe("run");
-    expect(poolArgs.kind).toBe("run");
-    if (singleArgs.kind !== "run" || poolArgs.kind !== "run") {
-      return;
+    try {
+      const common = [
+        "--policy",
+        "five-min-a-day",
+        "--policy",
+        "checkin-4x2",
+        "--seeds",
+        "2",
+        "--days",
+        "1",
+      ];
+      const singleArgs = parseLabArgs([
+        ...common,
+        "--jobs",
+        "1",
+        "--out",
+        singleDir,
+      ]);
+      const poolArgs = parseLabArgs([
+        ...common,
+        "--jobs",
+        "2",
+        "--out",
+        poolDir,
+      ]);
+      expect(singleArgs.kind).toBe("run");
+      expect(poolArgs.kind).toBe("run");
+      if (singleArgs.kind !== "run" || poolArgs.kind !== "run") {
+        return;
+      }
+      const single = await executeLab(singleArgs);
+      const pooled = await executeLab(poolArgs);
+      expect(pooled.markdown).toBe(single.markdown);
+      expect(pooled.ledger).toBe(single.ledger);
+      expect(
+        readFileSync(path.join(poolDir, "strategy-lab.json"), "utf8"),
+      ).toBe(readFileSync(path.join(singleDir, "strategy-lab.json"), "utf8"));
+    } finally {
+      rmSync(singleDir, { recursive: true, force: true });
+      rmSync(poolDir, { recursive: true, force: true });
     }
-    const single = await executeLab(singleArgs);
-    const pooled = await executeLab(poolArgs);
-    expect(pooled.markdown).toBe(single.markdown);
-    expect(pooled.ledger).toBe(single.ledger);
-    expect(readFileSync(path.join(poolDir, "strategy-lab.json"), "utf8")).toBe(
-      readFileSync(path.join(singleDir, "strategy-lab.json"), "utf8"),
-    );
   }, 30_000);
 });
