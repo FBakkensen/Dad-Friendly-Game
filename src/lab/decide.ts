@@ -1,5 +1,5 @@
 import type { Trouble } from "../hazards";
-import { listActions, type Action } from "../economy/actions";
+import { actionPrice, listActions, type Action } from "../economy/actions";
 import { promoteCost } from "../engineers";
 import type { Mountain } from "../mountain";
 import { owned, tierById, tierCost } from "../tiers";
@@ -8,6 +8,8 @@ import { priceAmount, priceTotal } from "../stock";
 import { vehiclePrice } from "../transport";
 import { makerPrice } from "../makers";
 import { shaftPrice } from "../mine-levels";
+
+export { actionPrice };
 
 /**
  * What the pocket pays. A machine's workers are not in this price.
@@ -61,12 +63,9 @@ export function sticker(mountain: Mountain, action: Action): number {
 }
 
 /**
- * The spends the lab weighs for every dad: crew and machines (the old
- * bench's crafts went in #740).
- * Free posts, recalls, fixes and upgrades stay off, and so do a fresh
- * mine's orders, vehicles, kilns and the stockyard: the fresh dad weighs
- * those himself (`fresh-dad.ts`). Dead stretch reads this list: a zero
- * price pays back at once.
+ * Every good-costing spend open right now (#805): tiers, vehicles, makers,
+ * stockyard expansion, shaft sinking, deeper-level machines, research starts,
+ * and upgrades/promotions when open. Free taps and zero-price spends stay off.
  */
 export function actionsOnTable(
   mountain: Mountain,
@@ -74,6 +73,6 @@ export function actionsOnTable(
   trouble?: Trouble,
 ): readonly Action[] {
   return listActions(mountain, now, trouble).filter(
-    (action) => action.kind === "buyTier",
+    (action) => priceTotal(actionPrice(mountain, action)) > 0,
   );
 }

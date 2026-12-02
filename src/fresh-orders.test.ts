@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { withFactors } from "./economy/factors";
-import { applyMove, listActions, valueOf } from "./economy/actions";
+import { applyMove, helperBill, listActions, valueOf } from "./economy/actions";
 import { accrue, accrueAway, createMountain, type Mountain } from "./mountain";
 import { effectiveRates } from "./rates";
 import { EMPTY_STOCK } from "./stock";
@@ -306,27 +306,27 @@ describe("the moves (rule 7.1, 7.9, 7.13)", () => {
     });
   });
 
-  it("values them at no income gain: the lab learns to order in #655", () => {
+  it("values buyVehicle with its staffed multi-good price and keeps order moves free", () => {
     fresh(() => {
       const context = { liveSeconds: 60, awaySeconds: 0 };
+      const start = mine(3, 0, 1, { kind: "unordered" });
+      const expectedCost = 500 + helperBill(start, 1);
       const value = valueOf(
-        mine(3, 0, 1, { kind: "unordered" }),
+        start,
         { kind: "buyVehicle", id: "horseWagon" },
         3600,
         context,
       );
+      expect(value.cost).toBe(expectedCost);
+      expect(value.price).toEqual([{ good: "stones", amount: expectedCost }]);
       expect(value.gainPerSec).toBe(0);
-      expect(value.cost).toBe(500);
       expect(value.paybackSec).toBe(Infinity);
       for (const kind of ["placeOrder", "holdOrder", "resumeOrder"] as const) {
-        expect(
-          valueOf(
-            mine(3, 0, 1, { kind: "unordered" }),
-            { kind },
-            3600,
-            context,
-          ),
-        ).toEqual({ gainPerSec: 0, cost: 0, paybackSec: Infinity });
+        expect(valueOf(start, { kind }, 3600, context)).toEqual({
+          gainPerSec: 0,
+          cost: 0,
+          paybackSec: Infinity,
+        });
       }
     });
   });

@@ -728,7 +728,7 @@ describe("actions, field-log, save-format, and save-merge for Part 2 (#771)", ()
       const ctx = { liveSeconds: 600, awaySeconds: 3600 };
       expect(
         valueOf(m, { kind: "startResearch", id: "ironRails" }, 0, ctx).cost,
-      ).toBe(0);
+      ).toBe(12_250_000);
 
       const startMove = applyMove(
         m,

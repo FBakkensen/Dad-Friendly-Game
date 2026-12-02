@@ -122,6 +122,25 @@ function waitToAfford(
   return afford > 0 ? afford : 0;
 }
 
+function valueScoreOf(
+  cost: number,
+  gain: number,
+  paybackSec: number,
+  waitSec: number,
+  hasMultiGoodPrice: boolean,
+): number {
+  if (cost === 0) {
+    return gain > 0 ? Number.POSITIVE_INFINITY : 0;
+  }
+  if (hasMultiGoodPrice) {
+    const paybackAfterBuy = paybackSec - waitSec;
+    return paybackAfterBuy > 0 && Number.isFinite(paybackAfterBuy)
+      ? 1 / paybackAfterBuy
+      : 0;
+  }
+  return gain / cost;
+}
+
 function price(
   mountain: Mountain,
   action: Action,
@@ -131,15 +150,23 @@ function price(
   const priced = valueOf(mountain, action, HORIZON_SEC, context, now);
   const gain = priced.gainPerSec;
   const cost = priced.cost;
-  const perStone =
-    cost > 0 ? gain / cost : gain > 0 ? Number.POSITIVE_INFINITY : 0;
+  const waitSec =
+    priced.waitToAffordSec ??
+    waitToAfford(mountain.stock.stones, cost, gain, priced.paybackSec);
+  const affordable = priced.affordable ?? !(cost > mountain.stock.stones);
   return {
     id: actionId(action),
     kind: action.kind,
     paybackSec: priced.paybackSec,
-    perStone,
-    waitSec: waitToAfford(mountain.stock.stones, cost, gain, priced.paybackSec),
-    affordable: !(cost > mountain.stock.stones),
+    perStone: valueScoreOf(
+      cost,
+      gain,
+      priced.paybackSec,
+      waitSec,
+      priced.price !== undefined,
+    ),
+    waitSec,
+    affordable,
   };
 }
 
@@ -307,6 +334,7 @@ function viewOf(summary: Summary): DecisionSample["stretch"]["payback"] {
     affordableLive: summary.affordableLive,
     waitToAffordSec: summary.waitToAffordSec,
     bestId: summary.bestId,
+    bestKind: summary.bestKind,
   };
 }
 
@@ -318,11 +346,15 @@ export function scoreDecision(input: ScoreInput): DecisionSample {
     price(input.mountain, action, input.context, input.now),
   );
   const payback = byPayback(priced);
+  const pricedById = new Map(priced.map((entry) => [entry.id, entry]));
+  const stretchList = input.stretchActions ?? actions;
   const stretchPriced =
     input.stretchActions === undefined
       ? priced
-      : input.stretchActions.map((action) =>
-          price(input.mountain, action, input.context, input.now),
+      : input.stretchActions.map(
+          (action) =>
+            pricedById.get(actionId(action)) ??
+            price(input.mountain, action, input.context, input.now),
         );
   const stretchPayback =
     input.stretchActions === undefined ? payback : byPayback(stretchPriced);
@@ -340,6 +372,7 @@ export function scoreDecision(input: ScoreInput): DecisionSample {
     outputShare: outputShare(input.mountain, input.now, input.trouble),
     line: lineView(rates.tierSpeed, rates.running),
     optionKinds: optionKinds(actions),
+    stretchOptionKinds: optionKinds(stretchList),
     nextPaybackRatio: nextPaybackRatio(priced),
     stretch: {
       payback: viewOf(stretchPayback),
