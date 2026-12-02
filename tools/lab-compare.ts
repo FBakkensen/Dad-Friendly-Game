@@ -785,17 +785,24 @@ function resolveLogFiles(
   const candidate = path.join(dir, "lab-log");
   const logDir = existsSync(candidate) ? candidate : dir;
   const wanted = new Set(policyIds);
-  return readdirSync(logDir)
+  const allLogs = readdirSync(logDir)
     .filter((name) => name.endsWith(".ndjson"))
-    .filter((name) => {
-      if (wanted.size === 0) {
-        return true;
-      }
-      const policyId = name.replace(/-seed\d+\.ndjson$/, "");
-      return wanted.has(policyId);
-    })
-    .sort()
-    .map((name) => path.join(logDir, name));
+    .sort();
+  if (allLogs.length === 0) {
+    throw new Error(`No .ndjson logs found in ${dir} (run without --no-log).`);
+  }
+  const matched =
+    wanted.size === 0
+      ? allLogs
+      : allLogs.filter((name) =>
+          wanted.has(name.replace(/-seed\d+\.ndjson$/, "")),
+        );
+  if (matched.length === 0) {
+    throw new Error(
+      `No .ndjson logs for --policy ${policyIds.join(", ")} in ${dir}.`,
+    );
+  }
+  return matched.map((name) => path.join(logDir, name));
 }
 
 /** Streams `lab-log/*.ndjson` in `dir` and aggregates metrics over `slice` (#806). */
@@ -805,9 +812,6 @@ export async function summarizeSliceDir(
   policyIds: readonly string[] = [],
 ): Promise<SliceSummary> {
   const files = resolveLogFiles(dir, policyIds);
-  if (files.length === 0) {
-    throw new Error(`No .ndjson logs found in ${dir} (run without --no-log).`);
-  }
   let minutes = 0;
   let buys = 0;
   let totalDeductedStones = 0;

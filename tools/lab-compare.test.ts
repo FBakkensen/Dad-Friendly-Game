@@ -459,6 +459,15 @@ describe("compareReports and saved-dir / slice modes (#806)", () => {
             json: false,
           }),
         ).rejects.toThrow(/No \.ndjson logs found/);
+        await expect(
+          executeCompare({
+            kind: "slice",
+            slice: { kind: "horse-stretch" },
+            inDir: baseDir,
+            policyIds: ["no-such-policy"],
+            json: false,
+          }),
+        ).rejects.toThrow(/No \.ndjson logs for --policy no-such-policy/);
       } finally {
         rmSync(noLogUntilDir, { recursive: true, force: true });
         rmSync(noLogFullDir, { recursive: true, force: true });
