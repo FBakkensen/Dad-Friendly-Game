@@ -180,6 +180,7 @@ export type ReportDiff = {
 export type SliceSummary = {
   readonly slice: string;
   readonly files: number;
+  readonly until?: string;
   readonly minutes: number;
   readonly buys: number;
   readonly totalDeductedStones: number;
@@ -818,6 +819,7 @@ export async function summarizeSliceDir(
     { count: number; stones: number; earn: number }
   >();
 
+  const untils = new Set<string | null>();
   for (const file of files) {
     let horseStretch: HorseStretchWindow | undefined;
     const rl = createInterface({
@@ -830,6 +832,7 @@ export async function summarizeSliceDir(
       const record = JSON.parse(line) as RunLogRecord;
       if (record.type === "run") {
         horseStretch = record.horseStretch;
+        untils.add(record.until ?? null);
       } else if (record.type === "minute") {
         if (!minuteMatchesSlice(record, slice, horseStretch)) continue;
         minutes += 1;
@@ -891,9 +894,18 @@ export async function summarizeSliceDir(
       earnShare: totalEarnSec > 0 ? round3(stat.earn / totalEarnSec) : 0,
     }));
 
+  if (untils.size > 1) {
+    throw new Error(
+      `${dir} mixes logs with different --until settings; not comparable.`,
+    );
+  }
+  const singleUntil =
+    untils.size === 1 ? ([...untils][0] ?? undefined) : undefined;
+
   return {
     slice: formatSliceSpec(slice),
     files: files.length,
+    ...(singleUntil === undefined ? {} : { until: singleUntil }),
     minutes,
     buys,
     totalDeductedStones: Math.round(totalDeductedStones),
@@ -1020,27 +1032,27 @@ function readStoredReport(dir: string): StoredReportJson {
   return JSON.parse(readFileSync(file, "utf8")) as StoredReportJson;
 }
 
-function assertComparableReports(
-  base: StoredReportJson,
-  head: StoredReportJson,
+function assertComparableUntil(
+  baseUntil: string | undefined,
+  headUntil: string | undefined,
   baseDir: string,
   headDir: string,
 ): void {
-  if (base.until === head.until) {
+  if (baseUntil === headUntil) {
     return;
   }
-  if (base.until !== undefined && head.until === undefined) {
+  if (baseUntil !== undefined && headUntil === undefined) {
     throw new Error(
-      `${baseDir} stopped early at ${base.until}; not comparable to a full run (${headDir}).`,
+      `${baseDir} stopped early at ${baseUntil}; not comparable to a full run (${headDir}).`,
     );
   }
-  if (base.until === undefined && head.until !== undefined) {
+  if (baseUntil === undefined && headUntil !== undefined) {
     throw new Error(
-      `${headDir} stopped early at ${head.until}; not comparable to a full run (${baseDir}).`,
+      `${headDir} stopped early at ${headUntil}; not comparable to a full run (${baseDir}).`,
     );
   }
   throw new Error(
-    `${baseDir} stopped early at ${String(base.until)}, while ${headDir} stopped early at ${String(head.until)}; not comparable.`,
+    `${baseDir} stopped early at ${String(baseUntil)}, while ${headDir} stopped early at ${String(headUntil)}; not comparable.`,
   );
 }
 
@@ -1051,7 +1063,7 @@ export async function executeCompare(
   if (args.kind === "dirs") {
     const base = readStoredReport(args.baseDir);
     const head = readStoredReport(args.headDir);
-    assertComparableReports(base, head, args.baseDir, args.headDir);
+    assertComparableUntil(base.until, head.until, args.baseDir, args.headDir);
     const diff = compareReports(base, head);
     return args.json
       ? `${JSON.stringify(diff, null, 2)}\n`
@@ -1080,6 +1092,12 @@ export async function executeCompare(
       path.resolve(args.headDir ?? ""),
       args.slice,
       args.policyIds,
+    );
+    assertComparableUntil(
+      base.until,
+      head.until,
+      args.baseDir ?? "",
+      args.headDir ?? "",
     );
     return args.json
       ? `${JSON.stringify({ base, head }, null, 2)}\n`

@@ -364,12 +364,17 @@ describe("compareReports and saved-dir / slice modes (#806)", () => {
       });
       expect(dirMd).toContain("warehouse");
 
-      // Mode 2 refuses comparing a cut-short --until report against a full run or another stop.
+      // Mode 2 & Mode 3 refuse comparing a cut-short --until run against a full run or another stop.
       const untilDir = mkdtempSync(path.join(tmpdir(), "lab-compare-until-"));
       try {
         writeFileSync(
           path.join(untilDir, "strategy-lab.json"),
           JSON.stringify({ ...baseReport, until: "warehouse" }),
+        );
+        mkdirSync(path.join(untilDir, "lab-log"), { recursive: true });
+        writeFileSync(
+          path.join(untilDir, "lab-log", "casual-2x10-seed1.ndjson"),
+          ndjson.replace('"until":null', '"until":"warehouse"'),
         );
         await expect(
           executeCompare({
@@ -387,7 +392,17 @@ describe("compareReports and saved-dir / slice modes (#806)", () => {
             json: false,
           }),
         ).rejects.toThrow(/stopped early at warehouse; not comparable/i);
-        // Same --until stop on both sides is comparable.
+        await expect(
+          executeCompare({
+            kind: "slice",
+            slice: { kind: "era", era: "horses" },
+            baseDir,
+            headDir: untilDir,
+            policyIds: [],
+            json: false,
+          }),
+        ).rejects.toThrow(/stopped early at warehouse; not comparable/i);
+        // Same --until stop on both sides is comparable in both Mode 2 and Mode 3.
         const sameUntilMd = await executeCompare({
           kind: "dirs",
           baseDir: untilDir,
@@ -395,6 +410,15 @@ describe("compareReports and saved-dir / slice modes (#806)", () => {
           json: false,
         });
         expect(sameUntilMd).toContain("Lab compare:");
+        const sameUntilSlice = await executeCompare({
+          kind: "slice",
+          slice: { kind: "era", era: "horses" },
+          baseDir: untilDir,
+          headDir: untilDir,
+          policyIds: [],
+          json: false,
+        });
+        expect(sameUntilSlice).toContain("# Slice diff: era:horses");
       } finally {
         rmSync(untilDir, { recursive: true, force: true });
       }
