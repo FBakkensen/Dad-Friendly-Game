@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -311,9 +311,90 @@ describe("strategy lab command", () => {
       expect(
         readFileSync(path.join(poolDir, "strategy-lab.json"), "utf8"),
       ).toBe(readFileSync(path.join(singleDir, "strategy-lab.json"), "utf8"));
+      expect(
+        readFileSync(
+          path.join(poolDir, "lab-log", "five-min-a-day-seed1.ndjson"),
+          "utf8",
+        ),
+      ).toBe(
+        readFileSync(
+          path.join(singleDir, "lab-log", "five-min-a-day-seed1.ndjson"),
+          "utf8",
+        ),
+      );
     } finally {
       rmSync(singleDir, { recursive: true, force: true });
       rmSync(poolDir, { recursive: true, force: true });
+    }
+  }, 30_000);
+
+  it("supports --until <buildingId>, rejects it with --ledger, writes NDJSON logs by default, and honors --no-log (#806)", async () => {
+    expect(parseLabArgs(["--until", "warehouse"])).toMatchObject({
+      kind: "run",
+      until: "warehouse",
+    });
+    expect(parseLabArgs(["--until", "notABuilding"]).kind).toBe("error");
+    expect(
+      parseLabArgs(["--ci", "--ledger", "check", "--until", "warehouse"]).kind,
+    ).toBe("error");
+
+    const logDir = mkdtempSync(path.join(tmpdir(), "lab-until-log-"));
+    const noLogDir = mkdtempSync(path.join(tmpdir(), "lab-until-nolog-"));
+    try {
+      const withLog = parseLabArgs([
+        "--policy",
+        "five-min-a-day",
+        "--seeds",
+        "1",
+        "--days",
+        "3",
+        "--until",
+        "lightTower",
+        "--jobs",
+        "1",
+        "--out",
+        logDir,
+      ]);
+      const withoutLog = parseLabArgs([
+        "--policy",
+        "five-min-a-day",
+        "--seeds",
+        "1",
+        "--days",
+        "1",
+        "--no-log",
+        "--jobs",
+        "1",
+        "--out",
+        noLogDir,
+      ]);
+      expect(withLog.kind).toBe("run");
+      expect(withoutLog.kind).toBe("run");
+      if (withLog.kind !== "run" || withoutLog.kind !== "run") {
+        return;
+      }
+      const res = await executeLab(withLog);
+      expect(res.markdown).toContain("## By era");
+      const ndjsonPath = path.join(
+        logDir,
+        "lab-log",
+        "five-min-a-day-seed1.ndjson",
+      );
+      const raw = readFileSync(ndjsonPath, "utf8");
+      const lines = raw.trim().split("\n");
+      const header = JSON.parse(lines[0] ?? "{}") as {
+        readonly type: string;
+        readonly v: number;
+        readonly until: string | null;
+      };
+      expect(header).toMatchObject({ type: "run", v: 1, until: "lightTower" });
+      expect(lines.length).toBeGreaterThan(2);
+
+      await executeLab(withoutLog);
+      expect(existsSync(path.join(noLogDir, "lab-log"))).toBe(false);
+    } finally {
+      rmSync(logDir, { recursive: true, force: true });
+      rmSync(noLogDir, { recursive: true, force: true });
     }
   }, 30_000);
 });

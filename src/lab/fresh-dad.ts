@@ -1450,21 +1450,26 @@ function savedSeconds(mountain: Mountain, priced: Priced): number {
   return saved > FRESH_DUST && saved * stone >= priced.cost ? saved : 0;
 }
 
-/** Plans one after another while each changes something; `onMove` hears each move before it applies. */
+/** Plans one after another while each changes something; `onMove` hears each move with before/after states. */
 export function playFresh(
   start: Mountain,
   now: number,
   habits: FreshHabits,
   hoardK: number,
-  onMove?: (before: Mountain, action: Action) => void,
+  onMove?: (before: Mountain, action: Action, after: Mountain) => void,
+  onBundleStart?: () => void,
 ): Mountain {
   let mountain = start;
   for (let count = 0; count < PLANS_A_SECOND; count += 1) {
     const plan = freshPlan(mountain, habits, hoardK);
+    if (plan.length > 0) {
+      onBundleStart?.();
+    }
     let next = mountain;
     for (const action of plan) {
-      onMove?.(next, action);
-      next = applyAction(next, action, now);
+      const prev = next;
+      next = applyAction(prev, action, now);
+      onMove?.(prev, action, next);
     }
     if (next === mountain) {
       break;

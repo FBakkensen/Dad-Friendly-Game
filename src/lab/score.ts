@@ -51,6 +51,19 @@ type Summary = {
   readonly waitToAffordSec: number;
 };
 
+export type CompactTableEntry = readonly [
+  id: string,
+  paybackSec: number | null,
+  affordable: boolean,
+];
+
+export type SpendTableSnapshot = {
+  readonly bestId: string;
+  readonly liveCount: number;
+  readonly close: readonly string[];
+  readonly table: readonly CompactTableEntry[];
+};
+
 const EMPTY: Summary = {
   liveCount: 0,
   affordableLive: 0,
@@ -59,7 +72,7 @@ const EMPTY: Summary = {
   waitToAffordSec: 0,
 };
 
-function actionId(action: Action): string {
+export function actionId(action: Action): string {
   switch (action.kind) {
     case "buyTier":
     case "buyUpgrade":
@@ -338,8 +351,75 @@ function viewOf(summary: Summary): DecisionSample["stretch"]["payback"] {
   };
 }
 
-/** One decision sample from the mountain the dad is looking at. */
-export function scoreDecision(input: ScoreInput): DecisionSample {
+function roundPayback(seconds: number): number | null {
+  return Number.isFinite(seconds) ? Math.round(seconds * 10) / 10 : null;
+}
+
+function comparePayback(left: Priced, right: Priced): number {
+  const leftFinite = Number.isFinite(left.paybackSec);
+  const rightFinite = Number.isFinite(right.paybackSec);
+  if (leftFinite && rightFinite) {
+    return left.paybackSec - right.paybackSec;
+  }
+  if (leftFinite) {
+    return -1;
+  }
+  return rightFinite ? 1 : 0;
+}
+
+function bestPaybackMove(moves: readonly Priced[]): Priced | undefined {
+  let best: Priced | undefined;
+  for (const move of moves) {
+    if (!Number.isFinite(move.paybackSec)) {
+      continue;
+    }
+    if (best === undefined || betterPayback(move, best)) {
+      best = move;
+    }
+  }
+  return best;
+}
+
+function compactTable(moves: readonly Priced[]): SpendTableSnapshot {
+  const best = bestPaybackMove(moves);
+  const ordered = [...moves].sort(comparePayback);
+  const ceiling = best === undefined ? -1 : best.paybackSec * LIVE_RATIO;
+  const close =
+    best === undefined
+      ? []
+      : ordered
+          .filter((move) => move.paybackSec <= ceiling)
+          .map((move) => move.id);
+  const table: CompactTableEntry[] = ordered.map((move) => [
+    move.id,
+    roundPayback(move.paybackSec),
+    move.affordable,
+  ]);
+  return {
+    bestId: best?.id ?? "",
+    liveCount: close.length,
+    close,
+    table,
+  };
+}
+
+/** Compact spend-table snapshot for NDJSON logging (scored once per bundle or minute, #806). */
+export function scoreSpendTable(
+  mountain: Mountain,
+  now: number,
+  context: ValueContext,
+  actions: readonly Action[],
+): SpendTableSnapshot {
+  return compactTable(
+    actions.map((action) => price(mountain, action, context, now)),
+  );
+}
+
+/** One decision sample plus its compact spend-table snapshot from a single pricing pass (#806). */
+export function scoreDecisionWithTable(input: ScoreInput): {
+  readonly sample: DecisionSample;
+  readonly table: SpendTableSnapshot;
+} {
   const actions =
     input.actions ?? listActions(input.mountain, input.now, input.trouble);
   const priced = actions.map((action) =>
@@ -361,23 +441,31 @@ export function scoreDecision(input: ScoreInput): DecisionSample {
   const stretchValue = byValue(stretchPriced);
   const rates = effectiveRates(input.mountain, input.now, input.trouble);
   return {
-    atMs: input.atMs,
-    liveCount: payback.liveCount,
-    affordableLive: payback.affordableLive,
-    bestId: payback.bestId,
-    bestKind: payback.bestKind,
-    waitToAffordSec: payback.waitToAffordSec,
-    crewPerSec: rates.exactCrewPerSecond,
-    pocket: input.mountain.stock.stones,
-    outputShare: outputShare(input.mountain, input.now, input.trouble),
-    line: lineView(rates.tierSpeed, rates.running),
-    optionKinds: optionKinds(actions),
-    stretchOptionKinds: optionKinds(stretchList),
-    nextPaybackRatio: nextPaybackRatio(priced),
-    stretch: {
-      payback: viewOf(stretchPayback),
-      value: viewOf(stretchValue),
-      nextPaybackRatio: nextPaybackRatio(stretchPriced),
+    table: compactTable(stretchPriced),
+    sample: {
+      atMs: input.atMs,
+      liveCount: payback.liveCount,
+      affordableLive: payback.affordableLive,
+      bestId: payback.bestId,
+      bestKind: payback.bestKind,
+      waitToAffordSec: payback.waitToAffordSec,
+      crewPerSec: rates.exactCrewPerSecond,
+      pocket: input.mountain.stock.stones,
+      outputShare: outputShare(input.mountain, input.now, input.trouble),
+      line: lineView(rates.tierSpeed, rates.running),
+      optionKinds: optionKinds(actions),
+      stretchOptionKinds: optionKinds(stretchList),
+      nextPaybackRatio: nextPaybackRatio(priced),
+      stretch: {
+        payback: viewOf(stretchPayback),
+        value: viewOf(stretchValue),
+        nextPaybackRatio: nextPaybackRatio(stretchPriced),
+      },
     },
   };
+}
+
+/** One decision sample from the mountain the dad is looking at. */
+export function scoreDecision(input: ScoreInput): DecisionSample {
+  return scoreDecisionWithTable(input).sample;
 }

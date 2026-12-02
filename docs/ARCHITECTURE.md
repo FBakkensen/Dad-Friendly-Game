@@ -66,7 +66,17 @@ page is the map, plus the rules that keep it that way.
    compares the run with the committed `docs/pacing-ledger.md` and fails on a
    difference, and `--ledger write` (`npm run lab:ledger`) writes it. The
    ledger is one of the lab's inputs (`LAB_ENTRIES`), so a changed ledger
-   runs the lab again. `economy/invariants.test.ts` (#555, fast-check, in the
+   runs the lab again. Since #806, `lab/run-log` collects compact per-minute
+   and bundle-scored buy records (serialized by `tools/strategy-lab.ts` to
+   gitignored `reports/lab-log/<policy>-seed<n>.ndjson`, skipped with
+   `--no-log`), `lab/eras` computes per-era measures (`horses`, `trucks`,
+   `factory`, `research`), the `horse-stretch` diagnostic window, and
+   sitting-aligned weak stretches rendered under `## By era`, `## Horse stretch`,
+   and `## Weak stretches` in `strategy-lab.md`/`.json`, `--until <buildingId>`
+   stops runs early at any building, and `npm run lab:compare`
+   (`tools/lab-compare.ts`) diffs factor experiments, saved report dirs, and
+   streamed NDJSON window slices (`--slice horse-stretch | era:<name> | days:<a>..<b>`).
+   `economy/invariants.test.ts` (#555, fast-check, in the
    `unit` project) plays random legal moves, live waits, trouble and time away
    from saves with a crew bought from a small to a large pocket and in a fresh mine (#654: orders, wagons and deliveries), and checks after each step that counts stay whole
    and finite, lifetime figures never fall, an upgrade or a promotion spends

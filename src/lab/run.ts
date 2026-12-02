@@ -26,6 +26,15 @@ export type PolicyRun = {
   readonly world: World;
 };
 
+export type RunMoveEvent = {
+  readonly before: Mountain;
+  readonly after: Mountain;
+  readonly action: Action;
+  readonly day: number;
+  readonly atMs: number;
+  readonly sitting: number;
+};
+
 export type RunOptions = {
   readonly policy: Policy;
   readonly seed: number;
@@ -35,6 +44,12 @@ export type RunOptions = {
   readonly mountain?: Mountain;
   /** Called at the end of each live second, after the dad's moves. */
   readonly observe?: (world: World) => void;
+  /** Called before each non-empty `freshPlan` bundle executes (#806). */
+  readonly onBundleStart?: () => void;
+  /** Called for every applied move inside `playFresh` (#806). */
+  readonly onMove?: (event: RunMoveEvent) => void;
+  /** Called after an away gap completes, with its duration in ms (#806). */
+  readonly onAway?: (world: World, awayMs: number) => void;
   /** Stop after the second or gap where this becomes true. */
   readonly until?: (world: World) => boolean;
 };
@@ -89,7 +104,7 @@ export function runPolicy(options: RunOptions): PolicyRun {
       if (spent()) {
         return { finishDay, buys, world };
       }
-      world = playSecond(world, policy, buys);
+      world = playSecond(world, policy, buys, session, options);
       live += 1;
       note();
       if (stop()) {
@@ -99,7 +114,9 @@ export function runPolicy(options: RunOptions): PolicyRun {
     if (spent()) {
       return { finishDay, buys, world };
     }
-    world = step(world, policy.schedule.gapMs(session, seed), "away");
+    const gapMs = policy.schedule.gapMs(session, seed);
+    world = step(world, gapMs, "away");
+    options.onAway?.(world, gapMs);
     note();
     if (stop() || runDone(world.mountain)) {
       break;
@@ -152,6 +169,8 @@ function playSecond(
   world: World,
   policy: Policy,
   buys: PolicyPurchase[],
+  sitting: number,
+  options: Pick<RunOptions, "onBundleStart" | "onMove">,
 ): World {
   const worked = liveSecond(world, policy.params);
   const day = dayNumber(worked.clock);
@@ -160,11 +179,20 @@ function playSecond(
     worked.clock,
     policy.fresh,
     policy.params.hoardK,
-    (before, action) => {
+    (before, action, after) => {
       if (isBuy(action)) {
         buys.push({ day, id: action.id, price: sticker(before, action) });
       }
+      options.onMove?.({
+        before,
+        after,
+        action,
+        day,
+        atMs: worked.clock,
+        sitting,
+      });
     },
+    options.onBundleStart,
   );
   return { ...worked, mountain: played };
 }
