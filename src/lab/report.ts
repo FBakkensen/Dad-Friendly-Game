@@ -108,6 +108,9 @@ export function renderReport(result: TournamentResult): string {
     ...timelineSection(result),
     ...listSection(result),
     ...stretchSection(result),
+    ...eraSection(result),
+    ...horseStretchSection(result),
+    ...weakStretchesSection(result),
     ...suggestionSection(result),
   ];
   return `${lines.join("\n").trim()}\n`;
@@ -143,6 +146,32 @@ export function reportJson(result: TournamentResult): unknown {
     deadStretches: result.deadStretches.map((stretch) => ({
       ...stretch,
       nextPaybackRatio: jsonNumber(stretch.nextPaybackRatio),
+    })),
+    eras: result.eras.map((row) => ({
+      ...row,
+      liveMedian: jsonNumber(row.liveMedian),
+      dominantShare: jsonNumber(row.dominantShare),
+      longestDeadStretch: jsonNumber(row.longestDeadStretch),
+      transportLimit: jsonNumber(row.transportLimit),
+      topSpendShare: jsonNumber(row.topSpendShare),
+    })),
+    horseStretch: result.horseStretch.map((row) => ({
+      ...row,
+      wagonStoneShare: jsonNumber(row.wagonStoneShare),
+      mineAheadOfCarryShare: jsonNumber(row.mineAheadOfCarryShare),
+      medianCarryToRock: jsonNumber(row.medianCarryToRock),
+    })),
+    weakStretches: result.weakStretches,
+    ledger: result.ledger.map((entry) => ({
+      policyId: entry.policyId,
+      seed: entry.seed,
+      finishDay: jsonNumber(entry.finishDay),
+      buildings: Object.fromEntries(
+        Object.entries(entry.buildings).map(([id, day]) => [
+          id,
+          jsonNumber(day),
+        ]),
+      ),
     })),
     suggestions: labSuggestions(result),
   };
@@ -373,6 +402,98 @@ function paybackText(ratio: number): string {
     return "no second buy";
   }
   return `${formatMeasure(ratio, "ratio")}×`;
+}
+
+function eraSection(result: TournamentResult): readonly string[] {
+  if (result.eras.length === 0) {
+    return [];
+  }
+  const lines = [
+    "## By era",
+    "",
+    "Report-only breakdown by progression era (`horses`, `trucks`, `factory`, `research`). Empty eras are omitted.",
+    "",
+    "| Policy | Era | Days | Live median | Dominant move | Dominant share | Dead stretch (h) | Never best | Transport limit | Top spend | Top spend share |",
+    "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+  ];
+  for (const row of result.eras) {
+    lines.push(
+      `| ${[
+        tableCell(row.label),
+        row.era,
+        formatMeasure(row.days, "days"),
+        formatMeasure(row.liveMedian, "options"),
+        tableCell(row.dominantId === "" ? "none" : row.dominantId),
+        formatMeasure(row.dominantShare, "share"),
+        formatMeasure(row.longestDeadStretch, "hours"),
+        tableCell(formatMeasure(row.typeEverBest, "kinds")),
+        formatMeasure(row.transportLimit, "share"),
+        tableCell(row.topSpendId === "" ? "none" : row.topSpendId),
+        formatMeasure(row.topSpendShare, "share"),
+      ].join(" | ")} |`,
+    );
+  }
+  lines.push("");
+  return lines;
+}
+
+function horseStretchSection(result: TournamentResult): readonly string[] {
+  if (result.horseStretch.length === 0) {
+    return [];
+  }
+  const lines = [
+    "## Horse stretch",
+    "",
+    "Report-only diagnostic window from the first live minute with horse-wagon stone price >= 250,000 until the first truck (or end of run).",
+    "",
+    "| Policy | Window (days) | Duration (days) | Wagon stone share | Mine ahead of carry | Median carry/rock | Buys |",
+    "| --- | --- | --- | --- | --- | --- | --- |",
+  ];
+  for (const row of result.horseStretch) {
+    lines.push(
+      `| ${[
+        tableCell(row.label),
+        `${formatMeasure(row.startDay, "days")}–${formatMeasure(row.endDay, "days")}`,
+        formatMeasure(row.days, "days"),
+        formatMeasure(row.wagonStoneShare, "share"),
+        formatMeasure(row.mineAheadOfCarryShare, "share"),
+        formatMeasure(row.medianCarryToRock, "ratio"),
+        String(row.buys),
+      ].join(" | ")} |`,
+    );
+  }
+  lines.push("");
+  return lines;
+}
+
+function weakStretchesSection(result: TournamentResult): readonly string[] {
+  if (result.weakStretches.length === 0) {
+    return [];
+  }
+  const lines = [
+    "## Weak stretches",
+    "",
+    "Report-only sitting-aligned ruts (>= 2 consecutive sittings and >= 4h): spend monoculture (>= 80% earn-time spend, >= 3 buys), choice collapse (<= 1 live option >= 80%), or pinned bottleneck (>= 85%).",
+    "",
+    "| Policy | Seed | Era | Kind | Subject | Days | Sittings | Share |",
+    "| --- | --- | --- | --- | --- | --- | --- | --- |",
+  ];
+  for (const stretch of result.weakStretches) {
+    lines.push(
+      `| ${[
+        tableCell(stretch.label),
+        String(stretch.seed),
+        stretch.era,
+        stretch.flagKind,
+        tableCell(stretch.subject),
+        `${formatMeasure(stretch.startDay, "days")}–${formatMeasure(stretch.endDay, "days")}`,
+        String(stretch.sittings),
+        formatMeasure(stretch.share, "share"),
+      ].join(" | ")} |`,
+    );
+  }
+  lines.push("");
+  return lines;
 }
 
 function suggestionSection(result: TournamentResult): readonly string[] {

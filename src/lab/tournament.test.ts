@@ -932,4 +932,109 @@ describe("openingView", () => {
       }),
     ).toBe(start + 1);
   });
+
+  it("renders By era, Horse stretch, and Weak stretches in Markdown and JSON when runs carry logs (#806)", () => {
+    const alpha = dad({ id: "alpha", label: "Alpha", kind: "casual" });
+    const s0 = decision({
+      atMs: 0,
+      bestId: "buyVehicle:horseWagon",
+      bestKind: "buyVehicle",
+      liveCount: 1,
+    });
+    const s1 = decision({
+      atMs: 5 * HOUR_MS,
+      bestId: "buyVehicle:horseWagon",
+      bestKind: "buyVehicle",
+      liveCount: 1,
+    });
+    const result = judge({
+      policies: [alpha],
+      measures: [liveMedian],
+      targets: [],
+      seeds: [1],
+      runs: [
+        {
+          policy: alpha,
+          seed: 1,
+          samples: [s0, s1],
+          log: {
+            horseStretch: {
+              startMs: 0,
+              endMs: 5 * HOUR_MS,
+              startDay: 0,
+              endDay: 0.208,
+              endedByTruck: false,
+            },
+            minutes: [
+              {
+                type: "minute",
+                atMs: 0,
+                day: 0,
+                sitting: 0,
+                era: "horses",
+                limit: "transport",
+                mineRockPerSec: 200,
+                carryPerSec: 80,
+                cityDeliverPerSec: 80,
+                spent: { stones: 300_000 },
+                spentBy: { "buyVehicle:horseWagon": { stones: 300_000 } },
+                bestId: "buyVehicle:horseWagon",
+                liveCount: 1,
+                close: ["buyVehicle:horseWagon"],
+                table: [["buyVehicle:horseWagon", 50, true]],
+              },
+              {
+                type: "minute",
+                atMs: 5 * HOUR_MS,
+                day: 0.208,
+                sitting: 1,
+                era: "horses",
+                limit: "transport",
+                mineRockPerSec: 200,
+                carryPerSec: 80,
+                cityDeliverPerSec: 80,
+                spent: {},
+                spentBy: {},
+                bestId: "buyVehicle:horseWagon",
+                liveCount: 1,
+                close: ["buyVehicle:horseWagon"],
+                table: [["buyVehicle:horseWagon", 50, true]],
+              },
+            ],
+            buys: [
+              {
+                type: "buy",
+                atMs: 0,
+                day: 0,
+                sitting: 0,
+                era: "horses",
+                bundleId: 1,
+                actionId: "buyVehicle:horseWagon",
+                kind: "buyVehicle",
+                deducted: { stones: 300_000 },
+                stickerPrice: { stones: 300_000 },
+                earnSec: 400,
+                bestId: "buyVehicle:horseWagon",
+                close: ["buyVehicle:horseWagon"],
+              },
+            ],
+          },
+        },
+      ],
+    });
+    const md = renderReport(result);
+    expect(md).toContain("## By era");
+    expect(md).toContain("## Horse stretch");
+    expect(md).toContain("## Weak stretches");
+    const json = reportJson(result) as {
+      readonly eras: readonly unknown[];
+      readonly horseStretch: readonly unknown[];
+      readonly weakStretches: readonly unknown[];
+      readonly ledger: readonly unknown[];
+    };
+    expect(json.eras).toHaveLength(1);
+    expect(json.horseStretch).toHaveLength(1);
+    expect(json.weakStretches.length).toBeGreaterThanOrEqual(2);
+    expect(Array.isArray(json.ledger)).toBe(true);
+  });
 });

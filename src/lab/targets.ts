@@ -288,3 +288,21 @@ export function meetsTarget(target: Target, actual: number): boolean {
   const [low, high] = target.value;
   return actual >= low && actual <= high;
 }
+
+/**
+ * Report-only diagnostic constants for Sliver 2 (#806): horse-stretch window,
+ * sitting-aligned rut finder thresholds, and compact NDJSON rounding scales.
+ * None of these are guardrails (`TARGETS` above is untouched).
+ */
+export const HORSE_STRETCH_WAGON_MIN_STONES = 250_000;
+export const RUT_MIN_SITTINGS = 2;
+export const RUT_MIN_HOURS_MS = 4 * HOUR_MS;
+export const RUT_MONOCULTURE_SHARE = 0.8;
+export const RUT_MONOCULTURE_MIN_BUYS = 3;
+export const RUT_COLLAPSE_SHARE = 0.8;
+export const RUT_BOTTLENECK_SHARE = 0.85;
+export const LOG_ROUND_1 = 10;
+export const LOG_ROUND_2 = 100;
+export const LOG_ROUND_3 = 1000;
+export const LOG_EPSILON = 1e-6;
+export const COMPARE_LESS = -1;

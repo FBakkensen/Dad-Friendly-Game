@@ -1,4 +1,13 @@
 import { actionsOnTable } from "./decide";
+import {
+  aggregatePolicyEras,
+  aggregatePolicyHorseStretch,
+  findWeakStretches,
+  summarizeHorseStretch,
+  type PolicyEraRow,
+  type PolicyHorseStretchRow,
+  type WeakStretch,
+} from "./eras";
 import { readFinishDay } from "./measures/finishDay";
 import {
   type DecisionSample,
@@ -10,6 +19,7 @@ import {
 import { valueContext, type Policy } from "./policy";
 import { createLedgerLog, type LedgerEntry } from "./ledger";
 import { createRevealLog, type RevealEvent } from "./reveal";
+import { createRunLogCollector, type RunLogData } from "./run-log";
 import {
   createMachineBuyLog,
   createSittingClock,
@@ -30,7 +40,7 @@ import { cageGap, freshView, shareTaps, workerTaps } from "./fresh-view";
 import { nightRecord, type NightRecord } from "./nights";
 import type { World } from "./world";
 import { runPolicy } from "./run";
-import { scoreDecision } from "./score";
+import { scoreDecision, scoreDecisionWithTable } from "./score";
 import { mean, median } from "./stats";
 import { deadStretches, type Stretch } from "./stretch";
 import { applyScope } from "./scope";
@@ -55,6 +65,8 @@ export type TournamentInput = {
   readonly targets: readonly Target[];
   readonly seeds: readonly number[];
   readonly days: number;
+  /** Optional early-stop predicate (e.g. `--until <buildingId>`, #806). */
+  readonly until?: (world: World) => boolean;
 };
 
 export type PolicySeedRun = {
@@ -63,6 +75,8 @@ export type PolicySeedRun = {
   readonly samples: readonly DecisionSample[];
   /** The run's pacing ledger row (#554). Tests that hand in samples leave it out. */
   readonly ledger?: LedgerEntry;
+  /** Whole-run compact minute/buy log (#806). Synthetic tests leave it out. */
+  readonly log?: RunLogData;
 };
 
 type Column = {
@@ -132,6 +146,13 @@ export type DeadStretchNote = {
   readonly nextPaybackRatio: number;
 };
 
+type RunLogEntry = {
+  readonly policyId: string;
+  readonly seed: number;
+  readonly finishDay: number | undefined;
+  readonly log: RunLogData;
+};
+
 export type TournamentResult = {
   readonly seeds: readonly number[];
   readonly days: number;
@@ -143,6 +164,14 @@ export type TournamentResult = {
   readonly deadStretches: readonly DeadStretchNote[];
   /** The pacing ledger (#554): one row per run that carries one. */
   readonly ledger: readonly LedgerEntry[];
+  /** Per-era summaries across seeds for each policy (#806). */
+  readonly eras: readonly PolicyEraRow[];
+  /** Named `horse-stretch` summaries across seeds for each policy (#806). */
+  readonly horseStretch: readonly PolicyHorseStretchRow[];
+  /** Sitting-aligned weak stretches / ruts detected per run (#806). */
+  readonly weakStretches: readonly WeakStretch[];
+  /** Compact whole-run logs for disk serialization by `tools/strategy-lab.ts` (#806). */
+  readonly runLogs: readonly RunLogEntry[];
 };
 
 export type JudgedInput = TournamentInput & {
@@ -181,12 +210,13 @@ export function ownedCount(mountain: Mountain): number {
 
 /**
  * One policy on one seed, sampled every play-minute, with the finish day
- * stamped on, and its pacing ledger row.
+ * stamped on, its pacing ledger row, and its compact whole-run log (#806).
  */
 export function samplePolicy(
   policy: Policy,
   seed: number,
   days: number,
+  options?: { readonly until?: (world: World) => boolean },
 ): PolicySeedRun {
   const samples: DecisionSample[] = [];
   let live = 0;
@@ -201,12 +231,21 @@ export function samplePolicy(
   const sittingLog = createSittingLog();
   const ledger = createLedgerLog();
   const context = valueContext(policy.params);
+  const runLog = createRunLogCollector(context);
+  let runSitting = 0;
   let ownedBefore = 0;
   let before: Mountain | undefined;
   const run = runPolicy({
     policy,
     seed,
     maxDays: days,
+    onBundleStart: runLog.onBundleStart,
+    onMove: runLog.onMove,
+    onAway(_world, awayMs) {
+      runSitting += 1;
+      runLog.onAway(awayMs);
+    },
+    ...(options?.until === undefined ? {} : { until: options.until }),
     observe(world) {
       if (world.clock - lastClock === MS_PER_SECOND) {
         liveSec += 1;
@@ -261,17 +300,26 @@ export function samplePolicy(
           trouble,
         );
         const ownedNow = ownedCount(world.mountain);
+        const fresh = freshView(world.mountain);
+        const scored = scoreDecisionWithTable({
+          mountain: world.mountain,
+          now: world.clock,
+          context,
+          atMs: world.clock,
+          stretchActions,
+          ...(trouble === undefined ? {} : { trouble }),
+        });
         samples.push({
           boughtSince: ownedNow > ownedBefore,
-          fresh: freshView(world.mountain),
-          ...scoreDecision({
-            mountain: world.mountain,
-            now: world.clock,
-            context,
-            atMs: world.clock,
-            stretchActions,
-            ...(trouble === undefined ? {} : { trouble }),
-          }),
+          fresh,
+          ...scored.sample,
+        });
+        runLog.onMinute({
+          mountain: world.mountain,
+          atMs: world.clock,
+          sitting: runSitting,
+          fresh,
+          table: scored.table,
         });
         ownedBefore = ownedNow;
         attach(samples, pending, pendingBuys);
@@ -299,6 +347,7 @@ export function samplePolicy(
       researchLabDay: entry.buildings.researchLab,
     }),
     ledger: entry,
+    log: runLog.finish(),
   };
 }
 
@@ -379,12 +428,49 @@ export function openingView(
 /** Every policy, every seed. The measures and targets decide the columns and the pass/fail. */
 export function runTournament(input: TournamentInput): TournamentResult {
   const runs: PolicySeedRun[] = [];
+  const sampleOptions =
+    input.until === undefined ? undefined : { until: input.until };
   for (const policy of input.policies) {
     for (const seed of input.seeds) {
-      runs.push(samplePolicy(policy, seed, input.days));
+      runs.push(samplePolicy(policy, seed, input.days, sampleOptions));
     }
   }
   return judgeTournament({ ...input, runs });
+}
+
+function diagnosticsFor(
+  policies: readonly Policy[],
+  grouped: ReadonlyMap<string, readonly PolicySeedRun[]>,
+): Pick<TournamentResult, "eras" | "horseStretch" | "weakStretches"> {
+  const eras: PolicyEraRow[] = [];
+  const horseStretch: PolicyHorseStretchRow[] = [];
+  const weakStretches: WeakStretch[] = [];
+  for (const policy of policies) {
+    const runs = (grouped.get(policy.id) ?? []).filter(
+      (run): run is PolicySeedRun & { readonly log: RunLogData } =>
+        run.log !== undefined,
+    );
+    if (runs.length === 0) {
+      continue;
+    }
+    eras.push(...aggregatePolicyEras(policy, runs));
+    const horse = aggregatePolicyHorseStretch(
+      policy,
+      runs.map((run) => summarizeHorseStretch(run.log)),
+    );
+    if (horse !== undefined) {
+      horseStretch.push(horse);
+    }
+    for (const run of runs) {
+      weakStretches.push(
+        ...findWeakStretches(
+          { policyId: policy.id, label: policy.label, seed: run.seed },
+          run.log,
+        ),
+      );
+    }
+  }
+  return { eras, horseStretch, weakStretches };
 }
 
 /**
@@ -403,6 +489,7 @@ export function judgeTournament(input: JudgedInput): TournamentResult {
   const rows = input.policies.map((policy) =>
     rowFor(policy, grouped.get(policy.id) ?? [], input, context, finishes),
   );
+  const diagnostics = diagnosticsFor(input.policies, grouped);
   return {
     seeds: input.seeds,
     days: input.days,
@@ -419,6 +506,19 @@ export function judgeTournament(input: JudgedInput): TournamentResult {
     deadStretches: stretchesFor(input, grouped),
     ledger: input.runs.flatMap((run) =>
       run.ledger === undefined ? [] : [run.ledger],
+    ),
+    ...diagnostics,
+    runLogs: input.runs.flatMap((run) =>
+      run.log === undefined
+        ? []
+        : [
+            {
+              policyId: run.policy.id,
+              seed: run.seed,
+              finishDay: run.ledger?.finishDay,
+              log: run.log,
+            },
+          ],
     ),
   };
 }
