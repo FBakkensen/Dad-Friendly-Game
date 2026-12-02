@@ -805,6 +805,9 @@ export async function summarizeSliceDir(
   policyIds: readonly string[] = [],
 ): Promise<SliceSummary> {
   const files = resolveLogFiles(dir, policyIds);
+  if (files.length === 0) {
+    throw new Error(`No .ndjson logs found in ${dir} (run without --no-log).`);
+  }
   let minutes = 0;
   let buys = 0;
   let totalDeductedStones = 0;
@@ -1056,6 +1059,14 @@ function assertComparableUntil(
   );
 }
 
+function readOptionalReportUntil(dir: string): string | undefined {
+  const file = path.join(path.resolve(dir), "strategy-lab.json");
+  if (!existsSync(file)) {
+    return undefined;
+  }
+  return (JSON.parse(readFileSync(file, "utf8")) as StoredReportJson).until;
+}
+
 /** Executes one `lab:compare` command and returns formatted output (#806). */
 export async function executeCompare(
   args: Exclude<CompareArgs, { kind: "help" | "error" }>,
@@ -1083,22 +1094,25 @@ export async function executeCompare(
         ? `${JSON.stringify(summary, null, 2)}\n`
         : renderSliceMarkdown(summary);
     }
+    const baseDir = args.baseDir ?? "";
+    const headDir = args.headDir ?? "";
+    assertComparableUntil(
+      readOptionalReportUntil(baseDir),
+      readOptionalReportUntil(headDir),
+      baseDir,
+      headDir,
+    );
     const base = await summarizeSliceDir(
-      path.resolve(args.baseDir ?? ""),
+      path.resolve(baseDir),
       args.slice,
       args.policyIds,
     );
     const head = await summarizeSliceDir(
-      path.resolve(args.headDir ?? ""),
+      path.resolve(headDir),
       args.slice,
       args.policyIds,
     );
-    assertComparableUntil(
-      base.until,
-      head.until,
-      args.baseDir ?? "",
-      args.headDir ?? "",
-    );
+    assertComparableUntil(base.until, head.until, baseDir, headDir);
     return args.json
       ? `${JSON.stringify({ base, head }, null, 2)}\n`
       : renderSliceDiffMarkdown(base, head);

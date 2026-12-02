@@ -423,6 +423,47 @@ describe("compareReports and saved-dir / slice modes (#806)", () => {
         rmSync(untilDir, { recursive: true, force: true });
       }
 
+      // Mode 3 refuses JSON-only (--no-log) until dirs and dirs without .ndjson logs.
+      const noLogUntilDir = mkdtempSync(
+        path.join(tmpdir(), "lab-compare-nolog-until-"),
+      );
+      const noLogFullDir = mkdtempSync(
+        path.join(tmpdir(), "lab-compare-nolog-full-"),
+      );
+      try {
+        writeFileSync(
+          path.join(noLogUntilDir, "strategy-lab.json"),
+          JSON.stringify({ ...baseReport, until: "warehouse" }),
+        );
+        writeFileSync(
+          path.join(noLogFullDir, "strategy-lab.json"),
+          JSON.stringify(baseReport),
+        );
+        await expect(
+          executeCompare({
+            kind: "slice",
+            slice: { kind: "era", era: "research" },
+            baseDir,
+            headDir: noLogUntilDir,
+            policyIds: [],
+            json: false,
+          }),
+        ).rejects.toThrow(/stopped early at warehouse; not comparable/i);
+        await expect(
+          executeCompare({
+            kind: "slice",
+            slice: { kind: "era", era: "horses" },
+            baseDir,
+            headDir: noLogFullDir,
+            policyIds: [],
+            json: false,
+          }),
+        ).rejects.toThrow(/No \.ndjson logs found/);
+      } finally {
+        rmSync(noLogUntilDir, { recursive: true, force: true });
+        rmSync(noLogFullDir, { recursive: true, force: true });
+      }
+
       // Mode 3: --slice --in (JSON)
       const sliceJson = JSON.parse(
         await executeCompare({
