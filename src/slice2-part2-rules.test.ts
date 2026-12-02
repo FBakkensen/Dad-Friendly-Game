@@ -1037,8 +1037,23 @@ describe("Part 2 transport runs and Factory input distribution (#771)", () => {
           cart: 12,
           drill: 8,
           borer: 3,
+          // Matches cages.assigned (2 + 3 + 3 = 8) so hoist ownership is valid.
           hoist: 8,
           machine: 2,
+        },
+        mineLevels: {
+          granite: {
+            machines: { cart: 4, drill: 3, borer: 1, train: 0 },
+            piles: { face: 0, shaft: 0, saw: 0 },
+          },
+          crystal: {
+            machines: { cart: 3, drill: 2, borer: 1, train: 0 },
+            piles: { face: 0, shaft: 0, saw: 0 },
+          },
+        },
+        cages: {
+          assigned: { topsoil: 2, granite: 3, crystal: 3 },
+          trips: {},
         },
         makers: {
           kiln: 3,
@@ -1072,6 +1087,13 @@ describe("Part 2 transport runs and Factory input distribution (#771)", () => {
           parts: 0,
         },
         pithead: { topsoil: 200, granite: 200, crystal: 200 },
+        makerBuffers: {
+          kiln: { topsoilRock: 100 },
+          saw: { graniteRock: 100 },
+          glassworks: { crystalRock: 100, stones: 100 },
+          partsPress: { brick: 100, cutStone: 100 },
+          precisionAssembly: { brick: 100, cutStone: 100, glass: 100 },
+        },
         factoryOutput: { parts: 0 },
       };
       m = startResearch(m, "heavyCouplings");

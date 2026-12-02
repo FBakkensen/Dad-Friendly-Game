@@ -24,20 +24,15 @@ import { performance } from "node:perf_hooks";
 import { constants } from "node:os";
 import { fileURLToPath } from "node:url";
 import {
-  APP_ENTRIES,
   GATE_DIR,
-  JOURNEYS_DIR,
   LAB_DIRS,
   LAB_ENTRIES,
-  RULES_ENTRIES,
-  SIM_DIRS,
   USAGE,
-  VISUAL_ENTRIES,
   deletedPathsAffect,
   economyChanged,
   exitCode,
   gateSteps,
-  importClosure,
+  labClosure,
   logTail,
   nextMoves,
   parseArgs,
@@ -46,7 +41,9 @@ import {
   recordMove,
   reuseInputs,
   reusedOutcome,
+  simClosure,
   simRunReason,
+  stepClosure,
   summaryLine,
   totalLine,
 } from "../src/gate.ts";
@@ -107,94 +104,12 @@ function walkFiles(dir, match) {
   return found;
 }
 
-/** Discovered non-test TypeScript modules under `dirs`. */
-function discoveredIn(dirs) {
-  return dirs.flatMap((dir) =>
-    existsSync(dir)
-      ? readdirSync(dir)
-          .filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts"))
-          .map((name) => `${dir}/${name}`)
-      : [],
-  );
-}
-
-/** Every file the strategy lab runs: its command, loader, policies and measures. */
-function labClosure() {
-  return importClosure([...LAB_ENTRIES, ...discoveredIn(LAB_DIRS)], read);
-}
-
-/** Every file the `sim` project runs: every `*.sim.test.ts`, its imports, fixtures, and Vitest config. */
-function simClosure() {
-  const tests = [
-    ...walkFiles("src", (name) => name.endsWith(".sim.test.ts")),
-    ...walkFiles("tools", (name) => name.endsWith(".sim.test.ts")),
-  ];
-  return importClosure(
-    [
-      ...tests,
-      ...discoveredIn([...LAB_DIRS, ...SIM_DIRS]),
-      "vite.config.ts",
-      "package.json",
-    ],
-    read,
-  );
-}
-
-/** Every file the Firestore emulator `rules` step runs (#813). */
-function rulesClosure() {
-  const tests = [
-    ...walkFiles("rules-test", (name) => name.endsWith(".test.ts")),
-    ...walkFiles("tools", (name) => name.endsWith(".emulator.test.ts")),
-  ];
-  return importClosure([...RULES_ENTRIES, ...tests], read);
-}
-
-/** Every file in the phone app bundle: HTML, entry closure, styles, source assets, and public assets (#813). */
-function appClosure() {
-  return new Set([
-    ...importClosure(APP_ENTRIES, read),
-    ...walkFiles("src", (name) => name.endsWith(".css")),
-    ...walkFiles("src/assets", () => true),
-    ...walkFiles("public", () => true),
-  ]);
-}
-
-/** Phone app bundle plus the visual-check harness and sections (#813). */
-function visualClosure() {
-  return new Set([...appClosure(), ...importClosure(VISUAL_ENTRIES, read)]);
-}
-
-/** Phone app bundle plus Playwright gameplay journeys and helpers (#813). */
-function journeysClosure() {
-  return new Set([
-    ...appClosure(),
-    ...importClosure(
-      walkFiles(JOURNEYS_DIR, () => true),
-      read,
-    ),
-  ]);
-}
-
-function stepClosure(step) {
-  switch (step.name) {
-    case "rules":
-      return rulesClosure();
-    case "visual":
-      return visualClosure();
-    case "journeys":
-      return journeysClosure();
-    case "sim":
-      return simClosure();
-    case "lab":
-      return labClosure();
-    default:
-      throw new Error(`No reuse closure for step ${step.name}`);
-  }
-}
+const listDir = (dir) => (existsSync(dir) ? readdirSync(dir) : []);
+const closureIo = { read, walk: walkFiles, listDir };
 
 // Only the full tier asks whether this branch touches code the sims or lab run.
-const closure = tier === "full" ? labClosure() : new Set();
-const sims = tier === "full" ? simClosure() : new Set();
+const closure = tier === "full" ? labClosure(closureIo) : new Set();
+const sims = tier === "full" ? simClosure(closureIo) : new Set();
 const touched = touchedSinceMain();
 const deleted = tier === "full" ? deletedSinceMain() : [];
 const allChanged = [...changed, ...touched];
@@ -353,7 +268,9 @@ for (;;) {
   }
   let reusedNow = 0;
   for (const step of start) {
-    const key = step.reusable ? reuseKey(step, stepClosure(step)) : undefined;
+    const key = step.reusable
+      ? reuseKey(step, stepClosure(step.name, closureIo))
+      : undefined;
     const reused =
       key === undefined
         ? undefined
@@ -371,7 +288,7 @@ for (;;) {
       const move = recordMove({
         passed: outcomes.get(step.name)?.kind === "passed",
         before: key,
-        after: reuseKey(step, stepClosure(step)),
+        after: reuseKey(step, stepClosure(step.name, closureIo)),
       });
       if (move === "write") {
         mkdirSync(REUSE, { recursive: true });

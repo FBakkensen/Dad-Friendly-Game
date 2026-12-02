@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  type ClosureIo,
   type Outcome,
   type Step,
   APP_ENTRIES,
@@ -11,6 +12,7 @@ import {
   importClosure,
   JOURNEYS_DIR,
   LAB_ENTRIES,
+  labClosure,
   logTail,
   parsePass,
   recordMove,
@@ -23,8 +25,10 @@ import {
   planTier,
   SIM_DIRS,
   SIM_TRIGGERS,
+  simClosure,
   simRunReason,
   splitGitPaths,
+  stepClosure,
   summaryLine,
   totalLine,
   touchedFiles,
@@ -921,5 +925,178 @@ describe("reuse closure entries (#813)", () => {
       "src/main.ts",
       "src/theme.css",
     ]);
+  });
+
+  function fakeTree(files: Readonly<Record<string, string>>): ClosureIo {
+    const paths = Object.keys(files);
+    return {
+      read: (path) => files[path],
+      walk: (dir, match) =>
+        paths.filter((path) => {
+          if (!path.startsWith(`${dir}/`)) return false;
+          const name = path.slice(path.lastIndexOf("/") + 1);
+          return match(name);
+        }),
+      listDir: (dir) =>
+        paths
+          .filter((path) => path.startsWith(`${dir}/`))
+          .map((path) => path.slice(dir.length + 1))
+          .filter((rest) => !rest.includes("/")),
+    };
+  }
+
+  it("builds complete closures for rules, visual, journeys, sim, and lab, and throws on unknown steps", () => {
+    const baseFiles: Record<string, string> = {
+      // rules
+      "firestore.rules": "rules_version = '2';",
+      "firebase.json": "{}",
+      ".firebaserc": "{}",
+      "scripts/test-rules.mjs": "",
+      "tools/field-log.ts": 'import "../src/save-format";',
+      "src/save-format.ts": "export const v = 11;",
+      "rules-test/vitest.config.ts": "",
+      "tools/vitest.config.ts": "",
+      "rules-test/saves.test.ts": 'import "./helper";',
+      "rules-test/helper.ts": "export const h = 1;",
+      "tools/field-log.emulator.test.ts": 'import "./field-log";',
+      // app + visual + journeys
+      "index.html": "<html></html>",
+      "src/main.ts": 'import "./board";',
+      "src/board.ts": "export const b = 1;",
+      "src/board.css": "body {}",
+      "src/assets/font.woff2": "binary",
+      "public/art/hero.png": "png",
+      "vite.config.ts": "export default {};",
+      "tsconfig.json": "{}",
+      "package.json": "{}",
+      "scripts/visual-check.mjs": 'import "./visual/kit.mjs";',
+      "scripts/visual/kit.mjs": "export const k = 1;",
+      "tools/journeys/evening.journey.ts": 'import "./player";',
+      "tools/journeys/player.ts": 'import "../browser/fixtures";',
+      "tools/browser/fixtures.ts": "export const f = 1;",
+      // sim + lab
+      "tools/strategy-lab.ts": 'import "./lab-worker";',
+      "tools/lab-worker.ts": "export const w = 1;",
+      "tools/lab-register.mjs": "",
+      "tools/lab-hooks.mjs": "",
+      "docs/pacing-ledger.md": "# ledger",
+      "src/lab/fresh-policies/dad.ts": "export const p = 1;",
+      "src/lab/fresh-policies/dad.test.ts": "ignored",
+      "src/lab/measures/speed.ts": "export const m = 1;",
+      "src/lab/fixtures/extra/one.ts": "export const e = 1;",
+      "src/lab/fixtures/measures/two.ts": "export const m2 = 2;",
+      "src/economy.sim.test.ts": 'import "./board";',
+      "tools/extra.sim.test.ts": 'import "./lab-worker";',
+      // unrelated file
+      "docs/notes.md": "ignored",
+    };
+    const io = fakeTree(baseFiles);
+
+    const rules = stepClosure("rules", io);
+    expect([...rules]).toEqual(
+      expect.arrayContaining([
+        "firestore.rules",
+        ".firebaserc",
+        "tools/field-log.ts",
+        "src/save-format.ts",
+        "rules-test/saves.test.ts",
+        "rules-test/helper.ts",
+        "tools/field-log.emulator.test.ts",
+      ]),
+    );
+    expect(rules.has("docs/notes.md")).toBe(false);
+
+    const visual = stepClosure("visual", io);
+    expect([...visual]).toEqual(
+      expect.arrayContaining([
+        "index.html",
+        "src/main.ts",
+        "src/board.ts",
+        "src/board.css",
+        "src/assets/font.woff2",
+        "public/art/hero.png",
+        "scripts/visual-check.mjs",
+        "scripts/visual/kit.mjs",
+      ]),
+    );
+    expect(visual.has("tools/journeys/evening.journey.ts")).toBe(false);
+
+    const journeys = stepClosure("journeys", io);
+    expect([...journeys]).toEqual(
+      expect.arrayContaining([
+        "index.html",
+        "src/board.ts",
+        "src/assets/font.woff2",
+        "public/art/hero.png",
+        "tools/journeys/evening.journey.ts",
+        "tools/journeys/player.ts",
+        "tools/browser/fixtures.ts",
+      ]),
+    );
+    expect(journeys.has("scripts/visual/kit.mjs")).toBe(false);
+
+    const sim = stepClosure("sim", io);
+    expect([...sim]).toEqual([...simClosure(io)]);
+    expect([...sim]).toEqual(
+      expect.arrayContaining([
+        "src/economy.sim.test.ts",
+        "tools/extra.sim.test.ts",
+        "src/board.ts",
+        "src/lab/fresh-policies/dad.ts",
+        "src/lab/measures/speed.ts",
+        "src/lab/fixtures/extra/one.ts",
+        "src/lab/fixtures/measures/two.ts",
+        "vite.config.ts",
+        "package.json",
+      ]),
+    );
+    expect(sim.has("src/lab/fresh-policies/dad.test.ts")).toBe(false);
+
+    const lab = stepClosure("lab", io);
+    expect([...lab]).toEqual([...labClosure(io)]);
+    expect([...lab]).toEqual(
+      expect.arrayContaining([
+        "tools/strategy-lab.ts",
+        "tools/lab-worker.ts",
+        "docs/pacing-ledger.md",
+        "src/lab/fresh-policies/dad.ts",
+        "src/lab/measures/speed.ts",
+      ]),
+    );
+    expect(lab.has("src/lab/fresh-policies/dad.test.ts")).toBe(false);
+
+    // Adding a file to each input class grows its corresponding closure.
+    const withNewAsset = fakeTree({
+      ...baseFiles,
+      "src/assets/icon.png": "new-png",
+      "scripts/visual/extra.mjs": "export const x = 1;",
+      "scripts/visual-check.mjs":
+        'import "./visual/kit.mjs";\nimport "./visual/extra.mjs";',
+      "tools/journeys/extra.ts": "export const j = 1;",
+      "rules-test/new.test.ts": "",
+      "tools/new.emulator.test.ts": "",
+    });
+    expect(stepClosure("visual", withNewAsset).has("src/assets/icon.png")).toBe(
+      true,
+    );
+    expect(
+      stepClosure("visual", withNewAsset).has("scripts/visual/extra.mjs"),
+    ).toBe(true);
+    expect(
+      stepClosure("journeys", withNewAsset).has("src/assets/icon.png"),
+    ).toBe(true);
+    expect(
+      stepClosure("journeys", withNewAsset).has("tools/journeys/extra.ts"),
+    ).toBe(true);
+    expect(
+      stepClosure("rules", withNewAsset).has("rules-test/new.test.ts"),
+    ).toBe(true);
+    expect(
+      stepClosure("rules", withNewAsset).has("tools/new.emulator.test.ts"),
+    ).toBe(true);
+
+    expect(() => stepClosure("unknown", io)).toThrow(
+      "No reuse closure for step unknown",
+    );
   });
 });

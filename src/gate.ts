@@ -289,6 +289,111 @@ export function importClosure(
   return seen;
 }
 
+/** Filesystem hooks for building a reusable step's input closure (#813). */
+export interface ClosureIo {
+  readonly read: (path: string) => string | undefined;
+  readonly walk: (
+    dir: string,
+    match: (name: string) => boolean,
+  ) => readonly string[];
+  readonly listDir: (dir: string) => readonly string[];
+}
+
+function discoveredIn(
+  dirs: readonly string[],
+  listDir: ClosureIo["listDir"],
+): readonly string[] {
+  return dirs.flatMap((dir) =>
+    listDir(dir)
+      .filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts"))
+      .map((name) => `${dir}/${name}`),
+  );
+}
+
+/** Every file the strategy lab runs: its command, loader, policies and measures. */
+export function labClosure(io: ClosureIo): ReadonlySet<string> {
+  return importClosure(
+    [...LAB_ENTRIES, ...discoveredIn(LAB_DIRS, io.listDir)],
+    io.read,
+  );
+}
+
+/** Every file the `sim` project runs: every `*.sim.test.ts`, its imports, fixtures, and config. */
+export function simClosure(io: ClosureIo): ReadonlySet<string> {
+  const tests = [
+    ...io.walk("src", (name) => name.endsWith(".sim.test.ts")),
+    ...io.walk("tools", (name) => name.endsWith(".sim.test.ts")),
+  ];
+  return importClosure(
+    [
+      ...tests,
+      ...discoveredIn([...LAB_DIRS, ...SIM_DIRS], io.listDir),
+      "vite.config.ts",
+      "package.json",
+    ],
+    io.read,
+  );
+}
+
+/** Every file the Firestore emulator `rules` step runs (#813). */
+function rulesClosure(io: ClosureIo): ReadonlySet<string> {
+  const tests = [
+    ...io.walk("rules-test", (name) => name.endsWith(".test.ts")),
+    ...io.walk("tools", (name) => name.endsWith(".emulator.test.ts")),
+  ];
+  return importClosure([...RULES_ENTRIES, ...tests], io.read);
+}
+
+/** Every file in the phone app bundle: HTML, entry closure, styles, source assets, and public assets (#813). */
+function appClosure(io: ClosureIo): ReadonlySet<string> {
+  return new Set([
+    ...importClosure(APP_ENTRIES, io.read),
+    ...io.walk("src", (name) => name.endsWith(".css")),
+    ...io.walk("src/assets", () => true),
+    ...io.walk("public", () => true),
+  ]);
+}
+
+/** Phone app bundle plus the visual-check harness and sections (#813). */
+function visualClosure(io: ClosureIo): ReadonlySet<string> {
+  return new Set([
+    ...appClosure(io),
+    ...importClosure(VISUAL_ENTRIES, io.read),
+  ]);
+}
+
+/** Phone app bundle plus Playwright gameplay journeys and helpers (#813). */
+function journeysClosure(io: ClosureIo): ReadonlySet<string> {
+  return new Set([
+    ...appClosure(io),
+    ...importClosure(
+      io.walk(JOURNEYS_DIR, () => true),
+      io.read,
+    ),
+  ]);
+}
+
+/** Every repo-relative file a reusable gate step depends on (#813). */
+export function stepClosure(
+  stepName: string,
+  io: ClosureIo,
+): ReadonlySet<string> {
+  switch (stepName) {
+    case "rules":
+      return rulesClosure(io);
+    case "visual":
+      return visualClosure(io);
+    case "journeys":
+      return journeysClosure(io);
+    case "sim":
+      return simClosure(io);
+    case "lab":
+      return labClosure(io);
+    default:
+      throw new Error(`No reuse closure for step ${stepName}`);
+  }
+}
+
 /** True when a changed file is one the strategy lab runs. */
 export function economyChanged(
   changed: readonly string[],
