@@ -260,6 +260,49 @@ describe("strategy lab command", () => {
     expect(result.stdout).toContain("--seeds");
     expect(result.stdout).toContain("--ci");
     expect(result.stdout).toContain("--policy");
+    expect(result.stdout).toContain("--jobs");
     expect(result.stdout).toContain("strategy-lab.md");
   });
+
+  it("parses --jobs and produces byte-identical reports for 1 vs 2 workers (#813)", async () => {
+    expect(parseLabArgs(["--jobs", "2"])).toMatchObject({
+      kind: "run",
+      jobs: 2,
+    });
+    expect(parseLabArgs(["--jobs", "0"]).kind).toBe("error");
+    expect(parseLabArgs(["--jobs"]).kind).toBe("error");
+
+    const singleDir = mkdtempSync(path.join(tmpdir(), "lab-single-"));
+    const poolDir = mkdtempSync(path.join(tmpdir(), "lab-pool-"));
+    const common = [
+      "--policy",
+      "five-min-a-day",
+      "--policy",
+      "checkin-4x2",
+      "--seeds",
+      "2",
+      "--days",
+      "1",
+    ];
+    const singleArgs = parseLabArgs([
+      ...common,
+      "--jobs",
+      "1",
+      "--out",
+      singleDir,
+    ]);
+    const poolArgs = parseLabArgs([...common, "--jobs", "2", "--out", poolDir]);
+    expect(singleArgs.kind).toBe("run");
+    expect(poolArgs.kind).toBe("run");
+    if (singleArgs.kind !== "run" || poolArgs.kind !== "run") {
+      return;
+    }
+    const single = await executeLab(singleArgs);
+    const pooled = await executeLab(poolArgs);
+    expect(pooled.markdown).toBe(single.markdown);
+    expect(pooled.ledger).toBe(single.ledger);
+    expect(readFileSync(path.join(poolDir, "strategy-lab.json"), "utf8")).toBe(
+      readFileSync(path.join(singleDir, "strategy-lab.json"), "utf8"),
+    );
+  }, 30_000);
 });

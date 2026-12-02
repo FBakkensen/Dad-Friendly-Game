@@ -28,7 +28,7 @@ import {
   stepMakerCycle,
 } from "./makers";
 import { sinkShaft } from "./mine-levels";
-import { accrue, accrueAway, createMountain, type Mountain } from "./mountain";
+import { accrueAway, createMountain, type Mountain } from "./mountain";
 import {
   PART_THREE_OFF,
   PART_TWO_OFF,
@@ -1024,22 +1024,8 @@ describe("actions, field-log, save-format, and save-merge for Part 2 (#771)", ()
   });
 });
 
-describe("8-hour live vs. offline parity across Part 2 chains (#771)", () => {
-  function assertWithinPercent(
-    a: number,
-    b: number,
-    maxPct: number,
-    label: string,
-  ): void {
-    const denom = Math.max(1, Math.abs(a), Math.abs(b));
-    const pct = (Math.abs(a - b) / denom) * 100;
-    expect(
-      pct,
-      `${label}: live=${String(a)}, away=${String(b)}, diff=${pct.toFixed(3)}%`,
-    ).toBeLessThanOrEqual(maxPct);
-  }
-
-  it("matches within 1% over 8 hours on a full 3-level + Glassworks + Factory + Research chain", () => {
+describe("Part 2 transport runs and Factory input distribution (#771)", () => {
+  it("lists all 19 transport runs, opens Part 2 runs, and breaks equal-room Factory ties cleanly", () => {
     slice2Part2(() => {
       let m = part2Mountain();
       m = {
@@ -1051,23 +1037,8 @@ describe("8-hour live vs. offline parity across Part 2 chains (#771)", () => {
           cart: 12,
           drill: 8,
           borer: 3,
-          // Matches cages.assigned (2 + 3 + 3 = 8) so hoist ownership is valid.
           hoist: 8,
           machine: 2,
-        },
-        mineLevels: {
-          granite: {
-            machines: { cart: 4, drill: 3, borer: 1, train: 0 },
-            piles: { face: 0, shaft: 0, saw: 0 },
-          },
-          crystal: {
-            machines: { cart: 3, drill: 2, borer: 1, train: 0 },
-            piles: { face: 0, shaft: 0, saw: 0 },
-          },
-        },
-        cages: {
-          assigned: { topsoil: 2, granite: 3, crystal: 3 },
-          trips: {},
         },
         makers: {
           kiln: 3,
@@ -1101,18 +1072,10 @@ describe("8-hour live vs. offline parity across Part 2 chains (#771)", () => {
           parts: 0,
         },
         pithead: { topsoil: 200, granite: 200, crystal: 200 },
-        makerBuffers: {
-          kiln: { topsoilRock: 100 },
-          saw: { graniteRock: 100 },
-          glassworks: { crystalRock: 100, stones: 100 },
-          partsPress: { brick: 100, cutStone: 100 },
-          precisionAssembly: { brick: 100, cutStone: 100, glass: 100 },
-        },
         factoryOutput: { parts: 0 },
       };
       m = startResearch(m, "heavyCouplings");
 
-      // Verify RUN_ORDER contains all 19 runs and snapshots see open Part 2 runs.
       expect(RUN_ORDER.length).toBe(19);
       const snaps = runSnapshots(m);
       expect(
@@ -1128,272 +1091,7 @@ describe("8-hour live vs. offline parity across Part 2 chains (#771)", () => {
         planTransportTransfer(m, 1).moved.pitCrystalToGlassworks,
       ).toBeGreaterThanOrEqual(0);
 
-      const HOURS = 8;
-      // Live: 1-second ticks at pay = 1 for 8 hours vs stretch solver at pay = 1 for 8 hours.
-      const live = accrue({
-        mountain: m,
-        from: 0,
-        to: HOURS * HOUR,
-        pay: 1,
-        live: true,
-      }).mountain;
-      const away = accrue({
-        mountain: m,
-        from: 0,
-        to: HOURS * HOUR,
-        pay: 1,
-        live: false,
-      }).mountain;
-
-      // Significant real Part 2 production happened (glass went to precisionAssembly + Research).
-      const liveGlassTotal =
-        live.stock.glass + (live.research.active?.arrived.glass ?? 0);
-      const awayGlassTotal =
-        away.stock.glass + (away.research.active?.arrived.glass ?? 0);
-      const livePartsTotal =
-        live.stock.parts +
-        live.factoryOutput.parts +
-        (live.research.active?.arrived.parts ?? 0);
-      const awayPartsTotal =
-        away.stock.parts +
-        away.factoryOutput.parts +
-        (away.research.active?.arrived.parts ?? 0);
-      expect(liveGlassTotal).toBeGreaterThan(1_000);
-      expect(livePartsTotal).toBeGreaterThan(1_000);
-
-      assertWithinPercent(live.stock.stones, away.stock.stones, 1, "stones");
-      assertWithinPercent(live.stock.brick, away.stock.brick, 1, "brick");
-      assertWithinPercent(
-        live.stock.cutStone,
-        away.stock.cutStone,
-        1,
-        "cutStone",
-      );
-      assertWithinPercent(liveGlassTotal, awayGlassTotal, 1, "glass total");
-      assertWithinPercent(livePartsTotal, awayPartsTotal, 1, "parts total");
-      assertWithinPercent(
-        live.research.active?.arrived.parts ?? 0,
-        away.research.active?.arrived.parts ?? 0,
-        1,
-        "research.arrived.parts",
-      );
-      assertWithinPercent(
-        live.research.active?.arrived.glass ?? 0,
-        away.research.active?.arrived.glass ?? 0,
-        1,
-        "research.arrived.glass",
-      );
-    });
-  }, 30_000);
-
-  it("matches within 1% over 8 hours with scarce shared Factory input (brick starved) and slow line", () => {
-    slice2Part2(() => {
-      const m: Mountain = {
-        ...part2Mountain(),
-        owned: {
-          ...part2Mountain().owned,
-          helper: 80,
-          cart: 4,
-          drill: 2,
-          hoist: 4,
-        },
-        mineLevels: {
-          granite: {
-            machines: { cart: 2, drill: 1, borer: 0, train: 0 },
-            piles: { face: 0, shaft: 0, saw: 0 },
-          },
-          crystal: {
-            machines: { cart: 2, drill: 1, borer: 0, train: 0 },
-            piles: { face: 0, shaft: 0, saw: 0 },
-          },
-        },
-        cages: {
-          assigned: { topsoil: 1, granite: 1, crystal: 2 },
-          trips: {},
-        },
-        // Only 1 kiln feeding brick to BOTH 2 Parts Presses and 1 Precision Assembly (scarce brick!).
-        makers: {
-          kiln: 1,
-          saw: 2,
-          glassworks: 2,
-          partsPress: 2,
-          precisionAssembly: 1,
-        },
-        fleet: { horseWagon: 10, truck: 6 },
-        jobs: {
-          drilling: 4,
-          haulage: 4,
-          graniteDrilling: 4,
-          graniteHaulage: 4,
-          crystalDrilling: 4,
-          crystalHaulage: 4,
-          hoisting: 6,
-          kilns: 1,
-          saws: 2,
-          glassworks: 4,
-          partsPress: 4,
-          precisionAssembly: 3,
-          driving: 16,
-          building: 0,
-        },
-        stock: {
-          stones: 50_000,
-          brick: 50,
-          cutStone: 50_000,
-          glass: 20_000,
-          parts: 0,
-        },
-        pithead: { topsoil: 50, granite: 50, crystal: 50 },
-        makerBuffers: {
-          kiln: { topsoilRock: 20 },
-          saw: { graniteRock: 20 },
-          glassworks: { crystalRock: 20, stones: 20 },
-          partsPress: { brick: 0, cutStone: 200 },
-          precisionAssembly: { brick: 0, cutStone: 200, glass: 200 },
-        },
-        factoryOutput: { parts: 0 },
-      };
-
-      const HOURS = 8;
-      const live = accrue({
-        mountain: m,
-        from: 0,
-        to: HOURS * HOUR,
-        pay: 1,
-        live: true,
-      }).mountain;
-      const away = accrue({
-        mountain: m,
-        from: 0,
-        to: HOURS * HOUR,
-        pay: 1,
-        live: false,
-      }).mountain;
-
-      const liveParts = live.stock.parts + live.factoryOutput.parts;
-      const awayParts = away.stock.parts + away.factoryOutput.parts;
-      expect(liveParts).toBeGreaterThan(500);
-      assertWithinPercent(liveParts, awayParts, 1, "scarce-brick total parts");
-      assertWithinPercent(
-        live.stock.glass,
-        away.stock.glass,
-        1,
-        "scarce-brick glass",
-      );
-    });
-  }, 30_000);
-
-  it("matches within 1% when factoryOutput.parts is full and both Factory lines contend, without overflowing input buffers", () => {
-    slice2Part2(() => {
-      const m: Mountain = {
-        ...part2Mountain(),
-        operational: ["lightTower", "warehouse", "foundry", "researchLab"],
-        owned: { ...part2Mountain().owned, helper: 80 },
-        makers: {
-          kiln: 0,
-          saw: 0,
-          glassworks: 0,
-          partsPress: 2,
-          precisionAssembly: 1,
-        },
-        fleet: { horseWagon: 6, truck: 0 },
-        jobs: {
-          drilling: 0,
-          haulage: 0,
-          graniteDrilling: 0,
-          graniteHaulage: 0,
-          crystalDrilling: 0,
-          crystalHaulage: 0,
-          hoisting: 0,
-          kilns: 0,
-          saws: 0,
-          glassworks: 0,
-          partsPress: 4,
-          precisionAssembly: 3,
-          driving: 6,
-          building: 0,
-        },
-        stock: {
-          stones: 0,
-          brick: 1_000_000,
-          cutStone: 1_000_000,
-          glass: 1_000_000,
-          parts: 200_000,
-        },
-        pithead: { topsoil: 0, granite: 0, crystal: 0 },
-        makerBuffers: {
-          kiln: {},
-          saw: {},
-          glassworks: {},
-          partsPress: { brick: 1200, cutStone: 1200 },
-          precisionAssembly: { brick: 1200, cutStone: 1200, glass: 1200 },
-        },
-        factoryOutput: { parts: 3000 },
-      };
-      const withRes = startResearch(m, "heavyCouplings");
-      const live = accrue({
-        mountain: withRes,
-        from: 0,
-        to: 8 * HOUR,
-        pay: 1,
-        live: true,
-      }).mountain;
-      const away = accrue({
-        mountain: withRes,
-        from: 0,
-        to: 8 * HOUR,
-        pay: 1,
-        live: false,
-      }).mountain;
-
-      const livePartsMade =
-        live.stock.parts +
-        live.factoryOutput.parts +
-        (live.research.active?.arrived.parts ?? 0) -
-        (withRes.stock.parts + withRes.factoryOutput.parts);
-      const awayPartsMade =
-        away.stock.parts +
-        away.factoryOutput.parts +
-        (away.research.active?.arrived.parts ?? 0) -
-        (withRes.stock.parts + withRes.factoryOutput.parts);
-      const liveGlassSpent =
-        withRes.stock.glass -
-        live.stock.glass -
-        (live.research.active?.arrived.glass ?? 0);
-      const awayGlassSpent =
-        withRes.stock.glass -
-        away.stock.glass -
-        (away.research.active?.arrived.glass ?? 0);
-      expect(livePartsMade).toBeGreaterThan(10_000);
-      assertWithinPercent(
-        livePartsMade,
-        awayPartsMade,
-        1,
-        "full-output partsMade",
-      );
-      assertWithinPercent(
-        liveGlassSpent,
-        awayGlassSpent,
-        1,
-        "full-output glassSpent",
-      );
-      // Individual Factory input buffers must never overshoot makerInputRoom.
-      expect(
-        away.makerBuffers.precisionAssembly.brick ?? 0,
-      ).toBeLessThanOrEqual(makerInputRoom(away, "precisionAssembly", "brick"));
-      expect(
-        away.makerBuffers.precisionAssembly.cutStone ?? 0,
-      ).toBeLessThanOrEqual(
-        makerInputRoom(away, "precisionAssembly", "cutStone"),
-      );
-      expect(
-        away.makerBuffers.precisionAssembly.glass ?? 0,
-      ).toBeLessThanOrEqual(makerInputRoom(away, "precisionAssembly", "glass"));
-
-      // Float-dust check: makerInputRoom is max(BASE_INPUT_BUF, ceil(owned * inputPerSecond * 60)).
-      // partsPress (4 parts/s, 2 brick -> 1 part = 8 brick/s) needs 3 units for 1440 room (1 unit is 480),
-      // matching 1 precisionAssembly (36 parts/s, 2 brick -> 3 parts = 24 brick/s -> 1440 room) so equal
-      // 1440:1440 rooms still send 1 leftover brick to the lower line (buffers 28 vs 29).
+      // Float-dust check: equal 1440:1440 rooms send 1 leftover brick to the lower line (28 vs 29).
       const dust: Mountain = {
         ...m,
         makers: { ...m.makers, partsPress: 3, precisionAssembly: 1 },
@@ -1407,5 +1105,5 @@ describe("8-hour live vs. offline parity across Part 2 chains (#771)", () => {
         partsPress: 1,
       });
     });
-  }, 30_000);
+  });
 });

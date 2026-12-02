@@ -2,12 +2,14 @@ import { describe, expect, it } from "vitest";
 import {
   type Outcome,
   type Step,
+  APP_ENTRIES,
   changedCode,
   deletedPathsAffect,
   exitCode,
   economyChanged,
   gateSteps,
   importClosure,
+  JOURNEYS_DIR,
   LAB_ENTRIES,
   logTail,
   parsePass,
@@ -15,6 +17,7 @@ import {
   relativeImports,
   reuseInputs,
   reusedOutcome,
+  RULES_ENTRIES,
   nextMoves,
   parseArgs,
   planTier,
@@ -26,6 +29,7 @@ import {
   totalLine,
   touchedFiles,
   USAGE,
+  VISUAL_ENTRIES,
 } from "./gate";
 
 const step = (
@@ -291,17 +295,23 @@ describe("the sim tests and strategy lab in the full tier", () => {
     expect(names(heavy)).toEqual(["visual", "journeys", "sim", "lab"]);
   });
 
-  it("runs the gameplay journeys with Playwright Test's own config (#552)", () => {
+  it("runs the gameplay journeys with Playwright Test's own config (#552, #813)", () => {
     const journeys = steps(false).find((each) => each.name === "journeys");
     expect(journeys?.command).toBe("node_modules/.bin/playwright");
     expect(journeys?.args).toEqual(["test", "-c", "tools/journeys"]);
     expect(journeys?.tiers).toEqual(["full"]);
-    expect(journeys?.reusable).toBe(false);
+    expect(journeys?.reusable).toBe(true);
   });
 
-  it("reuses only the sim tests and the lab", () => {
+  it("reuses rules, visual, journeys, sim, and lab by input closure (#813)", () => {
     const reusable = steps(true).filter((each) => each.reusable);
-    expect(names(reusable)).toEqual(["sim", "lab"]);
+    expect(names(reusable)).toEqual([
+      "rules",
+      "visual",
+      "journeys",
+      "sim",
+      "lab",
+    ]);
   });
 
   it("never puts sim or lab in the fast tier", () => {
@@ -884,5 +894,30 @@ describe("logTail", () => {
     expect(tail.endsWith("line 49")).toBe(true);
     expect(logTail("a\nb\nc", 2)).toBe("b\nc");
     expect(logTail("short")).toBe("short");
+  });
+});
+
+describe("reuse closure entries (#813)", () => {
+  it("lists the root entries for rules, visual, and journeys reuse", () => {
+    expect(RULES_ENTRIES).toContain("firestore.rules");
+    expect(RULES_ENTRIES).toContain("scripts/test-rules.mjs");
+    expect(APP_ENTRIES).toContain("index.html");
+    expect(APP_ENTRIES).toContain("src/main.ts");
+    expect(VISUAL_ENTRIES).toEqual(["scripts/visual-check.mjs"]);
+    expect(JOURNEYS_DIR).toBe("tools/journeys");
+  });
+
+  it("walks relative .js and .css imports in importClosure", () => {
+    const files: Record<string, string> = {
+      "src/main.ts": 'import "./theme";\nimport "./legacy";',
+      "src/theme.css": "body {}",
+      "src/legacy.js": "export const x = 1;",
+    };
+    const found = importClosure(["src/main.ts"], (path) => files[path]);
+    expect([...found].sort()).toEqual([
+      "src/legacy.js",
+      "src/main.ts",
+      "src/theme.css",
+    ]);
   });
 });

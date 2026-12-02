@@ -190,6 +190,7 @@ function tsc(project: string, name: string): readonly string[] {
  */
 export const LAB_ENTRIES: readonly string[] = [
   "tools/strategy-lab.ts",
+  "tools/lab-worker.ts",
   "tools/lab-register.mjs",
   "tools/lab-hooks.mjs",
   "docs/pacing-ledger.md",
@@ -203,6 +204,26 @@ export const SIM_DIRS: readonly string[] = [
   "src/lab/fixtures/extra",
   "src/lab/fixtures/measures",
 ];
+/** Static files hashed for `rules` reuse alongside emulator test import closures (#813). */
+export const RULES_ENTRIES: readonly string[] = [
+  "firestore.rules",
+  "firebase.json",
+  "scripts/test-rules.mjs",
+  "rules-test/vitest.config.ts",
+  "tools/vitest.config.ts",
+];
+/** Static app-shell and build files hashed for `visual` and `journeys` reuse (#813). */
+export const APP_ENTRIES: readonly string[] = [
+  "index.html",
+  "src/main.ts",
+  "vite.config.ts",
+  "tsconfig.json",
+  "package.json",
+];
+/** Visual-check runner entry hashed beside `APP_ENTRIES` (#813). */
+export const VISUAL_ENTRIES: readonly string[] = ["scripts/visual-check.mjs"];
+/** Gameplay journey folder hashed beside `APP_ENTRIES` (#813). */
+export const JOURNEYS_DIR = "tools/journeys";
 /**
  * Dependency, Node pin, Vitest config, and gate files whose change or deletion
  * must run `sim` even when no file in the sim import closure changed (#802).
@@ -256,6 +277,8 @@ export function importClosure(
         base,
         `${base}.ts`,
         `${base}.mjs`,
+        `${base}.js`,
+        `${base}.css`,
         `${base}/index.ts`,
       ].find((path) => read(path) !== undefined);
       if (found !== undefined) queue.push(found);
@@ -347,8 +370,14 @@ const HEAVY: ReadonlySet<string> = new Set([
   "lab",
 ]);
 
-/** Heavy steps whose green pass can stand when their inputs are byte-identical (#403, #802). */
-const REUSABLE: ReadonlySet<string> = new Set(["sim", "lab"]);
+/** Steps whose green pass can stand when their input closures are byte-identical (#403, #802, #813). */
+const REUSABLE: ReadonlySet<string> = new Set([
+  "rules",
+  "visual",
+  "journeys",
+  "sim",
+  "lab",
+]);
 
 /**
  * Every step either tier can run. `changed` is the code changed since

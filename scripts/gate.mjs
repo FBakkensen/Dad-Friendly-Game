@@ -24,11 +24,15 @@ import { performance } from "node:perf_hooks";
 import { constants } from "node:os";
 import { fileURLToPath } from "node:url";
 import {
+  APP_ENTRIES,
   GATE_DIR,
+  JOURNEYS_DIR,
   LAB_DIRS,
   LAB_ENTRIES,
+  RULES_ENTRIES,
   SIM_DIRS,
   USAGE,
+  VISUAL_ENTRIES,
   deletedPathsAffect,
   economyChanged,
   exitCode,
@@ -85,14 +89,20 @@ const changed = changedSinceMain();
 const read = (path) =>
   existsSync(path) ? readFileSync(path, "utf8") : undefined;
 
-/** Every `*.sim.test.ts` file under `dir`, repo-relative. */
-function walkSimTests(dir) {
+/** SHA-256 of raw file bytes so binary assets (art, fonts) hash cleanly too. */
+const fileDigest = (path) =>
+  existsSync(path)
+    ? createHash("sha256").update(readFileSync(path)).digest("hex")
+    : "";
+
+/** Every matching file under `dir`, repo-relative. */
+function walkFiles(dir, match) {
   if (!existsSync(dir)) return [];
   const found = [];
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const full = `${dir}/${entry.name}`;
-    if (entry.isDirectory()) found.push(...walkSimTests(full));
-    else if (entry.name.endsWith(".sim.test.ts")) found.push(full);
+    if (entry.isDirectory()) found.push(...walkFiles(full, match));
+    else if (match(entry.name)) found.push(full);
   }
   return found;
 }
@@ -115,15 +125,64 @@ function labClosure() {
 
 /** Every file the `sim` project runs: every `*.sim.test.ts`, its imports, fixtures, and Vitest config. */
 function simClosure() {
-  const tests = [...walkSimTests("src"), ...walkSimTests("tools")];
+  const tests = [
+    ...walkFiles("src", (name) => name.endsWith(".sim.test.ts")),
+    ...walkFiles("tools", (name) => name.endsWith(".sim.test.ts")),
+  ];
   return importClosure(
     [...tests, ...discoveredIn([...LAB_DIRS, ...SIM_DIRS]), "vite.config.ts"],
     read,
   );
 }
 
-const stepClosure = (step) =>
-  step.name === "sim" ? simClosure() : labClosure();
+/** Every file the Firestore emulator `rules` step runs (#813). */
+function rulesClosure() {
+  const tests = [
+    ...walkFiles("rules-test", (name) => name.endsWith(".test.ts")),
+    ...walkFiles("tools", (name) => name.endsWith(".emulator.test.ts")),
+  ];
+  return importClosure([...RULES_ENTRIES, ...tests], read);
+}
+
+/** Every file in the phone app bundle: HTML, entry closure, styles, and public assets (#813). */
+function appClosure() {
+  return new Set([
+    ...importClosure(APP_ENTRIES, read),
+    ...walkFiles("src", (name) => name.endsWith(".css")),
+    ...walkFiles("public", () => true),
+  ]);
+}
+
+/** Phone app bundle plus the visual-check harness and sections (#813). */
+function visualClosure() {
+  return new Set([...appClosure(), ...importClosure(VISUAL_ENTRIES, read)]);
+}
+
+/** Phone app bundle plus Playwright gameplay journeys and helpers (#813). */
+function journeysClosure() {
+  return new Set([
+    ...appClosure(),
+    ...importClosure(
+      walkFiles(JOURNEYS_DIR, () => true),
+      read,
+    ),
+  ]);
+}
+
+function stepClosure(step) {
+  switch (step.name) {
+    case "rules":
+      return rulesClosure();
+    case "visual":
+      return visualClosure();
+    case "journeys":
+      return journeysClosure();
+    case "sim":
+      return simClosure();
+    default:
+      return labClosure();
+  }
+}
 
 // Only the full tier asks whether this branch touches code the sims or lab run.
 const closure = tier === "full" ? labClosure() : new Set();
@@ -151,7 +210,7 @@ const simReason =
 const sim = simReason !== undefined;
 
 // A reusable step that passed records the fingerprint of its inputs here; the same
-// fingerprint later reuses that pass instead of running it again (#403).
+// fingerprint later reuses that pass instead of running it again (#403, #813).
 const REUSE = `${GATE_DIR}/reuse`;
 const recordPath = (step) =>
   `${REUSE}/${step.name.replace(/[^\w.-]/g, "_")}.json`;
@@ -160,8 +219,8 @@ const reuseKey = (step, files) =>
     .update(
       reuseInputs({
         step,
-        files: [...files].map((path) => [path, read(path) ?? ""]),
-        lock: read("package-lock.json") ?? "",
+        files: [...files].map((path) => [path, fileDigest(path)]),
+        lock: fileDigest("package-lock.json"),
         node: process.version,
       }),
     )
