@@ -378,13 +378,18 @@ describe("the truck key (#673)", () => {
     });
   });
 
-  it("shows the truck key once part 3 plays and the Warehouse is operational", () => {
+  it("shows the truck key once part 3 plays and the Light Tower is operational (#818)", () => {
     partThree(() => {
       expect(vehicleKeys(warehoused, "one").map((key) => key.id)).toEqual([
         "horseWagon",
         "truck",
       ]);
-      const early = { ...warehoused, operational: ["lightTower" as const] };
+      const lit = { ...warehoused, operational: ["lightTower" as const] };
+      expect(vehicleKeys(lit, "one").map((key) => key.id)).toEqual([
+        "horseWagon",
+        "truck",
+      ]);
+      const early = { ...warehoused, operational: [] };
       expect(vehicleKeys(early, "one").map((key) => key.id)).toEqual([
         "horseWagon",
       ]);
@@ -416,21 +421,22 @@ describe("the truck key (#673)", () => {
     });
   });
 
-  it("says trucks come after the Warehouse while it is the project in hand, in part 3 (#754)", () => {
+  it("says trucks come after the Light Tower while it is the project in hand, in part 3 (#818)", () => {
+    const start = createMountain();
+    const ordered = partThree(() => placeOrder(start));
     const lit = {
-      ...createMountain(),
+      ...start,
       operational: ["lightTower"] as const,
     };
-    const ordered = partThree(() => placeOrder(lit));
     partThree(() => {
-      expect(vehicleHint(lit)).toBe("Trucks: after the Warehouse");
-      expect(vehicleHint(ordered)).toBe("Trucks: after the Warehouse");
+      expect(vehicleHint(start)).toBe("Trucks: after the Light Tower");
+      expect(vehicleHint(ordered)).toBe("Trucks: after the Light Tower");
       expect(vehicleHint(holdOrder(ordered))).toBe(
-        "Trucks: after the Warehouse",
+        "Trucks: after the Light Tower",
       );
-      // The Light Tower still in hand, or the trucks' own key up: no hint.
-      expect(vehicleHint(createMountain())).toBeUndefined();
-      expect(vehicleHint(placeOrder(createMountain()))).toBeUndefined();
+      // Once the Light Tower is operational, the trucks' own key is up: no hint.
+      expect(vehicleHint(lit)).toBeUndefined();
+      expect(vehicleHint(placeOrder(lit))).toBeUndefined();
       expect(vehicleHint(warehoused)).toBeUndefined();
     });
     withFactors({ [PART_TWO_OFF]: 0 }, () => {
@@ -455,16 +461,16 @@ describe("what a building opens, in part 2 (#671)", () => {
     });
   });
 
-  it("says the Warehouse opens trucks in part 3 (#754)", () => {
+  it("says the Light Tower opens the refinery and trucks in part 3 (#818)", () => {
     const lit = { ...createMountain(), operational: ["lightTower" as const] };
     withFactors({ [PART_TWO_OFF]: 0, [PART_THREE_OFF]: 0 }, () => {
       const card = projectCard(lit);
       expect(card.kind === "project" && card.completion).toBe(
-        "On completion: stockyard capacity ×2. Opens trucks.",
+        "On completion: stockyard capacity ×2.",
       );
       const tower = projectCard(createMountain());
       expect(tower.kind === "project" && tower.completion).toBe(
-        "On completion: night shift output 45%, up from 30%. Opens the refinery.",
+        "On completion: night shift output 45%, up from 30%. Opens the refinery and trucks.",
       );
     });
   });

@@ -152,8 +152,8 @@ Each rule names the existing `src/` module it extends (or why a new module is ne
 ### 4. City Buildings & The Research Lab (`src/city.ts`, `src/building-site.ts`, `src/research.ts`)
 
 1. **Five City buildings in `BUILDINGS` (`src/city.ts`):**
-   - **1. The Light Tower** (Stone): Night shift 45%, opens Refinery & Granite price. _(unchanged)_
-   - **2. The Warehouse** (Stone + Brick): Stockyard ×2, opens Trucks. _(unchanged)_
+   - **1. The Light Tower** (Stone): Night shift 45%, opens Refinery, Granite price, and brick-priced Trucks at `200/s` _(amended 3 Dec 2026 in `#818`; see `docs/decisions.md`)_.
+   - **2. The Warehouse** (Stone + Brick): Stockyard ×2 _(amended 3 Dec 2026 in `#818`: Trucks moved to The Light Tower; see `docs/decisions.md`)_.
    - **3. The Foundry** (Brick + Cut stone): Ends Part 1; in Part 2 its roof **opens Crystal Caves, Glassworks, and the steady-flow Factory (`Parts Press`, and `Precision Assembly` once Crystal Caves is sunk)**.
    - **4. The Research Lab** (Part 2; requires Brick + Cut stone + Parts across 3 steps): **Opens Research inside the City** as the single home for all lasting upgrades and gear; ends Part 2.
    - **5. The Rail Depot** (Part 3; requires Cut stone + Glass + Parts across 3 steps): **Opens Trains** (`fleet.train`) and triggers **Slice 2's end card** (`The Rail Depot: operational`, copy open for Flemming's approval).

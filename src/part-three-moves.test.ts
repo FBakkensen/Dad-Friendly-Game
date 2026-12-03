@@ -75,15 +75,13 @@ describe("the truck as a move (#673)", () => {
       (action) => action.kind === "buyVehicle" && action.id === "truck",
     );
 
-  it("lists a truck once the Warehouse is operational in part 3, and never in part 2", () => {
+  it("lists a truck once the Light Tower is operational in part 3, and never in part 2 (#818)", () => {
     partThree(() => {
-      expect(truckMoves(warehoused(["lightTower"]))).toEqual([]);
-      expect(truckMoves(warehoused(["lightTower", "warehouse"]))).toEqual([
-        TRUCK,
-      ]);
+      expect(truckMoves(warehoused([]))).toEqual([]);
+      expect(truckMoves(warehoused(["lightTower"]))).toEqual([TRUCK]);
     });
     partTwo(() => {
-      expect(truckMoves(warehoused(["lightTower", "warehouse"]))).toEqual([]);
+      expect(truckMoves(warehoused(["lightTower"]))).toEqual([]);
     });
   });
 });

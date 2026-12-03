@@ -75,7 +75,7 @@ describe("8-hour live vs. offline parity across Part 2 chains (#771)", () => {
         operational: ["lightTower", "warehouse", "foundry", "researchLab"],
         owned: {
           ...m.owned,
-          helper: 200,
+          helper: 280,
           cart: 12,
           drill: 8,
           borer: 3,
@@ -104,7 +104,7 @@ describe("8-hour live vs. offline parity across Part 2 chains (#771)", () => {
           partsPress: 2,
           precisionAssembly: 1,
         },
-        fleet: { horseWagon: 10, truck: 80 },
+        fleet: { horseWagon: 10, truck: 160 },
         jobs: {
           drilling: 6,
           haulage: 6,
@@ -118,7 +118,7 @@ describe("8-hour live vs. offline parity across Part 2 chains (#771)", () => {
           glassworks: 4,
           partsPress: 4,
           precisionAssembly: 3,
-          driving: 90,
+          driving: 170,
           building: 0,
         },
         stock: {

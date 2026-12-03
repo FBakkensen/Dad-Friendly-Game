@@ -221,9 +221,10 @@ export function fleetSize(mountain: Pick<Mountain, "fleet">): number {
 }
 
 /**
- * Slice 2 Part 1 vehicle tuning (#767 / #757): horse wagons carry all pithead
- * rock as well as City orders before trucks open, so their growth curve is
- * gentler and capacity higher; trucks keep high throughput with gentler growth.
+ * Slice 2 vehicle tuning (#767 / #757 / #818): horse wagons carry pithead
+ * rock and City orders until The Light Tower opens brick-priced trucks;
+ * trucks carry 200/s at ×1.18 to clear the early rut while leaving headroom
+ * for Slice 2 Part 3 trains.
  */
 const SLICE_2_VEHICLES: Readonly<
   Record<
@@ -236,7 +237,7 @@ const SLICE_2_VEHICLES: Readonly<
   >
 > = {
   horseWagon: { firstCost: 500, growth: 1.26, carries: 18 },
-  truck: { firstCost: 100_000, growth: 1.18, carries: 400 },
+  truck: { firstCost: 100_000, growth: 1.18, carries: 200 },
 };
 
 /** Goods a second one vehicle carries under the active factors, part switch, and optional research multiplier. */
@@ -319,7 +320,7 @@ export function vehiclePriceQuote(
 
 /**
  * Whether the vehicle is for sale: the horse wagon always, the truck while
- * part 3 plays and the Warehouse is operational (#673).
+ * part 3 plays and the Light Tower is operational (#673, #818).
  */
 export function vehicleOpen(
   mountain: Pick<Mountain, "operational">,
@@ -327,7 +328,7 @@ export function vehicleOpen(
 ): boolean {
   return (
     id === "horseWagon" ||
-    (partThreeOn() && mountain.operational.includes("warehouse"))
+    (partThreeOn() && mountain.operational.includes("lightTower"))
   );
 }
 

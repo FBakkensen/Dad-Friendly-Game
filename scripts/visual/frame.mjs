@@ -564,9 +564,10 @@ function checkCard(facts, at, kind) {
 
 /**
  * The night saves, and the card behind each night's report: the Light
- * Tower's roof opens the refinery (#672), the Warehouse's opens trucks (#682),
- * the Foundry's opens Crystal Caves and the factory (#780), and the Research
- * Lab's is the end of Slice 2 Part 2 (#780).
+ * Tower's roof opens the refinery and trucks (#672, #818), the Warehouse's
+ * doubles stockyard capacity (#682, #818), the Foundry's opens Crystal Caves
+ * and the factory (#780), and the Research Lab's is the end of Slice 2 Part 2
+ * (#780).
  */
 const NIGHTS = [
   { name: "night", save: () => sliceNightSave(Date.now()) },
@@ -577,6 +578,7 @@ const NIGHTS = [
     behind: "opens",
     says: (words) =>
       words.includes("New site: the refinery.") &&
+      words.includes("Opens trucks in Transport, for brick.") &&
       !words.includes("later update"),
   },
   {
@@ -585,7 +587,9 @@ const NIGHTS = [
     building: "The Warehouse",
     behind: "built",
     says: (words) =>
-      words.includes("Opens trucks.") && !words.includes("later update"),
+      words.includes("Stockyard capacity ×2.") &&
+      !words.includes("Opens trucks.") &&
+      !words.includes("later update"),
   },
   {
     name: "foundry roof",
@@ -921,9 +925,9 @@ for (const size of SIZES) {
       },
       {
         name: "hint",
-        save: sliceWarehouseSave(Date.now()),
+        save: sliceStructureSave(Date.now()),
         cells: ["free", "place", "horseWagon", "transport-hint"],
-        hint: "Trucks: after the Warehouse",
+        hint: "Trucks: after the Light Tower",
       },
     ];
     for (const row of rows) {

@@ -124,8 +124,8 @@ export type VehicleKey = {
 };
 
 /**
- * Part 1 sells horse wagons; trucks come with part 3 and the Warehouse, for
- * brick, and have no key before then (#754).
+ * Part 1 sells horse wagons; trucks come with part 3 and the Light Tower, for
+ * brick, and have no key before then (#754, #818).
  */
 export function vehicleKeys(
   mountain: Mountain,
@@ -161,14 +161,14 @@ export function vehicleKeys(
 }
 
 /**
- * The dark cell in the trucks' key's place while the Warehouse is the
- * project in hand in part 3 (#754; spec, The city): it says when trucks
- * come and buys nothing. Undefined before part 3, with the Light Tower in
- * hand, and once the Warehouse is operational and the key itself shows.
+ * The dark cell in the trucks' key's place while the Light Tower is the
+ * project in hand in part 3 (#754, #818): it says when trucks come and buys
+ * nothing. Undefined before part 3, and once the Light Tower is operational
+ * and the key itself shows.
  */
 export function vehicleHint(mountain: Mountain): string | undefined {
-  return partThreeOn() && inHand(mountain) === "warehouse"
-    ? "Trucks: after the Warehouse"
+  return partThreeOn() && inHand(mountain) === "lightTower"
+    ? "Trucks: after the Light Tower"
     : undefined;
 }
 

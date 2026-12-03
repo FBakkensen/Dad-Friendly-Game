@@ -211,8 +211,8 @@ export function sliceWarehouseSave(now: number): SeedSave {
 /**
  * The Warehouse's roof a thousand brick short, closed twelve hours ago: the
  * night delivers it, the builders build it in, and the frame opens on the
- * report, then the Warehouse's card: in part 3 it opens trucks, and the
- * Foundry is next (#672, #682).
+ * report, then the Warehouse's card: it doubles stockyard capacity, and the
+ * Foundry is next (#672, #682, #818).
  */
 export function sliceWarehouseRoofSave(now: number): SeedSave {
   return sliceSave(now - 12 * HOUR, {
@@ -481,9 +481,9 @@ export function sliceGraniteUnsunkSave(now: number): SeedSave {
 }
 
 /**
- * Part 3 (#754): the Light Tower and the
- * Warehouse operational, two wagons with their drivers, and the brick for a
- * truck. The Transport sheet has the truck key beside the wagon's.
+ * Part 3 (#754, #818): the Light Tower operational (before The Warehouse is
+ * built), two wagons with their drivers, and the brick for a truck. The
+ * Transport sheet has the truck key beside the wagon's.
  */
 export function sliceWarehouseTrucksSave(now: number): SeedSave {
   return sliceSave(now, {
@@ -498,7 +498,7 @@ export function sliceWarehouseTrucksSave(now: number): SeedSave {
       kilns: 1,
     },
     fleet: { horseWagon: 2 },
-    marks: { operational: ["lightTower", "warehouse"] },
+    marks: { operational: ["lightTower"] },
     makers: { kiln: 1 },
   });
 }

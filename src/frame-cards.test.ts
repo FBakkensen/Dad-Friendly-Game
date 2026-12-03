@@ -462,8 +462,11 @@ describe("the end card", () => {
     ]);
   });
 
-  it("in part 3 the Warehouse's roof opens trucks, and the Foundry's ends the slice (#682)", () => {
+  it("in part 3 the Warehouse's roof gives stockyard ×2, Light Tower opens trucks, and the Foundry's ends the slice (#682, #818)", () => {
     holdFactors({ [PART_TWO_OFF]: 0, [PART_THREE_OFF]: 0 });
+    expect(refineryOpens().paragraphs.join(" ")).toContain(
+      "Opens trucks in Transport, for brick.",
+    );
     const { card, press, progress } = mount({
       saved: { ...crew(NO_PROJECT), operational: ["lightTower"] },
       at: 1_000,
@@ -477,7 +480,7 @@ describe("the end card", () => {
       kind: "built",
       title: "The Warehouse: operational",
     });
-    expect(card().lines).toEqual(["Stockyard capacity ×2.", "Opens trucks."]);
+    expect(card().lines).toEqual(["Stockyard capacity ×2."]);
     expect(card().lines.join(" ")).not.toMatch(/later update/);
     press();
     expect(card().shown).toBe(false);
@@ -662,7 +665,7 @@ describe("the Granite's card (#754)", () => {
     });
     expect(card().key?.textContent).toBe("Continue");
     press();
-    // In part 3 the Warehouse is not the last building: its card opens trucks (#682).
+    // In part 3 the Warehouse is not the last building: its built card shows (#682, #818).
     expect(card()).toMatchObject({ shown: true, kind: "built" });
     press();
     expect(card().shown).toBe(false);

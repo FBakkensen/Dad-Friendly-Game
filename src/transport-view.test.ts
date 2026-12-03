@@ -267,7 +267,7 @@ describe("transport-view (#768)", () => {
 
   it("aligns multi-good City full-buffer caps, maker-buffer supply, per-good City brings, Both pitheads label, and Next stall with the solver", () => {
     slice2Part1(() => {
-      // Both Warehouse Foundation buffers full at 500/500 with 1 builder (50/s) and 1 truck (400/s):
+      // Both Warehouse Foundation buffers full at 500/500 with 1 builder (50/s) and 1 truck (200/s):
       // each stockToCity run gets half of buildRate (25/s each, 50/s total), not 50/s each.
       const base = placeOrder(
         levels({
@@ -321,7 +321,7 @@ describe("transport-view (#768)", () => {
       const card = projectCard(partialTwo);
       expect(card.kind).toBe("project");
       if (card.kind === "project") {
-        expect(card.key.lines[0]).toBe("arriving 400/s");
+        expect(card.key.lines[0]).toBe("arriving 200/s");
       }
 
       // Maker buffer with empty stock & empty pithead still supplies stockToCity:brick.
@@ -340,7 +340,7 @@ describe("transport-view (#768)", () => {
       );
       expect(brickFromMaker?.status).toBe("active");
       expect(brickFromMaker?.rate).toBeGreaterThan(0);
-      expect(brickFromMaker?.shareText).toBe("<0.1 veh");
+      expect(brickFromMaker?.shareText).toBe("0.1 veh");
 
       // Both pitheads full renders compact "Both pitheads: ..." and Next reports "The line stands." when underground piles are also full.
       const twoBase = levels({
@@ -443,9 +443,9 @@ describe("transport-view (#768)", () => {
             };
 
       const view = transportSheetView(withArrived, "one");
-      // heavyCouplings (+40%) lifts wagon 18 -> 25/s and truck 400 -> 560/s in fleetSummary.
+      // heavyCouplings (+40%) lifts wagon 18 -> 25/s and truck 200 -> 280/s in fleetSummary.
       expect(view.fleet).toContain("1 of 1 horse wagon (25/s)");
-      expect(view.fleet).toContain("1 of 1 truck (560/s)");
+      expect(view.fleet).toContain("1 of 1 truck (280/s)");
 
       // Factory destInfo sums across active lines for each good.
       const brickRun = view.runs.find((r) => r.id === "stockToFactoryBrick");

@@ -484,9 +484,9 @@ describe("Slice 2 Part 1: 8-hour live vs. offline agreement <= 1% (#766, rule 5.
           sunk: false,
           operational: ["lightTower"],
           hoists: 0,
-          fleet: { horseWagon: 0, truck: 4 },
+          fleet: { horseWagon: 0, truck: 8 },
           jobs: {
-            driving: 4,
+            driving: 8,
             building: 200,
           },
           stock: { stones: 5_000_000, brick: 0, cutStone: 0 },

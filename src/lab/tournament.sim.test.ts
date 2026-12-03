@@ -93,12 +93,12 @@ describe("tournament", () => {
     );
     const cell = (id: string) =>
       result.rows[0]?.cells.find((item) => item.measureId === id)?.value;
-    // The fresh mine's first two days under Slice 2 (#769, #805): the check-in
-    // buys in seven sittings of eight, nine or ten total buys (crew, wagons,
-    // kilns, stockyard) in the median one, and every open finds its best spend
-    // in reach.
+    // The fresh mine's first two days under Slice 2 (#769, #805, #818): the
+    // check-in buys in seven sittings of eight, ten or eleven total buys
+    // (crew, wagons, kilns, stockyard, trucks) in the median one, and every
+    // open finds its best spend in reach.
     expect(cell("zeroBuySittings")).toBe(0.125);
-    expect(cell("buysPerSitting")).toBe(9.5);
+    expect(cell("buysPerSitting")).toBe(10.5);
     expect(cell("bestOpenShare")).toBe(1);
   }, 30_000);
 });

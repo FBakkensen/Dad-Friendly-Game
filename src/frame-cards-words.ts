@@ -43,15 +43,13 @@ export function powerWords(id: BuildingId): readonly string[] {
 /**
  * What a building opens in the parts that are live, for the city's
  * "On completion:" line and its card: the Light Tower opens the refinery in
- * part 2 (#671), the Warehouse trucks in part 3 (#754; spec, While a part is
- * the end of the game). Empty when it opens nothing live.
+ * part 2 (#671) and trucks in part 3 (#818). Empty when it opens nothing live.
  */
 export function opensWords(id: BuildingId): string {
   if (id === "lightTower" && partTwoOn()) {
-    return "Opens the refinery.";
-  }
-  if (id === "warehouse" && partThreeOn()) {
-    return "Opens trucks.";
+    return partThreeOn()
+      ? "Opens the refinery and trucks."
+      : "Opens the refinery.";
   }
   if (id === "foundry" && slice2Part2On()) {
     return "Opens Crystal Caves and the factory.";
@@ -83,8 +81,8 @@ export function endCard(id: BuildingId): CardWords {
 
 /**
  * A building's card when its roof goes on and the next building is in play
- * (#682): its power and what it opens, in the city's approved words. In
- * part 3 it is the Warehouse's: "Stockyard capacity ×2." and "Opens trucks."
+ * (#682, #818): its power and what it opens, in the city's approved words. In
+ * part 3 it is the Warehouse's: "Stockyard capacity ×2."
  */
 export function builtCard(id: BuildingId): CardWords {
   const opened = opensWords(id);
@@ -99,12 +97,14 @@ export const END_CARD: CardWords = endCard("lightTower");
 
 /**
  * Part 2 (#671; spec, While a part is the end of the game): the Light
- * Tower's roof opens the refinery, and the end card waits for the Warehouse.
- * The recipe is read when the card is painted, so a lab sweep's recipe holds.
+ * Tower's roof opens the refinery (and trucks in part 3, #818), and the end
+ * card waits for the Warehouse. The recipe is read when the card is painted,
+ * so a lab sweep's recipe holds.
  */
 export const refineryOpens = (): CardWords =>
   operational("lightTower", [
     `New site: the refinery. A kiln makes 1 brick from ${String(makerTakes("kiln"))} rock. Transport carries rock from the pithead to the kilns, and stone to the stockyard. The stockyard holds a set amount of each good.`,
+    ...(partThreeOn() ? ["Opens trucks in Transport, for brick."] : []),
   ]);
 
 /**
