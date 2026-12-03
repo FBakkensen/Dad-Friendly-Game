@@ -178,7 +178,7 @@ const SAVES = {
     search: MEMORY,
   },
   "warehouse-trucks": {
-    note: "part 3: the Warehouse operational and the brick for a truck",
+    note: "part 3: the Light Tower operational and the brick for a truck",
     save: () => sliceWarehouseTrucksSave(Date.now()),
     key: DEV_BACKUP_KEY,
     search: MEMORY,

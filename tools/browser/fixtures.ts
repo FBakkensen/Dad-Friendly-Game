@@ -481,9 +481,9 @@ export function sliceGraniteUnsunkSave(now: number): SeedSave {
 }
 
 /**
- * Part 3 (#754): the Light Tower and the
- * Warehouse operational, two wagons with their drivers, and the brick for a
- * truck. The Transport sheet has the truck key beside the wagon's.
+ * Part 3 (#754, #818): the Light Tower operational (before The Warehouse is
+ * built), two wagons with their drivers, and the brick for a truck. The
+ * Transport sheet has the truck key beside the wagon's.
  */
 export function sliceWarehouseTrucksSave(now: number): SeedSave {
   return sliceSave(now, {
@@ -498,7 +498,7 @@ export function sliceWarehouseTrucksSave(now: number): SeedSave {
       kilns: 1,
     },
     fleet: { horseWagon: 2 },
-    marks: { operational: ["lightTower", "warehouse"] },
+    marks: { operational: ["lightTower"] },
     makers: { kiln: 1 },
   });
 }

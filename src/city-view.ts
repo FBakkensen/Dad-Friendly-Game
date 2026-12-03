@@ -124,8 +124,8 @@ export type VehicleKey = {
 };
 
 /**
- * Part 1 sells horse wagons; trucks come with part 3 and the Warehouse, for
- * brick, and have no key before then (#754).
+ * Part 1 sells horse wagons; trucks come with part 3 and the Light Tower, for
+ * brick, and have no key before then (#754, #818).
  */
 export function vehicleKeys(
   mountain: Mountain,

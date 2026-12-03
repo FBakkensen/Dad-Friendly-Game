@@ -665,7 +665,7 @@ describe("the Granite's card (#754)", () => {
     });
     expect(card().key?.textContent).toBe("Continue");
     press();
-    // In part 3 the Warehouse is not the last building: its card opens trucks (#682).
+    // In part 3 the Warehouse is not the last building: its built card shows (#682, #818).
     expect(card()).toMatchObject({ shown: true, kind: "built" });
     press();
     expect(card().shown).toBe(false);

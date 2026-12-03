@@ -564,9 +564,10 @@ function checkCard(facts, at, kind) {
 
 /**
  * The night saves, and the card behind each night's report: the Light
- * Tower's roof opens the refinery (#672), the Warehouse's opens trucks (#682),
- * the Foundry's opens Crystal Caves and the factory (#780), and the Research
- * Lab's is the end of Slice 2 Part 2 (#780).
+ * Tower's roof opens the refinery and trucks (#672, #818), the Warehouse's
+ * doubles stockyard capacity (#682, #818), the Foundry's opens Crystal Caves
+ * and the factory (#780), and the Research Lab's is the end of Slice 2 Part 2
+ * (#780).
  */
 const NIGHTS = [
   { name: "night", save: () => sliceNightSave(Date.now()) },
