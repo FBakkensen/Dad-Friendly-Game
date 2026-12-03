@@ -65,7 +65,7 @@ type PlateParts = {
   readonly steps: Steps;
   /** A key for each vehicle, in the order they open. */
   readonly keys: ReadonlyMap<VehicleId, KeyParts>;
-  /** The dark cell in the trucks' key's place while the Warehouse is in hand (#754). */
+  /** The dark cell in the trucks' key's place while the Light Tower is in hand (#754, #818). */
   readonly hint: HTMLElement;
 };
 
