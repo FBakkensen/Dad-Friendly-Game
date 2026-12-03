@@ -86,11 +86,11 @@ In a cloud session, subscribe to the PR (`subscribe_pr_activity`) and let events
 
 When the PR is mergeable, its head commit has a green `claude-review` status (#587: reviewed, kept with no model call, or skipped for art, a used-up credit or a missing secret; it is pending while the review runs and red when it failed, so re-run the job), has a green `signoff` and a green `merge-check` whose description names the current `main` commit (`gh api repos/{owner}/{repo}/commits/<sha>/status` shows all three; read `main`'s sha just before the merge; if `merge-check` names an older `main`, wait for the new run), no review thread is open (`pull_request_read` with `get_review_comments` shows each thread's state), and every other non-nit comment is fixed or dismissed, it is ready. Squash-merge it. Do not wait for Flemming's "merge": he made Claude responsible for reviews and merges (2026-11-11). Wait only when a `Needs Flemming` finding, or another product or design call, is still open on the PR: then swap the issue's `agent-working` for `needs-you` and ask (github-issues, Triage).
 
-Merge with the GitHub MCP `merge_pull_request` tool (squash) in a cloud session, or `gh pr merge --squash` elsewhere. Then:
+Merge with the GitHub MCP `merge_pull_request` tool (squash) in a cloud session, or `gh pr merge --squash` elsewhere (the repository is configured with `delete_branch_on_merge`, so GitHub automatically deletes the remote head branch on merge; if merging outside GitHub, delete the remote branch too). Then:
 
 ```bash
 git checkout main
-git pull
+git pull --prune
 ```
 
 Remove `agent-working` from the closed issue, and triage the issues it was blocking (github-issues, Triage). Do not delete the local feature branch unless asked. The sitting ends here: return the PR URL.

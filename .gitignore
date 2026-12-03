@@ -51,3 +51,6 @@ play-shots/
 # The slice 1 prototype's built pages. `node prototypes/slice-1/build.mjs` writes them.
 prototypes/slice-1/index.html
 prototypes/slice-1/page.html
+
+# npm run audit:ui screenshots. Generated locally on demand; not committed.
+docs/ui-audit/
