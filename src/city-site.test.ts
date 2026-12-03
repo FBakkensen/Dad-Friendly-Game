@@ -124,38 +124,37 @@ describe("the city", () => {
     expect(poor.progress.getSnapshot().mountain.fleet.horseWagon).toBe(1);
   });
 
-  it("paints the truck key beside the wagon's, and the hint before it (#754)", () => {
+  it("paints the truck key beside the wagon's, and the hint before it (#754, #818)", () => {
     holdFactors({ [PART_TWO_OFF]: 0, [PART_THREE_OFF]: 0 });
-    const lit = mount((m) => ({ ...m, operational: ["lightTower"] }));
-    const hint = lit.root.querySelector<HTMLElement>(".city-hint");
+    const before = mount();
+    const hint = before.root.querySelector<HTMLElement>(".city-hint");
     expect(hint?.hidden).toBe(false);
-    expect(hint?.textContent).toBe("Trucks: after the Warehouse");
+    expect(hint?.textContent).toBe("Trucks: after the Light Tower");
     expect(hint?.closest("button")).toBeNull();
     expect(hint?.closest(".city-plate-keys")).not.toBeNull();
     expect(
-      lit.root.querySelector<HTMLElement>('[data-vehicle="truck"]')?.hidden,
+      before.root.querySelector<HTMLElement>('[data-vehicle="truck"]')?.hidden,
     ).toBe(true);
     unmount.abort();
     unmount = new AbortController();
-    const warehoused = mount((m) => ({
+    const lit = mount((m) => ({
       ...m,
-      operational: ["lightTower", "warehouse"],
+      operational: ["lightTower"],
       stock: { ...m.stock, brick: 200_000 },
     }));
-    expect(
-      warehoused.root.querySelector<HTMLElement>(".city-hint")?.hidden,
-    ).toBe(true);
-    const truck = warehoused.button('[data-vehicle="truck"]');
+    expect(lit.root.querySelector<HTMLElement>(".city-hint")?.hidden).toBe(
+      true,
+    );
+    const truck = lit.button('[data-vehicle="truck"]');
     expect(truck.hidden).toBe(false);
     expect(truck.textContent).toBe("+Truck · 400/s150K · 1 to run");
     expect(truck.getAttribute("aria-label")).toContain("brick");
     expect(truck.querySelector("img")?.src).toContain("res-brick");
     expect(
-      warehoused.button('[data-vehicle="horseWagon"]').querySelector("img")
-        ?.src,
+      lit.button('[data-vehicle="horseWagon"]').querySelector("img")?.src,
     ).toContain("res-stone");
     truck.click();
-    const after = warehoused.progress.getSnapshot().mountain;
+    const after = lit.progress.getSnapshot().mountain;
     expect(after.fleet.truck).toBe(1);
     expect(after.fleet.horseWagon).toBe(1);
   });

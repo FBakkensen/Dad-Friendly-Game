@@ -161,14 +161,14 @@ export function vehicleKeys(
 }
 
 /**
- * The dark cell in the trucks' key's place while the Warehouse is the
- * project in hand in part 3 (#754; spec, The city): it says when trucks
- * come and buys nothing. Undefined before part 3, with the Light Tower in
- * hand, and once the Warehouse is operational and the key itself shows.
+ * The dark cell in the trucks' key's place while the Light Tower is the
+ * project in hand in part 3 (#754, #818): it says when trucks come and buys
+ * nothing. Undefined before part 3, and once the Light Tower is operational
+ * and the key itself shows.
  */
 export function vehicleHint(mountain: Mountain): string | undefined {
-  return partThreeOn() && inHand(mountain) === "warehouse"
-    ? "Trucks: after the Warehouse"
+  return partThreeOn() && inHand(mountain) === "lightTower"
+    ? "Trucks: after the Light Tower"
     : undefined;
 }
 

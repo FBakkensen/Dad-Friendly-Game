@@ -118,7 +118,7 @@ const SAVES = {
     search: MEMORY,
   },
   roof: {
-    note: "the roof goes on in the night: the shift report, then the refinery opens",
+    note: "the roof goes on in the night: the shift report, then the refinery and trucks open",
     save: () => sliceRoofSave(Date.now()),
     key: DEV_BACKUP_KEY,
     search: MEMORY,
@@ -148,7 +148,7 @@ const SAVES = {
     search: MEMORY,
   },
   warehouseroof: {
-    note: "the Warehouse's roof goes on in the night: the shift report, then its card that opens trucks",
+    note: "the Warehouse's roof goes on in the night: the shift report, then its card",
     save: () => sliceWarehouseRoofSave(Date.now()),
     key: DEV_BACKUP_KEY,
     search: MEMORY,

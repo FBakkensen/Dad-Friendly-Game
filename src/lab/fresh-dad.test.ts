@@ -429,4 +429,37 @@ describe("the mover (#655)", () => {
       expect(hirePrice(start)).toBeGreaterThan(60);
     });
   });
+
+  it("weighs brick-priced trucks after the Light Tower without stripping builders (#818)", () => {
+    withFactors(
+      { "part2.off": 0, "part3.off": 0, "slice2.part1.off": 0 },
+      () => {
+        const base = mine(
+          {
+            drilling: 6,
+            haulage: 6,
+            hoisting: 6,
+            driving: 2,
+            building: 2,
+            kilns: 4,
+          },
+          { wagons: 2, pocket: 200_000 },
+        );
+        const lit: Mountain = placeOrder({
+          ...base,
+          operational: ["lightTower"],
+          makers: { ...base.makers, kiln: 4 },
+          stock: { ...base.stock, stones: 200_000, brick: 150_000 },
+        });
+        const held = holdOrder(lit);
+        // On hold pre-Granite while trucks are open, the mover keeps builders on site
+        // instead of stripping them and looping on hires.
+        expect(freshPlan(held, MOVER, 1)).not.toEqual([
+          { kind: "freeWorker", job: "building", count: 1 },
+        ]);
+        const after = playFresh(lit, 0, MOVER, 1);
+        expect(after.fleet.truck).toBeGreaterThanOrEqual(1);
+      },
+    );
+  });
 });

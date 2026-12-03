@@ -39,6 +39,7 @@ import {
   sliceTwoLevelsSave,
   sliceRoofSave,
   sliceStartSave,
+  sliceStructureSave,
   sliceFoundryRoofSave,
   sliceResearchLabRoofSave,
   sliceWarehouseRoofSave,
@@ -746,7 +747,7 @@ async function main() {
   await capture("slice-city-trucks-hint", async (viewport) => {
     const opened = await openFrame(
       viewport,
-      sliceWarehouseSave(Date.now()),
+      sliceStructureSave(Date.now()),
       "city",
       { search: MEMORY },
     );
@@ -849,7 +850,7 @@ async function main() {
     await sheetUp(opened.page, ".research-sheet:not([hidden])");
     return opened;
   });
-  // The Warehouse's card in part 3: its power and trucks, the Foundry next (#682).
+  // The Warehouse's card in part 3: its stockyard power, the Foundry next (#682, #818).
   await capture("slice-card-built", async (viewport) => {
     const opened = await openAuditPage(
       viewport,
@@ -861,7 +862,11 @@ async function main() {
       visible: true,
     });
     await new Promise((resolve) => setTimeout(resolve, 500));
-    await expectText(opened.page, /Opens trucks/i, "the Warehouse's card");
+    await expectText(
+      opened.page,
+      /Stockyard capacity ×2/i,
+      "the Warehouse's card",
+    );
     return opened;
   });
   await capture("slice-ledger-busy", async (viewport) => {

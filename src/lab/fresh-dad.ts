@@ -559,13 +559,18 @@ function atLine(now: LineReading): number {
     .length;
 }
 
+/** Whether multi-good `levelsSpend` drives buys: once the Granite or brick-priced trucks are open (#818). */
+function multiGoodSpend(mountain: Mountain): boolean {
+  return graniteOpen(mountain) || vehicleOpen(mountain, "truck");
+}
+
 /**
  * A worker whose stage stands to where rock waits, for every dad (#703).
  * The mover also moves one from a stage with more than the line needs to
  * the slowest, when the line is better for it.
  */
 function rebalance(mountain: Mountain, habits: FreshHabits): Plan {
-  if (slice2Part1On() && graniteOpen(mountain)) {
+  if (slice2Part1On() && multiGoodSpend(mountain)) {
     return [];
   }
   const piled = pileMove(mountain);
@@ -606,16 +611,16 @@ function moverPlan(mountain: Mountain, habits: FreshHabits): Plan {
   ) {
     return [{ kind: "freeWorker", job: "driving", count: 1 }];
   }
-  const slice2Granite = slice2Part1On() && graniteOpen(mountain);
+  const slice2MultiGood = slice2Part1On() && multiGoodSpend(mountain);
   if (
     siteIdle(mountain) &&
     mountain.jobs.building > 0 &&
-    (!slice2Granite || mountain.project.kind === "unordered")
+    (!slice2MultiGood || mountain.project.kind === "unordered")
   ) {
     return [{ kind: "freeWorker", job: "building", count: 1 }];
   }
   const restore =
-    (delivering || slice2Part1On()) && !slice2Granite
+    (delivering || slice2Part1On()) && !slice2MultiGood
       ? restoreStep(mountain, delivering)
       : [];
   return restore.length > 0 ? restore : rebalance(mountain, habits);
@@ -975,7 +980,7 @@ function spendPlan(
   if (crew !== undefined && covers(mountain, crew, hoardK)) {
     return crew.plan;
   }
-  if (graniteOpen(mountain) && mountain.project.kind !== "unordered") {
+  if (multiGoodSpend(mountain) && mountain.project.kind !== "unordered") {
     return levelsSpend(mountain, habits, hoardK);
   }
   const fix = orderFix(mountain, habits);

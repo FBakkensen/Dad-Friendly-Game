@@ -886,7 +886,7 @@ describe("valueOf unified multi-good spend scoring", () => {
           hoist: 10,
           drill: 10,
         },
-        fleet: { horseWagon: 0, truck: 2 },
+        fleet: { horseWagon: 0, truck: 4 },
         makers: {
           ...createMountain().makers,
           kiln: 3,
@@ -903,7 +903,7 @@ describe("valueOf unified multi-good spend scoring", () => {
           drilling: 18,
           haulage: 18,
           hoisting: 10,
-          driving: 2,
+          driving: 4,
           kilns: 3,
           saws: 3,
           glassworks: 4,

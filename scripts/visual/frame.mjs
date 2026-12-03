@@ -577,6 +577,7 @@ const NIGHTS = [
     behind: "opens",
     says: (words) =>
       words.includes("New site: the refinery.") &&
+      words.includes("Opens trucks in Transport, for brick.") &&
       !words.includes("later update"),
   },
   {
@@ -585,7 +586,9 @@ const NIGHTS = [
     building: "The Warehouse",
     behind: "built",
     says: (words) =>
-      words.includes("Opens trucks.") && !words.includes("later update"),
+      words.includes("Stockyard capacity ×2.") &&
+      !words.includes("Opens trucks.") &&
+      !words.includes("later update"),
   },
   {
     name: "foundry roof",
@@ -921,9 +924,9 @@ for (const size of SIZES) {
       },
       {
         name: "hint",
-        save: sliceWarehouseSave(Date.now()),
+        save: sliceStructureSave(Date.now()),
         cells: ["free", "place", "horseWagon", "transport-hint"],
-        hint: "Trucks: after the Warehouse",
+        hint: "Trucks: after the Light Tower",
       },
     ];
     for (const row of rows) {

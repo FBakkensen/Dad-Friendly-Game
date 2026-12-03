@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { SITE_HOLDS } from "./building-site";
 import { withFactors } from "./economy/factors";
 import { PART_THREE_OFF, PART_TWO_OFF } from "./part-switch";
+import { slice2Part1 } from "./part-three.harness";
 import { createMountain, type Mountain } from "./mountain";
 import { EMPTY_STOCK, priceAmount } from "./stock";
 import {
@@ -492,9 +493,9 @@ describe("trucks (#673)", () => {
     expect(fresh(() => createMountain()).fleet.truck).toBe(0);
   });
 
-  it("open with the Warehouse in part 3 only", () => {
-    const before = stocked(["lightTower"]);
-    const after = stocked(["lightTower", "warehouse"]);
+  it("open with the Light Tower in part 3 only (#818)", () => {
+    const before = stocked([]);
+    const after = stocked(["lightTower"]);
     partThree(() => {
       expect(vehicleOpen(before, "truck")).toBe(false);
       expect(buyVehicle(before, "truck")).toBe(before);
@@ -510,6 +511,18 @@ describe("trucks (#673)", () => {
     });
     fresh(() => {
       expect(vehicleOpen(after, "truck")).toBe(false);
+    });
+  });
+
+  it("carries 200 a second in Slice 2 (#818)", () => {
+    slice2Part1(() => {
+      const both: Mountain = {
+        ...createMountain(),
+        fleet: { horseWagon: 1, truck: 1 },
+        jobs: { ...createMountain().jobs, driving: 1 },
+      };
+      expect(drivenFleet(both)).toEqual({ horseWagon: 0, truck: 1 });
+      expect(fleetRate(both)).toBe(200);
     });
   });
 
