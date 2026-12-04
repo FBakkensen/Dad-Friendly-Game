@@ -237,6 +237,32 @@ describe("firestore.rules: games/{uid} (#558)", () => {
     expect(read.kind === "ok" && read.save.mountain).toEqual(part2);
   });
 
+  it("accepts a Slice 2 Part 3 save with railDepot operational, fleet.train, and assignedRuns (#781)", async () => {
+    await admin().doc("games/dad").delete();
+    const fresh = createMountain();
+    const part3: Mountain = {
+      ...fresh,
+      operational: [
+        "lightTower",
+        "warehouse",
+        "foundry",
+        "researchLab",
+        "railDepot",
+      ],
+      fleet: { horseWagon: 2, truck: 3, train: 2 },
+      assignedRuns: {
+        pitToStockyardStones: 1,
+        stockToFactoryBrick: 1,
+        "stockToResearch:cutStone": 2,
+      },
+    };
+    const payload = game(1, part3);
+    expect(readSave(JSON.parse(JSON.stringify(payload))).kind).toBe("ok");
+    await setDoc(ref(), payload);
+    const read = readSave((await getDoc(ref())).data());
+    expect(read.kind === "ok" && read.save.mountain).toEqual(part3);
+  });
+
   it("creates only at rev 1, then moves one rev at a time", async () => {
     await admin().doc("games/dad").delete();
     await expect(setDoc(ref(), game(2))).rejects.toThrow(denied);
@@ -900,6 +926,27 @@ describe("firestore.rules: fieldLogs/{uid}", () => {
     for (const part2Event of part2Events) {
       await expect(
         setDoc(doc(db, "fieldLogs", "dad"), fieldLog([part2Event])),
+      ).resolves.toBe(undefined);
+    }
+  });
+
+  it("accepts Slice 2 Part 3 field-log events (transport.assign, transport.unassign, train buy) (#781)", async () => {
+    const part3Events = [
+      { at: ISO, code: "vehicle.buy", data: { id: "train", count: 1 } },
+      {
+        at: ISO,
+        code: "transport.assign",
+        data: { id: "stockToResearch:cutStone", count: 2 },
+      },
+      {
+        at: ISO,
+        code: "transport.unassign",
+        data: { id: "stockToResearch:cutStone", count: 0 },
+      },
+    ];
+    for (const part3Event of part3Events) {
+      await expect(
+        setDoc(doc(db, "fieldLogs", "dad"), fieldLog([part3Event])),
       ).resolves.toBe(undefined);
     }
   });
