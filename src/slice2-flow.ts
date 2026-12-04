@@ -2452,6 +2452,13 @@ function steadyBase(mountain: Mountain): SteadyBase {
   const crystal = crystalOpen(mountain)
     ? Math.min(levels.crystal.face, levels.crystal.haul, levels.crystal.lift)
     : 0;
+  const budgets = transportRunBudgets(mountain);
+  let fleet = budgets.sharedRate;
+  if (slice2Part3On()) {
+    for (const id of RUN_ORDER) {
+      fleet += budgets.dedicatedRate[id];
+    }
+  }
   return {
     openLvls: openLevels(mountain),
     topsoil,
@@ -2465,8 +2472,8 @@ function steadyBase(mountain: Mountain): SteadyBase {
       mountain.makers.saw > 0
         ? makerRate(mountain, "saw") * makerTakes("saw")
         : 0,
-    fleet: fleetRate(mountain),
-    budgets: transportRunBudgets(mountain),
+    fleet,
+    budgets,
   };
 }
 
@@ -2485,24 +2492,16 @@ function incomeFromRunRates(
 function cityCarryFromRates(
   budgets: TransportRunBudgets,
   runRates: Readonly<Record<RunId, number>>,
-  cityOpen: Readonly<Record<GoodId, boolean>>,
 ): number {
   let cityUsed = 0;
-  let cityUnusedDed = 0;
   for (const good of CITY_RUN_GOODS) {
-    const id = cityRunId(good);
-    cityUsed += runRates[id];
-    if (cityOpen[good]) {
-      cityUnusedDed += Math.max(0, budgets.dedicatedRate[id] - runRates[id]);
-    }
+    cityUsed += runRates[cityRunId(good)];
   }
   let sharedUsed = 0;
   for (const id of RUN_ORDER) {
     sharedUsed += Math.max(0, runRates[id] - budgets.dedicatedRate[id]);
   }
-  return (
-    cityUsed + cityUnusedDed + Math.max(0, budgets.sharedRate - sharedUsed)
-  );
+  return cityUsed + Math.max(0, budgets.sharedRate - sharedUsed);
 }
 
 function runSteadyAlloc(
@@ -2921,7 +2920,7 @@ function steadyPart2Solve(
       ),
       parts: state.gross.parts,
     },
-    cityCarry: cityCarryFromRates(base.budgets, state.runRates, cityOpen),
+    cityCarry: cityCarryFromRates(base.budgets, state.runRates),
     runRates: state.runRates,
   };
 }
@@ -3028,7 +3027,7 @@ function steadyPart1OrderRates(
   );
   return {
     income: incomeFromRunRates(pass2.runRates),
-    cityCarry: cityCarryFromRates(base.budgets, pass2.runRates, cityOpen),
+    cityCarry: cityCarryFromRates(base.budgets, pass2.runRates),
   };
 }
 

@@ -52,6 +52,7 @@ import {
   drivenFleet,
   fleetRate,
   fleetSize,
+  orderLimit,
   planTransportTransfer,
   runRecord,
   transportRunBudgets,
@@ -954,6 +955,70 @@ describe("Slice 2 Part 3 switch, Rail Depot, and Trains (#781)", () => {
         const rates = slice2OrderRates(ordered);
         // Only the 18/s unassigned wagon is available for City + Stones; the 200/s truck sits idle on pitGraniteToSaws (0 granite)
         expect(rates.cityCarry).toBeLessThanOrEqual(18 + 1e-6);
+      });
+    });
+
+    it("never inflates cityCarry or shortens City ETA with an idle dedicated City truck whose good has no source", () => {
+      withFactors(PART_3_FACTORS, () => {
+        // Part 1 order path: Warehouse step 0 needs stones + brick; brick has 0 stock and 0 income.
+        // Truck (200/s) is dedicated to stockToCity:brick; 1 Horse Wagon (18/s) is unassigned.
+        const part1Order = placeOrder({
+          ...createMountain(),
+          operational: ["lightTower"],
+          fleet: { horseWagon: 1, truck: 1, train: 0 },
+          jobs: { ...createMountain().jobs, driving: 2, building: 10 },
+          stock: { ...createMountain().stock, stones: 50_000, brick: 0 },
+          assignedRuns: { "stockToCity:brick": 1 },
+        });
+        const r1 = slice2OrderRates(part1Order);
+        expect(r1.cityCarry).toBeLessThanOrEqual(18 + 1e-6);
+        const lim1 = orderLimit(part1Order, r1.income, r1.cityCarry);
+        expect(lim1.kind).toBe("delivering");
+        const live1 = accrue({
+          mountain: part1Order,
+          from: 0,
+          to: 1_000,
+          pay: 1,
+          live: true,
+        }).mountain;
+        if (lim1.kind === "delivering" && live1.project.kind === "delivering") {
+          expect(live1.project.site.arrived.stones).toBe(18);
+          expect(live1.project.site.arrived.brick).toBe(0);
+          expect(lim1.perSecond).toBeLessThanOrEqual(18 + 1e-6);
+        }
+
+        // Part 2 order path: Rail Depot needs cutStone + glass + parts; parts has 0 stock and 0 output.
+        // partsPress triggers steadyPart2Solve while wanting 0 glass, leaving the 18/s wagon free for glass.
+        const part2Order = placeOrder({
+          ...createMountain(),
+          operational: ["lightTower", "warehouse", "foundry", "researchLab"],
+          makers: { ...createMountain().makers, partsPress: 1 },
+          fleet: { horseWagon: 1, truck: 1, train: 0 },
+          jobs: { ...createMountain().jobs, driving: 2, building: 10 },
+          stock: {
+            ...createMountain().stock,
+            cutStone: 0,
+            glass: 50_000,
+            parts: 0,
+          },
+          assignedRuns: { "stockToCity:parts": 1 },
+        });
+        const r2 = slice2OrderRates(part2Order);
+        expect(r2.cityCarry).toBeLessThanOrEqual(18 + 1e-6);
+        const lim2 = orderLimit(part2Order, r2.income, r2.cityCarry);
+        expect(lim2.kind).toBe("delivering");
+        const live2 = accrue({
+          mountain: part2Order,
+          from: 0,
+          to: 1_000,
+          pay: 1,
+          live: true,
+        }).mountain;
+        if (lim2.kind === "delivering" && live2.project.kind === "delivering") {
+          expect(live2.project.site.arrived.glass).toBe(18);
+          expect(live2.project.site.arrived.parts).toBe(0);
+          expect(lim2.perSecond).toBeLessThanOrEqual(18 + 1e-6);
+        }
       });
     });
 

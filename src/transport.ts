@@ -2021,6 +2021,19 @@ function takeStaffedFromPool(
   return { taken, rate };
 }
 
+const ZERO_RUN_RATES: Readonly<Record<RunId, number>> = Object.freeze(
+  runRecord(0),
+);
+
+function hasAssignedRuns(assigned: AssignedRuns): boolean {
+  for (const id of RUN_ORDER) {
+    if ((assigned[id] ?? 0) > 0) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /**
  * Splits staffed vehicles (`drivenFleet`, strongest-first via `BY_LOAD`) across
  * dedicated open runs in deterministic `RUN_ORDER`, leaving the remainder in
@@ -2033,12 +2046,20 @@ export function transportRunBudgets(
 ): TransportRunBudgets {
   const driven = drivenFleet(mountain);
   const mult = transportResearchMultiplier(mountain);
-  if (!slice2Part3On()) {
-    const sharedStaffed = VEHICLE_IDS.reduce((sum, id) => sum + driven[id], 0);
+  if (!slice2Part3On() || !hasAssignedRuns(mountain.assignedRuns)) {
+    let sharedStaffed = 0;
+    let baseRate = 0;
+    for (const vehicle of VEHICLES) {
+      const count = driven[vehicle.id];
+      if (count > 0) {
+        sharedStaffed += count;
+        baseRate += count * vehicleCarries(vehicle);
+      }
+    }
     return {
-      dedicatedRate: runRecord(0),
-      dedicatedStaffed: runRecord(0),
-      sharedRate: fleetRate(mountain),
+      dedicatedRate: ZERO_RUN_RATES,
+      dedicatedStaffed: ZERO_RUN_RATES,
+      sharedRate: baseRate * mult,
       sharedStaffed,
     };
   }
