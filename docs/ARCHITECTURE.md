@@ -50,17 +50,29 @@ page is the map, plus the rules that keep it that way.
    `worker_threads` pool (`tools/lab-worker.ts`, `--jobs <n>` defaults to
    available CPUs and `1` runs in-process, #813), writes the report, and warns
    on a miss unless `LAB_STRICT=1`.
-   Since #737 it plays only the fresh mine, and since #780 Slice 2 Part 2
-   (`LAB_FACTORS` in `lab/run` is `PLAY_FACTORS` from `part-switch`, the map
-   boot holds: `part2.off=0`, `part3.off=0`, `slice2Part1.off=0`,
-   `slice2Part2.off=0`). Since #739 the
+   Since #737 it plays only the fresh mine, and since #782 it plays Slice 2
+   Part 3 one part ahead of play (`LAB_FACTORS` in `lab/run` is
+   `PLAY_FACTORS` plus `slice2Part3.off=0`; live play still holds Slice 2 Part 2
+   until #786). Since #739 the
    fresh mine is the rules, so it refuses `fresh.off` and `line.off` by
    name. `TARGETS` holds one row since #675: the five-day floor for the whole
    slice (`slice-five-days`, `sliceDays` at least 5 for every player type;
-   Flemming's A, 16 Nov 2026). In Slice 2 Part 2 (PR #793), the lab continues to
-   The Research Lab's roof for the pacing ledger and `finishDay`, while
-   `slice-five-days` / `sliceDays` still measure The Foundry's roof and
-   `researchLabDays` reports The Research Lab separately (Flemming, Option A). Today's mountain's player types (`lab/policies`), their `decide`, the
+   Flemming's A, 16 Nov 2026). Since Part 3 (PR #782) the lab continues to
+   The Rail Depot's roof for the pacing ledger and `finishDay`, while
+   `slice-five-days` / `sliceDays` still measure The Foundry's roof;
+   `researchLabDays` and `railDepotDays` report the later roofs separately
+   (Flemming, Option A on PR #793).
+   The Part 3 lab's `assignment` habit (`even` or `starved`, #782) and the
+   `casual-assign` player type live beside the others: `assignPlan` in
+   `lab/fresh-dad` dedicates one vehicle to the active order's slowest run,
+   only when `nextStepSeconds` (the live per-run rates from `slice2-flow` plus
+   the builders' pace) says it shortens the step, and one dedication at a time
+   keeps it a few taps. `assignMoves` reports the taps a sitting and
+   `railDepotDays` is report-only. Trains open once The Rail Depot's
+   foundation is built (Flemming, 4 Dec 2026), so the part's
+   Train-versus-depot choice is real; the gate's lab step runs with `--no-log`
+   (#782), since the NDJSON log is the design workbench's and Part 3 made it
+   15x the run's cost. Today's mountain's player types (`lab/policies`), their `decide`, the
    band report and the sensitivity sweep went in #737.
    `lab/ledger` keeps each run's pacing ledger row (#554); `--ledger check`
    compares the run with the committed `docs/pacing-ledger.md` and fails on a
