@@ -421,7 +421,9 @@ describe("the part 3 measures (#675)", () => {
       assignedRuns: { "stockToCity:parts": 3, pitToStockyardStones: 1 },
     }));
     expect(withFactors(LAB_FACTORS, () => assignTaps(one, three))).toBe(3);
-    expect(withFactors(PLAY_FACTORS, () => assignTaps(base, one))).toBeUndefined();
+    expect(
+      withFactors(PLAY_FACTORS, () => assignTaps(base, one)),
+    ).toBeUndefined();
   });
 
   it("counts the taps that set the share: the Granite's jobs and the hoists on each level", () => {

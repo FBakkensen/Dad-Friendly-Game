@@ -7,11 +7,12 @@ import { slice2LiveSnapshot } from "../slice2-flow";
 import type { Mountain } from "../mountain";
 import { createMountain } from "../mountain";
 import { RESEARCH_IDS } from "../research";
-import { PLAY_FACTORS, SLICE_2_PART_3_OFF, slice2Part3On } from "../part-switch";
 import {
-  unassignedVehicles,
-  runSnapshots,
-} from "../transport";
+  PLAY_FACTORS,
+  SLICE_2_PART_3_OFF,
+  slice2Part3On,
+} from "../part-switch";
+import { unassignedVehicles, runSnapshots } from "../transport";
 import { freshPlan } from "./fresh-dad";
 import type { FreshHabits } from "./policy";
 import { discover } from "./registry";
@@ -34,60 +35,60 @@ function railDepotOrderMountain(): Mountain {
   return withFactors(LAB_FACTORS, () =>
     placeOrder({
       ...base,
-    operational: ["lightTower", "warehouse", "foundry", "researchLab"],
-    stockyard: 4,
-    research: { ...base.research, done: [...RESEARCH_IDS] },
-    owned: {
-      ...base.owned,
-      helper: 104,
-      cart: 10,
-      drill: 8,
-      borer: 1,
-      hoist: 6,
-      machine: 2,
-    },
-    mineLevels: {
-      granite: {
-        machines: { cart: 4, drill: 3, borer: 1, train: 0 },
-        piles: { face: 0, shaft: 0, saw: 0 },
+      operational: ["lightTower", "warehouse", "foundry", "researchLab"],
+      stockyard: 4,
+      research: { ...base.research, done: [...RESEARCH_IDS] },
+      owned: {
+        ...base.owned,
+        helper: 104,
+        cart: 10,
+        drill: 8,
+        borer: 1,
+        hoist: 6,
+        machine: 2,
       },
-      crystal: {
-        machines: { cart: 2, drill: 2, borer: 0, train: 0 },
-        piles: { face: 0, shaft: 0, saw: 0 },
+      mineLevels: {
+        granite: {
+          machines: { cart: 4, drill: 3, borer: 1, train: 0 },
+          piles: { face: 0, shaft: 0, saw: 0 },
+        },
+        crystal: {
+          machines: { cart: 2, drill: 2, borer: 0, train: 0 },
+          piles: { face: 0, shaft: 0, saw: 0 },
+        },
       },
-    },
-    cages: { assigned: { topsoil: 3, granite: 3, crystal: 0 }, trips: {} },
-    makers: {
-      kiln: 18,
-      saw: 6,
-      glassworks: 2,
-      partsPress: 2,
-      precisionAssembly: 1,
-    },
-    fleet: { horseWagon: 1, truck: 6, train: 0 },
-    jobs: {
-      drilling: 12,
-      haulage: 8,
-      graniteDrilling: 8,
-      graniteHaulage: 6,
-      crystalDrilling: 4,
-      crystalHaulage: 3,
-      hoisting: 6,
-      kilns: 18,
-      saws: 6,
-      glassworks: 4,
-      partsPress: 4,
-      precisionAssembly: 3,
-      driving: 7,
-      building: 15,
-    },
-    stock: {
-      stones: 10_000_000,
-      brick: 10_000_000,
-      cutStone: 10_000_000,
-      glass: 4_000_000,
-      parts: 8_000_000,
-    },
+      cages: { assigned: { topsoil: 3, granite: 3, crystal: 0 }, trips: {} },
+      makers: {
+        kiln: 18,
+        saw: 6,
+        glassworks: 2,
+        partsPress: 2,
+        precisionAssembly: 1,
+      },
+      fleet: { horseWagon: 1, truck: 6, train: 0 },
+      jobs: {
+        drilling: 12,
+        haulage: 8,
+        graniteDrilling: 8,
+        graniteHaulage: 6,
+        crystalDrilling: 4,
+        crystalHaulage: 3,
+        hoisting: 6,
+        kilns: 18,
+        saws: 6,
+        glassworks: 4,
+        partsPress: 4,
+        precisionAssembly: 3,
+        driving: 7,
+        building: 15,
+      },
+      stock: {
+        stones: 10_000_000,
+        brick: 10_000_000,
+        cutStone: 10_000_000,
+        glass: 4_000_000,
+        parts: 8_000_000,
+      },
     }),
   );
 }
@@ -110,18 +111,21 @@ describe("Slice 2 Part 3 lab (#782)", () => {
     const policies = await discover(POLICIES_DIR, parsePolicyExport);
     const baseline = policies.find((policy) => policy.id === "casual-2x10");
     const assign = policies.find((policy) => policy.id === "casual-assign");
-    expect(baseline).toBeDefined();
-    expect(assign).toBeDefined();
-    expect(assign!.fresh).toEqual({
-      ...baseline!.fresh,
+    if (baseline === undefined || assign === undefined) {
+      throw new Error("casual policies missing");
+    }
+    expect(assign.fresh).toEqual({
+      ...baseline.fresh,
       assignment: "starved",
     });
-    expect(baseline!.fresh.assignment).toBe("even");
+    expect(baseline.fresh.assignment).toBe("even");
   });
 
   it("dedicates one vehicle to the order's slowest run only when it shortens the build", () => {
     const m = railDepotOrderMountain();
-    const even = withFactors(LAB_FACTORS, () => freshPlan(m, habits("even"), 1));
+    const even = withFactors(LAB_FACTORS, () =>
+      freshPlan(m, habits("even"), 1),
+    );
     const starved = withFactors(LAB_FACTORS, () =>
       freshPlan(m, habits("starved"), 1),
     );
@@ -151,7 +155,9 @@ describe("Slice 2 Part 3 lab (#782)", () => {
     const plan = withFactors(LAB_FACTORS, () =>
       freshPlan(allDriven, habits("starved"), 1),
     );
-    expect(plan.some((action) => action.kind === "assignRunVehicle")).toBe(false);
+    expect(plan.some((action) => action.kind === "assignRunVehicle")).toBe(
+      false,
+    );
   });
 
   it("makes one plan of the assignment and then stays quiet", () => {
@@ -171,15 +177,16 @@ describe("Slice 2 Part 3 lab (#782)", () => {
   it("only considers runs the active order still needs", () => {
     const base = railDepotOrderMountain();
     const m = { ...base, owned: { ...base.owned, cart: 11 } };
-    expect(runSnapshots(m).some((snap) => snap.id === "pitToStockyardStones")).toBe(
-      true,
-    );
+    expect(
+      runSnapshots(m).some((snap) => snap.id === "pitToStockyardStones"),
+    ).toBe(true);
     const plan = withFactors(LAB_FACTORS, () =>
       freshPlan(m, habits("starved"), 1),
     );
     const run = plan.find((action) => action.kind === "assignRunVehicle");
-    expect(run?.kind === "assignRunVehicle" && run.run.startsWith("stockToCity:"))
-      .toBe(true);
+    expect(
+      run?.kind === "assignRunVehicle" && run.run.startsWith("stockToCity:"),
+    ).toBe(true);
   });
 
   it("does nothing with Part 3 off", () => {
@@ -187,7 +194,8 @@ describe("Slice 2 Part 3 lab (#782)", () => {
     const plan = withFactors(PLAY_FACTORS, () =>
       freshPlan(m, habits("starved"), 1),
     );
-    expect(plan.some((action) => action.kind === "assignRunVehicle")).toBe(false);
+    expect(plan.some((action) => action.kind === "assignRunVehicle")).toBe(
+      false,
+    );
   });
 });
-

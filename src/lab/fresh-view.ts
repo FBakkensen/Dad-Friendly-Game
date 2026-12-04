@@ -310,9 +310,7 @@ export function assignTaps(
   let taps = 0;
   for (const id of RUN_ORDER) {
     taps += keyTaps(
-      Math.abs(
-        (after.assignedRuns[id] ?? 0) - (before.assignedRuns[id] ?? 0),
-      ),
+      Math.abs((after.assignedRuns[id] ?? 0) - (before.assignedRuns[id] ?? 0)),
     );
   }
   return taps;

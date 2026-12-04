@@ -3,11 +3,7 @@ import { nextBuilding } from "../city";
 import type { Action } from "../economy/actions";
 import type { Mountain } from "../mountain";
 import { activeFactors } from "../economy/factors";
-import {
-  PART_TWO_OFF,
-  PLAY_FACTORS,
-  SLICE_2_PART_3_OFF,
-} from "../part-switch";
+import { PART_TWO_OFF, PLAY_FACTORS, SLICE_2_PART_3_OFF } from "../part-switch";
 import { createWorld, step, type World } from "./world";
 import { sticker } from "./decide";
 import { playFresh } from "./fresh-dad";

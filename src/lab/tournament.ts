@@ -36,7 +36,13 @@ import { DEEPER_LEVEL_IDS } from "../mine-levels";
 import type { Mountain } from "../mountain";
 import { TIERS, owned } from "../tiers";
 import { narrowAt, zeroGainBuysBetween } from "./line-view";
-import { assignTaps, cageGap, freshView, shareTaps, workerTaps } from "./fresh-view";
+import {
+  assignTaps,
+  cageGap,
+  freshView,
+  shareTaps,
+  workerTaps,
+} from "./fresh-view";
 import { nightRecord, type NightRecord } from "./nights";
 import type { World } from "./world";
 import { runPolicy } from "./run";
