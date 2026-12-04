@@ -193,9 +193,6 @@ export const YARD_NEARLY_FULL = 0.9;
 /** Workers one tap moves with the amount key on ×10 (call 49). */
 export const AMOUNT_KEY_TEN = 10;
 
-/** A run rate below this is empty: never divide by it when weighing an assignment (#782). */
-export const RUN_RATE_EPS = 1e-9;
-
 /** How many days `runPolicy` plays when the caller does not name a cap (60 for Slice 2's 5-building arc; 45 covered 4 buildings, #772, #782). */
 export const DEFAULT_MAX_DAYS = 60;
 

@@ -67,10 +67,10 @@ page is the map, plus the rules that keep it that way.
    `lab/fresh-dad` dedicates one vehicle to the active order's slowest run,
    only when `nextStepSeconds` (the live per-run rates from `slice2-flow` plus
    the builders' pace) says it shortens the step, and one dedication at a time
-   keeps it a few taps. `assignMoves` reports the taps a sitting and
+   keeps it a few taps. `assignMoves` reports the assignment taps a sitting takes and
    `railDepotDays` is report-only. Trains open once The Rail Depot's
-   foundation is built (Flemming, 4 Dec 2026), so the part's
-   Train-versus-depot choice is real; the gate's lab step runs with `--no-log`
+   foundation is built (Flemming, 4 Dec 2026), though no player type buys one
+   yet (#821, the late wagon rut); the gate's lab step runs with `--no-log`
    (#782), since the NDJSON log is the design workbench's and Part 3 made it
    15x the run's cost. Today's mountain's player types (`lab/policies`), their `decide`, the
    band report and the sensitivity sweep went in #737.

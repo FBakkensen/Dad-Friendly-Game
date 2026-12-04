@@ -8,7 +8,6 @@ import { GOOD_IDS } from "../stock";
 import { deadStockpiles, stockyardOpen } from "../stockyard";
 import { TIERS, tierInPlay } from "../tiers";
 import {
-  RUN_ORDER,
   fleetSize,
   orderLimit,
   vehicleOpen,
@@ -39,7 +38,7 @@ import {
   type MineLevelId,
 } from "../mine-levels";
 import { flowMine } from "../mine-piles";
-import { partThreeOn, slice2Part1On, slice2Part3On } from "../part-switch";
+import { partThreeOn, slice2Part1On } from "../part-switch";
 import { sticker } from "./decide";
 import { drainsTheMine, siteIdle } from "./fresh-dad";
 import { hirePrice, levelsRates, orderRates } from "./fresh-kit";
@@ -290,27 +289,6 @@ export function shareTaps(
     }
     taps += keyTaps(
       Math.abs(after.cages.assigned[level] - before.cages.assigned[level]),
-    );
-  }
-  return taps;
-}
-
-/**
- * Taps that set the transport runs' dedicated vehicles, between two moments
- * (`assignMoves`, #782), with the amount key as the Transport `−`/`+` keys
- * use it. Undefined while Slice 2 Part 3 is off.
- */
-export function assignTaps(
-  before: Mountain,
-  after: Mountain,
-): number | undefined {
-  if (!slice2Part3On()) {
-    return undefined;
-  }
-  let taps = 0;
-  for (const id of RUN_ORDER) {
-    taps += keyTaps(
-      Math.abs((after.assignedRuns[id] ?? 0) - (before.assignedRuns[id] ?? 0)),
     );
   }
   return taps;

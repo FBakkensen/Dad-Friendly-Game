@@ -6,7 +6,7 @@ import { activeFactors } from "../economy/factors";
 import { PART_TWO_OFF, PLAY_FACTORS, SLICE_2_PART_3_OFF } from "../part-switch";
 import { createWorld, step, type World } from "./world";
 import { sticker } from "./decide";
-import { playFresh } from "./fresh-dad";
+import { playFresh, resetAssignmentWeighing } from "./fresh-dad";
 import { fixDelayMs, type Policy, type PolicyParams } from "./policy";
 import { dayNumber } from "./sittings";
 import {
@@ -87,6 +87,7 @@ export function runPolicy(options: RunOptions): PolicyRun {
   if (activeFactors()?.[PART_TWO_OFF] === undefined) {
     throw new Error(NOT_FRESH);
   }
+  resetAssignmentWeighing();
   const { policy, seed } = options;
   const params = policy.params;
   const maxDays = options.maxDays ?? DEFAULT_MAX_DAYS;

@@ -3,7 +3,7 @@ import { SITE_HOLDS } from "../building-site";
 import { holdOrder, placeOrder } from "../city";
 import { withFactors } from "../economy/factors";
 import { createMountain, type Mountain } from "../mountain";
-import { PART_TWO_OFF, PLAY_FACTORS } from "../part-switch";
+import { PART_TWO_OFF } from "../part-switch";
 import { EMPTY_STOCK } from "../stock";
 import { stockpileRoom } from "../stockyard";
 import { NO_JOBS, type Jobs } from "../workforce";
@@ -17,7 +17,6 @@ import {
   freshView,
   ordered,
   shareTaps,
-  assignTaps,
   workerTaps,
   type FreshView,
 } from "./fresh-view";
@@ -34,7 +33,6 @@ import shareMoves from "./measures/shareMoves";
 import researchLabDays from "./measures/researchLabDays";
 import sliceDays from "./measures/sliceDays";
 import { levels, partThree } from "../part-three.harness";
-import { LAB_FACTORS } from "./run";
 import type { DecisionSample } from "./measure";
 import type { SittingEvent } from "./sittings";
 
@@ -406,24 +404,6 @@ describe("the part 3 measures (#675)", () => {
     expect(
       researchLabDays.aggregate(samples(view({ partThree: true }))),
     ).toBeNaN();
-  });
-
-  it("counts the taps that set the transport assignments", () => {
-    const base = createMountain();
-    expect(withFactors(LAB_FACTORS, () => assignTaps(base, base))).toBe(0);
-    const one = withFactors(LAB_FACTORS, () => ({
-      ...base,
-      assignedRuns: { "stockToCity:parts": 1 },
-    }));
-    expect(withFactors(LAB_FACTORS, () => assignTaps(base, one))).toBe(1);
-    const three = withFactors(LAB_FACTORS, () => ({
-      ...one,
-      assignedRuns: { "stockToCity:parts": 3, pitToStockyardStones: 1 },
-    }));
-    expect(withFactors(LAB_FACTORS, () => assignTaps(one, three))).toBe(3);
-    expect(
-      withFactors(PLAY_FACTORS, () => assignTaps(base, one)),
-    ).toBeUndefined();
   });
 
   it("counts the taps that set the share: the Granite's jobs and the hoists on each level", () => {

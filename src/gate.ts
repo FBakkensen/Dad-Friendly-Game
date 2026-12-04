@@ -505,8 +505,8 @@ function labStep(): Step {
     tiers: ["full"],
     after: AFTER_TESTS,
     env: { LAB_STRICT: "1" },
-    lane: "heavy",
-    reusable: true,
+    lane: HEAVY.has("lab") ? "heavy" : "shared",
+    reusable: REUSABLE.has("lab"),
   };
 }
 

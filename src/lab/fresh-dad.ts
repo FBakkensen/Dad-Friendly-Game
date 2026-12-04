@@ -67,10 +67,12 @@ import {
   fleetSize,
   orderLimit,
   orderNumbers,
+  RATE_EPS,
   runSnapshots,
   unassignedVehicles,
   vehiclePrice,
   VEHICLE_IDS,
+  STOCK_RUN_SOURCE,
   vehicleOpen,
   type RunId,
   type VehicleId,
@@ -124,7 +126,6 @@ import {
   PLANS_A_SECOND,
   RAISE_STEPS,
   RESTORE_STEPS,
-  RUN_RATE_EPS,
   SOONER_SHARE,
   STARVED_SHARE,
   WEIGH_AGAIN_CALLS,
@@ -983,14 +984,16 @@ function settlePlan(
 
 /** True when `run` carries a good the active order or research still needs. */
 function servesOrder(mountain: Mountain, run: RunId): boolean {
+  const good = STOCK_RUN_SOURCE[run];
+  if (good === undefined) {
+    return false;
+  }
   const project = mountain.project;
   if (project.kind === "delivering" && run.startsWith("stockToCity:")) {
-    const good = run.slice("stockToCity:".length) as GoodId;
     return stillRequired(project.site)[good] > 0;
   }
   const research = mountain.research.active;
   if (research !== undefined && run.startsWith("stockToResearch:")) {
-    const good = run.slice("stockToResearch:".length) as GoodId;
     return researchStillRequired(research)[good] > 0;
   }
   return false;
@@ -1013,20 +1016,58 @@ function nextStepSeconds(mountain: Mountain): number {
     if (need[good] > 0) {
       deliver = Math.max(
         deliver,
-        need[good] / Math.max(rates[cityRunId(good)], RUN_RATE_EPS),
+        need[good] / Math.max(rates[cityRunId(good)], RATE_EPS),
       );
     }
   }
   return Math.max(buildSeconds(project.site, buildRate(mountain)), deliver);
 }
 
-/** The last assignment weighing, so a build-limited step is not re-solved every second. */
+/**
+ * The last assignment weighing, so a step is not re-solved every second. The
+ * key holds what the weighing reads but `mineKey` leaves out — the order's
+ * and the research's remaining goods and whether their stockpiles hold
+ * anything — so a closed run that reopens is weighed again. `runPolicy`
+ * resets it at each run's start, so no state crosses a run.
+ */
 let lastAssignment:
   | {
       readonly key: string;
       readonly factors: ReturnType<typeof activeFactors>;
     }
   | undefined;
+
+/** Clears the assignment weighing's cache: one run never starts on another's. */
+export function resetAssignmentWeighing(): void {
+  lastAssignment = undefined;
+}
+
+/** Everything the assignment weighing reads that `mineKey` leaves out. */
+export function assignmentKey(
+  mountain: Mountain,
+  habits: FreshHabits,
+  hoardK: number,
+): string {
+  const project = mountain.project;
+  const need =
+    project.kind === "delivering" ? stillRequired(project.site) : undefined;
+  const research = mountain.research.active;
+  const researchNeed =
+    research === undefined ? undefined : researchStillRequired(research);
+  const goods = need ?? researchNeed;
+  return JSON.stringify([
+    mineKey(mountain, habits, hoardK),
+    need ?? 0,
+    researchNeed ?? 0,
+    ...(goods === undefined
+      ? []
+      : [
+          GOOD_IDS.filter(
+            (good) => goods[good] > 0 && mountain.stock[good] > 0,
+          ),
+        ]),
+  ]);
+}
 
 /**
  * Free transport move from Part 3 (#782): the starved dad dedicates one
@@ -1050,7 +1091,7 @@ function assignPlan(
     return [];
   }
   const factors = activeFactors();
-  const key = mineKey(mountain, habits, hoardK);
+  const key = assignmentKey(mountain, habits, hoardK);
   if (lastAssignment?.key === key && lastAssignment.factors === factors) {
     return [];
   }

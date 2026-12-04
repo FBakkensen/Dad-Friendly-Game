@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, beforeEach } from "vitest";
 import path from "node:path";
 import { placeOrder } from "../city";
 import { applyAction } from "../economy/actions";
@@ -13,7 +13,7 @@ import {
   slice2Part3On,
 } from "../part-switch";
 import { unassignedVehicles, runSnapshots } from "../transport";
-import { freshPlan } from "./fresh-dad";
+import { assignmentKey, freshPlan, resetAssignmentWeighing } from "./fresh-dad";
 import type { FreshHabits } from "./policy";
 import { discover } from "./registry";
 import { parsePolicyExport } from "./policy";
@@ -57,7 +57,7 @@ function railDepotOrderMountain(): Mountain {
           piles: { face: 0, shaft: 0, saw: 0 },
         },
       },
-      cages: { assigned: { topsoil: 3, granite: 3, crystal: 0 }, trips: {} },
+      cages: { assigned: { topsoil: 4, granite: 4, crystal: 0 }, trips: {} },
       makers: {
         kiln: 18,
         saw: 6,
@@ -100,6 +100,10 @@ function applyPlan(mountain: Mountain, plan: ReturnType<typeof freshPlan>) {
 }
 
 describe("Slice 2 Part 3 lab (#782)", () => {
+  beforeEach(() => {
+    resetAssignmentWeighing();
+  });
+
   it("plays Part 3 in the lab while live play stays on Part 2", () => {
     expect(LAB_FACTORS[SLICE_2_PART_3_OFF]).toBe(0);
     expect(withFactors(LAB_FACTORS, () => slice2Part3On())).toBe(true);
@@ -175,8 +179,7 @@ describe("Slice 2 Part 3 lab (#782)", () => {
   });
 
   it("only considers runs the active order still needs", () => {
-    const base = railDepotOrderMountain();
-    const m = { ...base, owned: { ...base.owned, cart: 11 } };
+    const m = railDepotOrderMountain();
     expect(
       runSnapshots(m).some((snap) => snap.id === "pitToStockyardStones"),
     ).toBe(true);
@@ -187,6 +190,90 @@ describe("Slice 2 Part 3 lab (#782)", () => {
     expect(
       run?.kind === "assignRunVehicle" && run.run.startsWith("stockToCity:"),
     ).toBe(true);
+  });
+
+  it("keeps every run shared when no order run can move", () => {
+    const base = railDepotOrderMountain();
+    const m = {
+      ...base,
+      stock: { ...base.stock, cutStone: 0, glass: 0, parts: 0 },
+      pithead: { ...base.pithead, topsoil: 100_000 },
+    };
+    // The pit run can move, but it serves no order the dad is building.
+    const plan = withFactors(LAB_FACTORS, () =>
+      freshPlan(m, habits("starved"), 1),
+    );
+    expect(plan.some((action) => action.kind === "assignRunVehicle")).toBe(
+      false,
+    );
+  });
+
+  it("keeps every run shared on a build-limited step", () => {
+    const base = railDepotOrderMountain();
+    const m = {
+      ...base,
+      owned: { ...base.owned, helper: 94 },
+      jobs: { ...base.jobs, building: 5 },
+    };
+    const plan = withFactors(LAB_FACTORS, () =>
+      freshPlan(m, habits("starved"), 1),
+    );
+    expect(plan.some((action) => action.kind === "assignRunVehicle")).toBe(
+      false,
+    );
+  });
+
+  it("keeps every run shared with an empty fleet and no standing dedication", () => {
+    const base = railDepotOrderMountain();
+    const m = {
+      ...base,
+      owned: { ...base.owned, helper: 97 },
+      fleet: { horseWagon: 0, truck: 0, train: 0 },
+      jobs: { ...base.jobs, driving: 0 },
+      assignedRuns: {},
+    };
+    expect(unassignedVehicles(m)).toBe(0);
+    const plan = withFactors(LAB_FACTORS, () =>
+      freshPlan(m, habits("starved"), 1),
+    );
+    expect(plan.some((action) => action.kind === "assignRunVehicle")).toBe(
+      false,
+    );
+  });
+
+  it("keys the assignment weighing on the order's stock, not only the mine", () => {
+    const base = railDepotOrderMountain();
+    const empty = {
+      ...base,
+      stock: { ...base.stock, cutStone: 0, glass: 0, parts: 0 },
+    };
+    expect(assignmentKey(empty, habits("starved"), 1)).not.toBe(
+      assignmentKey(base, habits("starved"), 1),
+    );
+    expect(assignmentKey({ ...base }, habits("starved"), 1)).toBe(
+      assignmentKey(base, habits("starved"), 1),
+    );
+  });
+
+  it("weighs again when the order's stock returns", () => {
+    const base = railDepotOrderMountain();
+    const empty = {
+      ...base,
+      stock: { ...base.stock, cutStone: 0, glass: 0, parts: 0 },
+    };
+    const first = withFactors(LAB_FACTORS, () =>
+      freshPlan(empty, habits("starved"), 1),
+    );
+    expect(first.some((action) => action.kind === "assignRunVehicle")).toBe(
+      false,
+    );
+    const filled = { ...empty, stock: base.stock };
+    const second = withFactors(LAB_FACTORS, () =>
+      freshPlan(filled, habits("starved"), 1),
+    );
+    expect(second.some((action) => action.kind === "assignRunVehicle")).toBe(
+      true,
+    );
   });
 
   it("does nothing with Part 3 off", () => {

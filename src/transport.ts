@@ -898,7 +898,8 @@ export const STOCK_RUNS_BY_GOOD: Readonly<Record<GoodId, readonly RunId[]>> = {
   parts: ["stockToCity:parts", "stockToResearch:parts"],
 };
 
-const STOCK_RUN_SOURCE: Readonly<Partial<Record<RunId, GoodId>>> = {
+/** The stockyard good a stock-sourced run draws from, and no entry for a pit or factory run. */
+export const STOCK_RUN_SOURCE: Readonly<Partial<Record<RunId, GoodId>>> = {
   stockToGlassworksStones: "stones",
   stockToFactoryBrick: "brick",
   stockToFactoryCutStone: "cutStone",
@@ -1585,7 +1586,8 @@ export type RunSourceCaps = {
   readonly factoryOutputCap?: number;
 };
 
-const RATE_EPS = 1e-9;
+/** A rate at or below this is empty: callers never divide by it. */
+export const RATE_EPS = 1e-9;
 
 function pitheadSplitFractions(
   openLvls: readonly MineLevelId[],

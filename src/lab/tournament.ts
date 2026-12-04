@@ -36,13 +36,7 @@ import { DEEPER_LEVEL_IDS } from "../mine-levels";
 import type { Mountain } from "../mountain";
 import { TIERS, owned } from "../tiers";
 import { narrowAt, zeroGainBuysBetween } from "./line-view";
-import {
-  assignTaps,
-  cageGap,
-  freshView,
-  shareTaps,
-  workerTaps,
-} from "./fresh-view";
+import { cageGap, freshView, shareTaps, workerTaps } from "./fresh-view";
 import { nightRecord, type NightRecord } from "./nights";
 import type { World } from "./world";
 import { runPolicy } from "./run";
@@ -241,12 +235,21 @@ export function samplePolicy(
   let runSitting = 0;
   let ownedBefore = 0;
   let before: Mountain | undefined;
+  let assignTapsThisSecond = 0;
   const run = runPolicy({
     policy,
     seed,
     maxDays: days,
     onBundleStart: runLog.onBundleStart,
-    onMove: runLog.onMove,
+    onMove(event) {
+      runLog.onMove(event);
+      if (
+        event.action.kind === "assignRunVehicle" ||
+        event.action.kind === "unassignRunVehicle"
+      ) {
+        assignTapsThisSecond += 1;
+      }
+    },
     onAway(_world, awayMs) {
       runSitting += 1;
       runLog.onAway(awayMs);
@@ -293,13 +296,11 @@ export function samplePolicy(
             before === undefined
               ? undefined
               : shareTaps(before, world.mountain),
-          assignTaps:
-            before === undefined
-              ? undefined
-              : assignTaps(before, world.mountain),
+          assignTaps: before === undefined ? undefined : assignTapsThisSecond,
           cageGap: () => cageGap(world.mountain),
         }),
       );
+      assignTapsThisSecond = 0;
       before = world.mountain;
       if (isSampleSecond(live)) {
         const trouble =
