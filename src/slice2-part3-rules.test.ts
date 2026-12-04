@@ -981,6 +981,7 @@ describe("Slice 2 Part 3 switch, Rail Depot, and Trains (#781)", () => {
           pay: 1,
           live: true,
         }).mountain;
+        expect(live1.project.kind).toBe("delivering");
         if (lim1.kind === "delivering" && live1.project.kind === "delivering") {
           expect(live1.project.site.arrived.stones).toBe(18);
           expect(live1.project.site.arrived.brick).toBe(0);
@@ -1014,6 +1015,7 @@ describe("Slice 2 Part 3 switch, Rail Depot, and Trains (#781)", () => {
           pay: 1,
           live: true,
         }).mountain;
+        expect(live2.project.kind).toBe("delivering");
         if (lim2.kind === "delivering" && live2.project.kind === "delivering") {
           expect(live2.project.site.arrived.glass).toBe(18);
           expect(live2.project.site.arrived.parts).toBe(0);
