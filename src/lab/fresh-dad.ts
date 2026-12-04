@@ -1024,9 +1024,9 @@ function nextStepSeconds(mountain: Mountain): number {
 /**
  * The last assignment weighing, so a step is not re-solved every second. The
  * key holds what the weighing reads but `mineKey` leaves out — the order's
- * and the research's remaining goods and whether their stockpiles hold
- * anything — so a closed run that reopens is weighed again. `runPolicy`
- * resets it at each run's start, so no state crosses a run.
+ * remaining goods and whether their stockpiles hold anything — so a closed
+ * run that reopens is weighed again. `runPolicy` resets it at each run's
+ * start, so no state crosses a run.
  */
 let lastAssignment:
   | {
