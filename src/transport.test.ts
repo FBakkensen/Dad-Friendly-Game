@@ -82,7 +82,11 @@ describe("the fleet (rule 7.5, 7.6)", () => {
     expect(fleetRate(mine(3, 0, { kind: "unordered" }, 0))).toBe(0);
     expect(fleetRate(mine(3, 0, { kind: "unordered" }, 2))).toBe(18);
     expect(fleetRate(mine(3, 0, { kind: "unordered" }, 5))).toBe(27);
-    expect(drivenFleet(mine(3, 0, { kind: "unordered" }, 2))).toEqual({ horseWagon: 2, truck: 0, train: 0 });
+    expect(drivenFleet(mine(3, 0, { kind: "unordered" }, 2))).toEqual({
+      horseWagon: 2,
+      truck: 0,
+      train: 0,
+    });
     const idle = mine(2, 10_000, site(0), 0);
     expect(deliver(idle, 10, 1)).toBe(idle);
   });

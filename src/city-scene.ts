@@ -260,7 +260,9 @@ function drawBuilding(
  * Both pictures face right.
  */
 const BEDS: Readonly<
-  Partial<Record<VehicleId, { readonly bed: number; readonly heapRows: number }>>
+  Partial<
+    Record<VehicleId, { readonly bed: number; readonly heapRows: number }>
+  >
 > = {
   horseWagon: { bed: 26, heapRows: 9 },
   truck: { bed: 24, heapRows: 9 },

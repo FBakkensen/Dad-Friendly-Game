@@ -1215,7 +1215,8 @@ function coupledRates(
   return {
     hoist,
     runRates,
-    dedicatedRate: budgets === undefined ? ZERO_RUN_RATES : budgets.dedicatedRate,
+    dedicatedRate:
+      budgets === undefined ? ZERO_RUN_RATES : budgets.dedicatedRate,
     pitheadDrain,
     stoneFromPithead,
     makerOut,

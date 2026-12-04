@@ -1926,7 +1926,10 @@ export function assignedVehicleTotal(assignedRuns: AssignedRuns): number {
 export function unassignedVehicles(
   mountain: Pick<Mountain, "fleet" | "assignedRuns">,
 ): number {
-  return Math.max(0, fleetSize(mountain) - assignedVehicleTotal(mountain.assignedRuns));
+  return Math.max(
+    0,
+    fleetSize(mountain) - assignedVehicleTotal(mountain.assignedRuns),
+  );
 }
 
 /**

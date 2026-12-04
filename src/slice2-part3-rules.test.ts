@@ -35,7 +35,11 @@ import {
   researchPrice,
   startResearch,
 } from "./research";
-import { slice2GrossRockRate, slice2OrderRates, stretchSlice2 } from "./slice2-flow";
+import {
+  slice2GrossRockRate,
+  slice2OrderRates,
+  stretchSlice2,
+} from "./slice2-flow";
 import { GOOD_IDS, priceAmount } from "./stock";
 import {
   BY_LOAD,
@@ -59,7 +63,6 @@ import {
   vehiclePriceQuote,
   vehicleRecord,
   VEHICLES,
-  type AssignedRuns,
   type RunId,
 } from "./transport";
 
@@ -191,7 +194,10 @@ describe("Slice 2 Part 3 switch, Rail Depot, and Trains (#781)", () => {
 
         const trainRow = VEHICLES.find((v) => v.id === "train");
         expect(trainRow).toBeDefined();
-        expect(vehicleCarries(trainRow!)).toBe(800);
+        if (trainRow === undefined) {
+          throw new Error("missing train row");
+        }
+        expect(vehicleCarries(trainRow)).toBe(800);
 
         withFactors(
           {
@@ -208,14 +214,18 @@ describe("Slice 2 Part 3 switch, Rail Depot, and Trains (#781)", () => {
             expect(vehiclePrice(oneOwned, "train")).toEqual([
               {
                 good: "cutStone",
-                amount: Math.ceil(Number((4_000_000 * (1.18 * 1.5)).toPrecision(12))),
+                amount: Math.ceil(
+                  Number((4_000_000 * (1.18 * 1.5)).toPrecision(12)),
+                ),
               },
               {
                 good: "glass",
-                amount: Math.ceil(Number((1_000_000 * (1.18 * 1.5)).toPrecision(12))),
+                amount: Math.ceil(
+                  Number((1_000_000 * (1.18 * 1.5)).toPrecision(12)),
+                ),
               },
             ]);
-            expect(vehicleCarries(trainRow!)).toBe(400);
+            expect(vehicleCarries(trainRow)).toBe(400);
           },
         );
 
@@ -295,9 +305,10 @@ describe("Slice 2 Part 3 switch, Rail Depot, and Trains (#781)", () => {
     });
 
     it("ignores un-drawn vehicles cleanly in roadVehicles until Train art lands (#784)", () => {
-      expect(
-        roadVehicles({ horseWagon: 1, truck: 1, train: 2 }, 3),
-      ).toEqual(["truck", "horseWagon"]);
+      expect(roadVehicles({ horseWagon: 1, truck: 1, train: 2 }, 3)).toEqual([
+        "truck",
+        "horseWagon",
+      ]);
     });
   });
 
@@ -315,9 +326,9 @@ describe("Slice 2 Part 3 switch, Rail Depot, and Trains (#781)", () => {
         expect(assignRunVehicles(base, "pitTopsoilToKilns", 1)).toBe(base);
         expect(assignRunVehicles(base, "pitToStockyardStones", 0)).toBe(base);
         expect(assignRunVehicles(base, "pitToStockyardStones", -2)).toBe(base);
-        expect(assignRunVehicles(base, "pitToStockyardStones", Number.NaN)).toBe(
-          base,
-        );
+        expect(
+          assignRunVehicles(base, "pitToStockyardStones", Number.NaN),
+        ).toBe(base);
         const full = assignRunVehicles(base, "pitToStockyardStones", 3);
         expect(unassignedVehicles(full)).toBe(0);
         expect(assignRunVehicles(full, "pitToStockyardStones", 1)).toBe(full);
@@ -450,7 +461,10 @@ describe("Slice 2 Part 3 switch, Rail Depot, and Trains (#781)", () => {
           research: { done: ["heavyCouplings" as const] },
         };
         const bc = transportRunBudgets(coupled);
-        expect(bc.dedicatedRate.pitToStockyardStones).toBeCloseTo(1000 * 1.4, 9);
+        expect(bc.dedicatedRate.pitToStockyardStones).toBeCloseTo(
+          1000 * 1.4,
+          9,
+        );
         expect(bc.dedicatedRate.pitTopsoilToKilns).toBeCloseTo(200 * 1.4, 9);
         expect(bc.sharedRate).toBeCloseTo(18 * 1.4, 9);
       });
@@ -474,16 +488,28 @@ describe("Slice 2 Part 3 switch, Rail Depot, and Trains (#781)", () => {
               minLength: subsetRuns.length,
               maxLength: subsetRuns.length,
             }),
-            fc.constantFrom("horseWagon" as const, "truck" as const, "train" as const),
+            fc.constantFrom(
+              "horseWagon" as const,
+              "truck" as const,
+              "train" as const,
+            ),
             fc.constantFrom(0, 1),
-            (wagons, trucks, trains, driving, rawAssign, buyKind, addDriver) => {
+            (
+              wagons,
+              trucks,
+              trains,
+              driving,
+              rawAssign,
+              buyKind,
+              addDriver,
+            ) => {
               const totalVeh = wagons + trucks + trains;
               let budget = totalVeh;
               const assigned: Partial<Record<RunId, number>> = {};
-              for (let i = 0; i < subsetRuns.length; i += 1) {
+              for (const [i, run] of subsetRuns.entries()) {
                 const take = Math.min(budget, rawAssign[i] ?? 0);
                 if (take > 0) {
-                  assigned[subsetRuns[i]!] = take;
+                  assigned[run] = take;
                   budget -= take;
                 }
               }
@@ -493,7 +519,7 @@ describe("Slice 2 Part 3 switch, Rail Depot, and Trains (#781)", () => {
               const beforeM: Mountain = withPart3Ready({
                 fleet: { horseWagon: wagons, truck: trucks, train: trains },
                 jobs: { ...createMountain().jobs, driving },
-                assignedRuns: assigned as AssignedRuns,
+                assignedRuns: assigned,
               });
               const afterM: Mountain = {
                 ...beforeM,
@@ -513,7 +539,9 @@ describe("Slice 2 Part 3 switch, Rail Depot, and Trains (#781)", () => {
                   before.dedicatedRate[id],
                 );
               }
-              expect(after.sharedRate).toBeGreaterThanOrEqual(before.sharedRate);
+              expect(after.sharedRate).toBeGreaterThanOrEqual(
+                before.sharedRate,
+              );
             },
           ),
           { numRuns: 200 },
@@ -714,11 +742,17 @@ describe("Slice 2 Part 3 switch, Rail Depot, and Trains (#781)", () => {
           assignedRuns: { pitGraniteToSaws: 1 },
         });
         const b1 = transportRunBudgets(emptyPit);
-        const t1 = planTransportTransfer(emptyPit, fleetRate(emptyPit), undefined, 0, {
-          dedicatedCap: b1.dedicatedRate,
-          sharedCap: b1.sharedRate,
-          assigned: emptyPit.assignedRuns,
-        });
+        const t1 = planTransportTransfer(
+          emptyPit,
+          fleetRate(emptyPit),
+          undefined,
+          0,
+          {
+            dedicatedCap: b1.dedicatedRate,
+            sharedCap: b1.sharedRate,
+            assigned: emptyPit.assignedRuns,
+          },
+        );
         expect(t1.moved.pitGraniteToSaws).toBe(0);
         expect(t1.moved.pitToStockyardStones).toBe(18);
 
@@ -740,11 +774,17 @@ describe("Slice 2 Part 3 switch, Rail Depot, and Trains (#781)", () => {
           assignedRuns: { pitTopsoilToKilns: 1 },
         });
         const b2 = transportRunBudgets(fullBuf);
-        const t2 = planTransportTransfer(fullBuf, fleetRate(fullBuf), undefined, 0, {
-          dedicatedCap: b2.dedicatedRate,
-          sharedCap: b2.sharedRate,
-          assigned: fullBuf.assignedRuns,
-        });
+        const t2 = planTransportTransfer(
+          fullBuf,
+          fleetRate(fullBuf),
+          undefined,
+          0,
+          {
+            dedicatedCap: b2.dedicatedRate,
+            sharedCap: b2.sharedRate,
+            assigned: fullBuf.assignedRuns,
+          },
+        );
         expect(t2.moved.pitTopsoilToKilns).toBe(0);
         expect(t2.moved.pitToStockyardStones).toBe(18);
 
@@ -838,15 +878,28 @@ describe("Slice 2 Part 3 switch, Rail Depot, and Trains (#781)", () => {
         // Note: on pass 1, wants are both 100 (capped by topsoil=100), so dedProp=100, sharedProp=100 -> 50/50 if topsoil=100!
         // To test true 800:200 proportional contention without want capping, use topsoil = 500? Wait: runWant caps at pithead (500):
         // With topsoil = 500, dedProp = min(800, 500) = 500, sharedProp = min(200, 500) = 200 -> 500:200 = 5:2 -> ~357 vs ~143!
-        const mContend = { ...m, pithead: { topsoil: 500, granite: 0, crystal: 0 } };
-        const t = planTransportTransfer(mContend, fleetRate(mContend), undefined, 0, {
-          dedicatedCap: budgets.dedicatedRate,
-          sharedCap: budgets.sharedRate,
-          assigned: mContend.assignedRuns,
-        });
-        expect(t.moved.pitTopsoilToKilns + t.moved.pitToStockyardStones).toBe(500);
+        const mContend = {
+          ...m,
+          pithead: { topsoil: 500, granite: 0, crystal: 0 },
+        };
+        const t = planTransportTransfer(
+          mContend,
+          fleetRate(mContend),
+          undefined,
+          0,
+          {
+            dedicatedCap: budgets.dedicatedRate,
+            sharedCap: budgets.sharedRate,
+            assigned: mContend.assignedRuns,
+          },
+        );
+        expect(t.moved.pitTopsoilToKilns + t.moved.pitToStockyardStones).toBe(
+          500,
+        );
         expect(t.moved.pitTopsoilToKilns).toBe(Math.round((500 * 500) / 700));
-        expect(t.moved.pitToStockyardStones).toBe(500 - t.moved.pitTopsoilToKilns);
+        expect(t.moved.pitToStockyardStones).toBe(
+          500 - t.moved.pitTopsoilToKilns,
+        );
 
         const open = runRecord(false);
         open.pitToStockyardStones = true;
@@ -867,7 +920,10 @@ describe("Slice 2 Part 3 switch, Rail Depot, and Trains (#781)", () => {
           budgets,
           mContend.assignedRuns,
         );
-        expect(rates.runRates.pitTopsoilToKilns).toBeCloseTo((500 * 500) / 700, 4);
+        expect(rates.runRates.pitTopsoilToKilns).toBeCloseTo(
+          (500 * 500) / 700,
+          4,
+        );
         expect(rates.runRates.pitToStockyardStones).toBeCloseTo(
           (500 * 200) / 700,
           4,
@@ -919,7 +975,13 @@ describe("Slice 2 Part 3 switch, Rail Depot, and Trains (#781)", () => {
           },
           assignedRuns: { pitTopsoilToKilns: 1 },
         });
-        const live = accrue({ mountain: m, from: 0, to: 1_000, pay: 1, live: true });
+        const live = accrue({
+          mountain: m,
+          from: 0,
+          to: 1_000,
+          pay: 1,
+          live: true,
+        });
         const away = stretchSlice2(m, { from: 0, end: 1_000 }, 1, false);
         expect(live.mountain.stock.stones).toBe(m.stock.stones);
         expect(away.gained.stones ?? 0).toBe(0);
@@ -939,7 +1001,7 @@ describe("Slice 2 Part 3 switch, Rail Depot, and Trains (#781)", () => {
       }
       for (const id of MAKER_IDS) {
         for (const amt of Object.values(m.makerBuffers[id])) {
-          sum += amt ?? 0;
+          sum += amt;
         }
       }
       sum += m.factoryOutput.parts;
@@ -1026,14 +1088,14 @@ describe("Slice 2 Part 3 switch, Rail Depot, and Trains (#781)", () => {
 
               let budget = fleetSize(m);
               const assigned: Partial<Record<RunId, number>> = {};
-              for (let i = 0; i < candidateRuns.length; i += 1) {
+              for (const [i, run] of candidateRuns.entries()) {
                 const take = Math.min(budget, rawAssign[i] ?? 0);
                 if (take > 0) {
-                  assigned[candidateRuns[i]!] = take;
+                  assigned[run] = take;
                   budget -= take;
                 }
               }
-              m = { ...m, assignedRuns: assigned as AssignedRuns };
+              m = { ...m, assignedRuns: assigned };
 
               const before = totalInventory(m);
               const budgets = transportRunBudgets(m);
@@ -1051,9 +1113,9 @@ describe("Slice 2 Part 3 switch, Rail Depot, and Trains (#781)", () => {
               const applied = applyTransportTransfer(m, transfer, 0);
               const after = totalInventory(applied.mountain);
               expect(after).toBe(before);
-              expect(assignedVehicleTotal(applied.mountain.assignedRuns)).toBeLessThanOrEqual(
-                fleetSize(applied.mountain),
-              );
+              expect(
+                assignedVehicleTotal(applied.mountain.assignedRuns),
+              ).toBeLessThanOrEqual(fleetSize(applied.mountain));
             },
           ),
           { numRuns: 150 },
@@ -1078,15 +1140,27 @@ describe("Slice 2 Part 3 switch, Rail Depot, and Trains (#781)", () => {
               minLength: pitRuns.length,
               maxLength: pitRuns.length,
             }),
-            fc.constantFrom("horseWagon" as const, "truck" as const, "train" as const),
+            fc.constantFrom(
+              "horseWagon" as const,
+              "truck" as const,
+              "train" as const,
+            ),
             fc.constantFrom(0, 1),
-            (wagons, trucks, trains, driving, rawAssign, buyKind, addDriver) => {
+            (
+              wagons,
+              trucks,
+              trains,
+              driving,
+              rawAssign,
+              buyKind,
+              addDriver,
+            ) => {
               let budget = wagons + trucks + trains;
               const assigned: Partial<Record<RunId, number>> = {};
-              for (let i = 0; i < pitRuns.length; i += 1) {
+              for (const [i, run] of pitRuns.entries()) {
                 const take = Math.min(budget, rawAssign[i] ?? 0);
                 if (take > 0) {
-                  assigned[pitRuns[i]!] = take;
+                  assigned[run] = take;
                   budget -= take;
                 }
               }
@@ -1098,7 +1172,10 @@ describe("Slice 2 Part 3 switch, Rail Depot, and Trains (#781)", () => {
                   drill: 4,
                   hoist: 4,
                 },
-                cages: { assigned: { topsoil: 2, granite: 2, crystal: 0 }, trips: {} },
+                cages: {
+                  assigned: { topsoil: 2, granite: 2, crystal: 0 },
+                  trips: {},
+                },
                 mineLevels: {
                   granite: {
                     machines: { cart: 3, drill: 2, borer: 0, train: 0 },
@@ -1118,7 +1195,7 @@ describe("Slice 2 Part 3 switch, Rail Depot, and Trains (#781)", () => {
                   saws: 2,
                   driving,
                 },
-                assignedRuns: assigned as AssignedRuns,
+                assignedRuns: assigned,
               });
               const after: Mountain = {
                 ...before,
@@ -1134,7 +1211,9 @@ describe("Slice 2 Part 3 switch, Rail Depot, and Trains (#781)", () => {
               expect(slice2GrossRockRate(after)).toBeGreaterThanOrEqual(
                 slice2GrossRockRate(before) - 1e-6,
               );
-              expect(fleetRate(after)).toBeGreaterThanOrEqual(fleetRate(before));
+              expect(fleetRate(after)).toBeGreaterThanOrEqual(
+                fleetRate(before),
+              );
             },
           ),
           { numRuns: 150 },
@@ -1152,13 +1231,25 @@ describe("Slice 2 Part 3 switch, Rail Depot, and Trains (#781)", () => {
           stock: { ...createMountain().stock, stones: 0 },
           assignedRuns: { pitTopsoilToKilns: 2 },
         });
-        const blocked = accrue({ mountain: locked, from: 0, to: 1_000, pay: 1, live: true });
+        const blocked = accrue({
+          mountain: locked,
+          from: 0,
+          to: 1_000,
+          pay: 1,
+          live: true,
+        });
         expect(blocked.mountain.stock.stones).toBe(0);
 
         // Unassigning is free (0 stock required) and immediately restores Stone income
         const freed = unassignRunVehicles(locked, "pitTopsoilToKilns", 1);
         expect(freed.stock).toEqual(locked.stock);
-        const resumed = accrue({ mountain: freed, from: 0, to: 1_000, pay: 1, live: true });
+        const resumed = accrue({
+          mountain: freed,
+          from: 0,
+          to: 1_000,
+          pay: 1,
+          live: true,
+        });
         expect(resumed.mountain.stock.stones).toBeGreaterThan(0);
       });
     });
@@ -1200,10 +1291,12 @@ describe("Slice 2 Part 3 switch, Rail Depot, and Trains (#781)", () => {
           expect(freed.events).toEqual([
             { kind: "runUnassigned", run: "pitTopsoilToKilns", count: 0 },
           ]);
-          expect(fieldEntry(freed.events[0]!)).toEqual({
-            code: "transport.unassign",
-            data: { id: "pitTopsoilToKilns", count: 0 },
-          });
+          expect(freed.events.map(fieldEntry)).toEqual([
+            {
+              code: "transport.unassign",
+              data: { id: "pitTopsoilToKilns", count: 0 },
+            },
+          ]);
         }
       });
     });
@@ -1310,10 +1403,12 @@ describe("Slice 2 Part 3 switch, Rail Depot, and Trains (#781)", () => {
           expect(applied.events).toEqual([
             { kind: "runAssigned", run: "pitToStockyardStones", count: 1 },
           ]);
-          expect(fieldEntry(applied.events[0]!)).toEqual({
-            code: "transport.assign",
-            data: { id: "pitToStockyardStones", count: 1 },
-          });
+          expect(applied.events.map(fieldEntry)).toEqual([
+            {
+              code: "transport.assign",
+              data: { id: "pitToStockyardStones", count: 1 },
+            },
+          ]);
         }
 
         // Train buy action listed, 2-good price, finite payback when transport bottlenecks

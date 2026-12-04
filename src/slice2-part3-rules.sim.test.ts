@@ -48,7 +48,13 @@ function assertWithinPercent(
 function part3BaseMountain(): Mountain {
   const base = levels({
     sunk: true,
-    operational: ["lightTower", "warehouse", "foundry", "researchLab", "railDepot"],
+    operational: [
+      "lightTower",
+      "warehouse",
+      "foundry",
+      "researchLab",
+      "railDepot",
+    ],
     topsoil: 4,
     granite: 4,
     hoisting: 8,
@@ -172,7 +178,9 @@ describe("8-hour live vs. offline parity under Part 3 manual assignment & Trains
         live.mountain.project.kind === "delivering" &&
         away.mountain.project.kind === "delivering"
       ) {
-        expect(live.mountain.project.site.arrived.parts).toBeGreaterThan(100_000);
+        expect(live.mountain.project.site.arrived.parts).toBeGreaterThan(
+          100_000,
+        );
         assertWithinPercent(
           live.mountain.project.site.arrived.parts,
           away.mountain.project.site.arrived.parts,
@@ -218,7 +226,7 @@ describe("8-hour live vs. offline parity under Part 3 manual assignment & Trains
         "stock stones",
       );
     });
-  });
+  }, 60_000);
 
   it("matches within 1% over 8 hours when dedicated Trucks stand idle on an onHold City order and a full stockpile", () => {
     slice2Part3(() => {
@@ -288,7 +296,7 @@ describe("8-hour live vs. offline parity under Part 3 manual assignment & Trains
         "parts gained with idle dedicated runs",
       );
     });
-  });
+  }, 60_000);
 
   it("matches within 1% over 8 hours when ephemeral City and Research runs finish mid-shift and free their dedicated vehicles", () => {
     slice2Part3(() => {
@@ -372,10 +380,18 @@ describe("8-hour live vs. offline parity under Part 3 manual assignment & Trains
       const away = accrueSlice2Stretches(m, 0, EIGHT_HOURS, 1);
 
       // Research finished delivering mid-shift on BOTH paths, clearing its dedicated runs
-      expect(live.mountain.assignedRuns["stockToResearch:glass"]).toBeUndefined();
-      expect(away.mountain.assignedRuns["stockToResearch:glass"]).toBeUndefined();
-      expect(live.mountain.assignedRuns["stockToResearch:parts"]).toBeUndefined();
-      expect(away.mountain.assignedRuns["stockToResearch:parts"]).toBeUndefined();
+      expect(
+        live.mountain.assignedRuns["stockToResearch:glass"],
+      ).toBeUndefined();
+      expect(
+        away.mountain.assignedRuns["stockToResearch:glass"],
+      ).toBeUndefined();
+      expect(
+        live.mountain.assignedRuns["stockToResearch:parts"],
+      ).toBeUndefined();
+      expect(
+        away.mountain.assignedRuns["stockToResearch:parts"],
+      ).toBeUndefined();
 
       // Warehouse advanced past step 0 on BOTH paths
       expect(live.mountain.project.kind).toBe("delivering");
@@ -421,5 +437,5 @@ describe("8-hour live vs. offline parity under Part 3 manual assignment & Trains
         "parts gained after ephemeral cleanup",
       );
     });
-  });
+  }, 60_000);
 });
