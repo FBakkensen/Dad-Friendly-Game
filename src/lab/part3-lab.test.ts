@@ -13,7 +13,12 @@ import {
   slice2Part3On,
 } from "../part-switch";
 import { unassignedVehicles, runSnapshots } from "../transport";
-import { assignmentKey, freshPlan, resetAssignmentWeighing } from "./fresh-dad";
+import {
+  assignPlan,
+  assignmentKey,
+  freshPlan,
+  resetAssignmentWeighing,
+} from "./fresh-dad";
 import type { FreshHabits } from "./policy";
 import { discover } from "./registry";
 import { parsePolicyExport } from "./policy";
@@ -261,15 +266,16 @@ describe("Slice 2 Part 3 lab (#782)", () => {
       ...base,
       stock: { ...base.stock, cutStone: 0, glass: 0, parts: 0 },
     };
+    // The weighing sees no run that can move, so it dedicates nothing. That
+    // negative is cached; the same mine with the stockpiles refilled must
+    // weigh again (the mine key alone is stock-blind).
     const first = withFactors(LAB_FACTORS, () =>
-      freshPlan(empty, habits("starved"), 1),
+      assignPlan(empty, habits("starved"), 1),
     );
-    expect(first.some((action) => action.kind === "assignRunVehicle")).toBe(
-      false,
-    );
+    expect(first).toEqual([]);
     const filled = { ...empty, stock: base.stock };
     const second = withFactors(LAB_FACTORS, () =>
-      freshPlan(filled, habits("starved"), 1),
+      assignPlan(filled, habits("starved"), 1),
     );
     expect(second.some((action) => action.kind === "assignRunVehicle")).toBe(
       true,

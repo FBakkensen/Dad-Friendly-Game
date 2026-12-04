@@ -37,9 +37,10 @@ import type { Mountain } from "../mountain";
 import { TIERS, owned } from "../tiers";
 import { narrowAt, zeroGainBuysBetween } from "./line-view";
 import { cageGap, freshView, shareTaps, workerTaps } from "./fresh-view";
+import { slice2Part3On } from "../part-switch";
 import { nightRecord, type NightRecord } from "./nights";
 import type { World } from "./world";
-import { runPolicy } from "./run";
+import { runPolicy, type RunMoveEvent } from "./run";
 import { scoreDecision, scoreDecisionWithTable } from "./score";
 import { mean, median } from "./stats";
 import { deadStretches, type Stretch } from "./stretch";
@@ -208,6 +209,29 @@ export function ownedCount(mountain: Mountain): number {
   );
 }
 
+/** The dad's own transport assignment taps each live second (#782), not the automatic run cleanup. */
+function createAssignmentTapCounter(): {
+  readonly onMove: (event: RunMoveEvent) => void;
+  readonly take: () => number;
+} {
+  let taps = 0;
+  return {
+    onMove(event) {
+      if (
+        event.action.kind === "assignRunVehicle" ||
+        event.action.kind === "unassignRunVehicle"
+      ) {
+        taps += 1;
+      }
+    },
+    take() {
+      const now = taps;
+      taps = 0;
+      return now;
+    },
+  };
+}
+
 /**
  * One policy on one seed, sampled every play-minute, with the finish day
  * stamped on, its pacing ledger row, and its compact whole-run log (#806).
@@ -235,7 +259,7 @@ export function samplePolicy(
   let runSitting = 0;
   let ownedBefore = 0;
   let before: Mountain | undefined;
-  let assignTapsThisSecond = 0;
+  const assignmentTaps = createAssignmentTapCounter();
   const run = runPolicy({
     policy,
     seed,
@@ -243,12 +267,7 @@ export function samplePolicy(
     onBundleStart: runLog.onBundleStart,
     onMove(event) {
       runLog.onMove(event);
-      if (
-        event.action.kind === "assignRunVehicle" ||
-        event.action.kind === "unassignRunVehicle"
-      ) {
-        assignTapsThisSecond += 1;
-      }
+      assignmentTaps.onMove(event);
     },
     onAway(_world, awayMs) {
       runSitting += 1;
@@ -296,11 +315,13 @@ export function samplePolicy(
             before === undefined
               ? undefined
               : shareTaps(before, world.mountain),
-          assignTaps: before === undefined ? undefined : assignTapsThisSecond,
+          assignTaps:
+            before === undefined || !slice2Part3On()
+              ? undefined
+              : assignmentTaps.take(),
           cageGap: () => cageGap(world.mountain),
         }),
       );
-      assignTapsThisSecond = 0;
       before = world.mountain;
       if (isSampleSecond(live)) {
         const trouble =

@@ -1076,7 +1076,8 @@ export function assignmentKey(
  * automatically when the order's run closes, keeps it a few taps rather than
  * a chore.
  */
-function assignPlan(
+/** Exported for the lab tests that pin the weighing cache (#782). */
+export function assignPlan(
   mountain: Mountain,
   habits: FreshHabits,
   hoardK: number,
