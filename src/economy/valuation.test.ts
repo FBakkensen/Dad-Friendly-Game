@@ -26,7 +26,7 @@ function slice2Mine(over: Partial<Mountain> = {}): Mountain {
   return {
     ...base,
     owned: { ...base.owned, helper: 10, cart: 2, hoist: 2, drill: 2 },
-    fleet: { horseWagon: 1, truck: 0 },
+    fleet: { horseWagon: 1, truck: 0, train: 0 },
     jobs: {
       ...NO_JOBS,
       drilling: 3,
@@ -44,7 +44,7 @@ describe("valuation steady-state helpers", () => {
     withFactors(PLAY_FACTORS, () => {
       const m = slice2Mine({
         operational: ["lightTower"],
-        fleet: { horseWagon: 10, truck: 0 },
+        fleet: { horseWagon: 10, truck: 0, train: 0 },
         owned: {
           ...createMountain().owned,
           helper: 25,
@@ -118,7 +118,7 @@ describe("valuation steady-state helpers", () => {
       // Use a mine where stones has positive income and pocket already covers the price.
       const m = slice2Mine({
         operational: ["lightTower", "warehouse"],
-        fleet: { horseWagon: 5, truck: 0 },
+        fleet: { horseWagon: 5, truck: 0, train: 0 },
         jobs: {
           ...NO_JOBS,
           drilling: 3,
@@ -147,7 +147,7 @@ describe("valuation steady-state helpers", () => {
     withFactors(PLAY_FACTORS, () => {
       const m = slice2Mine({
         operational: ["lightTower"],
-        fleet: { horseWagon: 10, truck: 0 },
+        fleet: { horseWagon: 10, truck: 0, train: 0 },
         owned: {
           ...createMountain().owned,
           helper: 25,
@@ -284,7 +284,7 @@ describe("valueOf unified multi-good spend scoring", () => {
           hoist: 0,
           drill: 0,
         },
-        fleet: { horseWagon: 20, truck: 0 },
+        fleet: { horseWagon: 20, truck: 0, train: 0 },
         jobs: {
           ...NO_JOBS,
           drilling: 1,
@@ -315,7 +315,7 @@ describe("valueOf unified multi-good spend scoring", () => {
           hoist: 2,
           drill: 0,
         },
-        fleet: { horseWagon: 10, truck: 0 },
+        fleet: { horseWagon: 10, truck: 0, train: 0 },
         jobs: {
           ...NO_JOBS,
           drilling: 1,
@@ -350,7 +350,7 @@ describe("valueOf unified multi-good spend scoring", () => {
       // building needing builders, hiring a helper cannot improve anything.
       const stuckOnFleet = slice2Mine({
         operational: ["lightTower", "warehouse", "foundry", "researchLab"],
-        fleet: { horseWagon: 1, truck: 0 },
+        fleet: { horseWagon: 1, truck: 0, train: 0 },
         jobs: {
           ...NO_JOBS,
           drilling: 3,
@@ -382,7 +382,7 @@ describe("valueOf unified multi-good spend scoring", () => {
           hoist: 2,
           drill: 2,
         },
-        fleet: { horseWagon: 10, truck: 0 },
+        fleet: { horseWagon: 10, truck: 0, train: 0 },
         jobs: {
           ...NO_JOBS,
           drilling: 3,
@@ -434,7 +434,7 @@ describe("valueOf unified multi-good spend scoring", () => {
           hoist: 2,
           drill: 2,
         },
-        fleet: { horseWagon: 10, truck: 0 },
+        fleet: { horseWagon: 10, truck: 0, train: 0 },
         makers: { ...createMountain().makers, kiln: 1 },
         mineLevels: {
           granite: levelState(),
@@ -483,7 +483,7 @@ describe("valueOf unified multi-good spend scoring", () => {
           hoist: 10,
           drill: 10,
         },
-        fleet: { horseWagon: 0, truck: 25 },
+        fleet: { horseWagon: 0, truck: 25, train: 0 },
         makers: { ...createMountain().makers, kiln: 6, saw: 4, partsPress: 1 },
         mineLevels: {
           granite: levelState({ drill: 2, cart: 2 }),
@@ -556,7 +556,7 @@ describe("valueOf unified multi-good spend scoring", () => {
           hoist: 2,
           drill: 2,
         },
-        fleet: { horseWagon: 15, truck: 0 },
+        fleet: { horseWagon: 15, truck: 0, train: 0 },
         makers: { ...createMountain().makers, kiln: 5 },
         jobs: {
           ...NO_JOBS,
@@ -611,7 +611,7 @@ describe("valueOf unified multi-good spend scoring", () => {
           hoist: 10,
           drill: 10,
         },
-        fleet: { horseWagon: 45, truck: 0 },
+        fleet: { horseWagon: 45, truck: 0, train: 0 },
         makers: { ...createMountain().makers, kiln: 3 },
         jobs: {
           ...NO_JOBS,
@@ -651,7 +651,7 @@ describe("valueOf unified multi-good spend scoring", () => {
           hoist: 2,
           drill: 2,
         },
-        fleet: { horseWagon: 0, truck: 1 },
+        fleet: { horseWagon: 0, truck: 1, train: 0 },
         makers: {
           ...createMountain().makers,
           kiln: 1,
@@ -704,7 +704,7 @@ describe("valueOf unified multi-good spend scoring", () => {
           hoist: 2,
           drill: 2,
         },
-        fleet: { horseWagon: 15, truck: 0 },
+        fleet: { horseWagon: 15, truck: 0, train: 0 },
         makers: { ...createMountain().makers, kiln: 4 },
         jobs: {
           ...NO_JOBS,
@@ -765,7 +765,7 @@ describe("valueOf unified multi-good spend scoring", () => {
           hoist: 4,
           drill: 4,
         },
-        fleet: { horseWagon: 0, truck: 15 },
+        fleet: { horseWagon: 0, truck: 15, train: 0 },
         makers: { ...createMountain().makers, kiln: 4, saw: 4, partsPress: 1 },
         mineLevels: {
           granite: levelState({ drill: 2, cart: 2 }),
@@ -817,7 +817,7 @@ describe("valueOf unified multi-good spend scoring", () => {
           hoist: 6,
           drill: 2,
         },
-        fleet: { horseWagon: 0, truck: 10 },
+        fleet: { horseWagon: 0, truck: 10, train: 0 },
         makers: { ...createMountain().makers, kiln: 2, saw: 4 },
         mineLevels: {
           granite: levelState({ cart: 3 }),
@@ -886,7 +886,7 @@ describe("valueOf unified multi-good spend scoring", () => {
           hoist: 10,
           drill: 10,
         },
-        fleet: { horseWagon: 0, truck: 4 },
+        fleet: { horseWagon: 0, truck: 4, train: 0 },
         makers: {
           ...createMountain().makers,
           kiln: 3,
@@ -985,7 +985,7 @@ describe("valueOf unified multi-good spend scoring", () => {
           hoist: 5,
           drill: 0,
         },
-        fleet: { horseWagon: 20, truck: 0 },
+        fleet: { horseWagon: 20, truck: 0, train: 0 },
         jobs: {
           ...NO_JOBS,
           drilling: 2,
@@ -1058,7 +1058,7 @@ describe("valueOf unified multi-good spend scoring", () => {
           hoist: 6,
           drill: 8,
         },
-        fleet: { horseWagon: 0, truck: 25 },
+        fleet: { horseWagon: 0, truck: 25, train: 0 },
         makers: { ...createMountain().makers, kiln: 6, saw: 4, partsPress: 1 },
         mineLevels: {
           granite: levelState({ drill: 2, cart: 2 }),
@@ -1107,7 +1107,7 @@ describe("valueOf unified multi-good spend scoring", () => {
           hoist: 2,
           drill: 2,
         },
-        fleet: { horseWagon: 15, truck: 0 },
+        fleet: { horseWagon: 15, truck: 0, train: 0 },
         makers: { ...createMountain().makers, kiln: 5 },
         jobs: {
           ...NO_JOBS,
@@ -1140,7 +1140,7 @@ describe("valueOf unified multi-good spend scoring", () => {
           hoist: 2,
           drill: 2,
         },
-        fleet: { horseWagon: 15, truck: 0 },
+        fleet: { horseWagon: 15, truck: 0, train: 0 },
         makers: { ...createMountain().makers, kiln: 4 },
         mineLevels: { granite: levelState() },
         jobs: {

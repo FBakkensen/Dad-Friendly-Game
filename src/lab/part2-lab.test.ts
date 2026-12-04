@@ -58,7 +58,7 @@ function foundryRoofMountain(): Mountain {
       partsPress: 1,
       precisionAssembly: 0,
     },
-    fleet: { horseWagon: 20, truck: 10 },
+    fleet: { horseWagon: 20, truck: 10, train: 0 },
     jobs: {
       drilling: 18,
       haulage: 14,

@@ -183,7 +183,7 @@ describe("sticker", () => {
     // order is free, and the stockyard is paid in brick.
     expect(
       sticker(
-        { ...mountain, fleet: { horseWagon: 1, truck: 0 } },
+        { ...mountain, fleet: { horseWagon: 1, truck: 0, train: 0 } },
         { kind: "buyVehicle", id: "horseWagon" },
       ),
     ).toBe(500);

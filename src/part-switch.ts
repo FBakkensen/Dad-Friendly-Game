@@ -38,6 +38,13 @@ export const SLICE_2_PART_1_OFF = "slice2Part1.off";
 export const SLICE_2_PART_2_OFF = "slice2Part2.off";
 
 /**
+ * The sweep factor that switches slice 2's part 3 (#781): manual transport
+ * vehicle assignment (`assignedRuns`), The Rail Depot, and Trains. Off in play
+ * until Part 3 switch-on (#786).
+ */
+export const SLICE_2_PART_3_OFF = "slice2Part3.off";
+
+/**
  * The mine the live game plays: Slice 2 Part 2 (#780), built on Slice 2
  * Part 1 (#769) and Slice 1's fresh mine with parts 2 and 3 (#664, #672, #682).
  * Boot holds these on every page, and the strategy lab plays under them (#737,
@@ -63,4 +70,9 @@ export function slice2Part1On(): boolean {
 /** True when slice 2 part 2's rules play: stands on slice 2 part 1. */
 export function slice2Part2On(): boolean {
   return slice2Part1On() && factor(SLICE_2_PART_2_OFF) === 0;
+}
+
+/** True when slice 2 part 3's rules play: stands on slice 2 part 2. */
+export function slice2Part3On(): boolean {
+  return slice2Part2On() && factor(SLICE_2_PART_3_OFF) === 0;
 }

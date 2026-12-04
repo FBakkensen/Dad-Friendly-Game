@@ -160,14 +160,14 @@ describe("the game map (#558)", () => {
   it("saves a fresh mine's fleet, project and buildings only when they are not empty (#654)", () => {
     const empty = writeGame({
       ...createMountain(),
-      fleet: { horseWagon: 0, truck: 0 },
+      fleet: { horseWagon: 0, truck: 0, train: 0 },
     });
     expect(empty).not.toHaveProperty("fleet");
     expect(empty).not.toHaveProperty("project");
     const fresh = createMountain();
     const game = writeGame({
       ...fresh,
-      fleet: { horseWagon: 2, truck: 0 },
+      fleet: { horseWagon: 2, truck: 0, train: 0 },
       project: {
         kind: "delivering",
         site: {

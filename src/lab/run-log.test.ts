@@ -136,7 +136,7 @@ describe("createRunLogCollector and NDJSON round-trip (#806)", () => {
       const labReady: Mountain = {
         ...afterPlace,
         operational: ["lightTower", "warehouse", "foundry", "researchLab"],
-        fleet: { horseWagon: 2, truck: 1 },
+        fleet: { horseWagon: 2, truck: 1, train: 0 },
         stock: {
           ...EMPTY_STOCK,
           stones: 500_000,
@@ -259,7 +259,7 @@ describe("createRunLogCollector and NDJSON round-trip (#806)", () => {
       while (
         priceAmount(
           vehiclePrice(
-            { ...base, fleet: { horseWagon: wagons, truck: 0 } },
+            { ...base, fleet: { horseWagon: wagons, truck: 0, train: 0 } },
             "horseWagon",
           ),
           "stones",
@@ -270,7 +270,7 @@ describe("createRunLogCollector and NDJSON round-trip (#806)", () => {
       base = {
         ...base,
         operational: ["lightTower", "warehouse"],
-        fleet: { horseWagon: wagons, truck: 0 },
+        fleet: { horseWagon: wagons, truck: 0, train: 0 },
         stock: {
           ...EMPTY_STOCK,
           stones: 50_000_000,

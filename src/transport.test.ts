@@ -72,6 +72,7 @@ describe("the fleet (rule 7.5, 7.6)", () => {
     expect(VEHICLES.map((vehicle) => vehicle.id)).toEqual([
       "horseWagon",
       "truck",
+      "train",
     ]);
     expect(fleetRate(mine(1, 0, { kind: "unordered" }))).toBe(9);
     expect(fleetRate(mine(4, 0, { kind: "unordered" }))).toBe(36);
@@ -81,10 +82,7 @@ describe("the fleet (rule 7.5, 7.6)", () => {
     expect(fleetRate(mine(3, 0, { kind: "unordered" }, 0))).toBe(0);
     expect(fleetRate(mine(3, 0, { kind: "unordered" }, 2))).toBe(18);
     expect(fleetRate(mine(3, 0, { kind: "unordered" }, 5))).toBe(27);
-    expect(drivenFleet(mine(3, 0, { kind: "unordered" }, 2))).toEqual({
-      horseWagon: 2,
-      truck: 0,
-    });
+    expect(drivenFleet(mine(3, 0, { kind: "unordered" }, 2))).toEqual({ horseWagon: 2, truck: 0, train: 0 });
     const idle = mine(2, 10_000, site(0), 0);
     expect(deliver(idle, 10, 1)).toBe(idle);
   });
@@ -112,7 +110,7 @@ describe("the fleet (rule 7.5, 7.6)", () => {
       ten += priceAmount(vehiclePrice(fleet, "horseWagon"), "stones");
       fleet = {
         ...fleet,
-        fleet: { horseWagon: fleet.fleet.horseWagon + 1, truck: 0 },
+        fleet: { horseWagon: fleet.fleet.horseWagon + 1, truck: 0, train: 0 },
       };
     }
     expect(vehicleQuote(one, "horseWagon", "ten")).toEqual({
@@ -518,10 +516,10 @@ describe("trucks (#673)", () => {
     slice2Part1(() => {
       const both: Mountain = {
         ...createMountain(),
-        fleet: { horseWagon: 1, truck: 1 },
+        fleet: { horseWagon: 1, truck: 1, train: 0 },
         jobs: { ...createMountain().jobs, driving: 1 },
       };
-      expect(drivenFleet(both)).toEqual({ horseWagon: 0, truck: 1 });
+      expect(drivenFleet(both)).toEqual({ horseWagon: 0, truck: 1, train: 0 });
       expect(fleetRate(both)).toBe(200);
     });
   });
@@ -533,7 +531,7 @@ describe("trucks (#673)", () => {
       fleet: { ...start.fleet, horseWagon: 1, truck: 1 },
       jobs: { ...start.jobs, driving: 1 },
     };
-    expect(drivenFleet(both)).toEqual({ horseWagon: 0, truck: 1 });
+    expect(drivenFleet(both)).toEqual({ horseWagon: 0, truck: 1, train: 0 });
     expect(fleetRate(both)).toBe(400);
   });
 });

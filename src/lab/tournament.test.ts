@@ -864,7 +864,7 @@ describe("openingView", () => {
       const capped = {
         ...base,
         owned: { ...base.owned, helper: 11, cart: 2, hoist: 2, drill: 2 },
-        fleet: { horseWagon: 1, truck: 0 },
+        fleet: { horseWagon: 1, truck: 0, train: 0 },
         jobs: {
           ...base.jobs,
           drilling: 3,
@@ -888,7 +888,7 @@ describe("openingView", () => {
           "researchLab",
         ] as const,
         owned: { ...base.owned, helper: 3 },
-        fleet: { horseWagon: 0, truck: 0 },
+        fleet: { horseWagon: 0, truck: 0, train: 0 },
         jobs: { ...base.jobs, drilling: 1, haulage: 1, hoisting: 1 },
       };
       expect(openingView(done, 0, context)).toEqual({ kind: "nothing" });

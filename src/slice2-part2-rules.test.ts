@@ -91,7 +91,7 @@ function part2Mountain(): Mountain {
     hoisting: 6,
     hoists: 4,
     driving: 6,
-    fleet: { horseWagon: 6, truck: 2 },
+    fleet: { horseWagon: 6, truck: 2, train: 0 },
   });
   const rich: Mountain = {
     ...base,
@@ -507,7 +507,7 @@ describe("Building 4 (Research Lab) and Research rules (#771)", () => {
           parts: 15_000_000,
         },
         owned: { ...ordered.owned, helper: ordered.owned.helper + 1_000 },
-        fleet: { horseWagon: 0, truck: 500 },
+        fleet: { horseWagon: 0, truck: 500, train: 0 },
         jobs: { ...ordered.jobs, driving: 500, building: 500 },
       };
       const finished = accrueSlice2Stretches(staffed, 0, 24 * HOUR, 1).mountain;
@@ -522,7 +522,7 @@ describe("Building 4 (Research Lab) and Research rules (#771)", () => {
         ...part2Mountain(),
         operational: ["lightTower", "warehouse", "foundry", "researchLab"],
         owned: { ...part2Mountain().owned, helper: 300 },
-        fleet: { horseWagon: 0, truck: 200 },
+        fleet: { horseWagon: 0, truck: 200, train: 0 },
         jobs: { ...part2Mountain().jobs, driving: 200 },
       };
       expect(RESEARCH_PROJECTS.length).toBe(8);
@@ -718,7 +718,7 @@ describe("actions, field-log, save-format, and save-merge for Part 2 (#771)", ()
         ...part2Mountain(),
         operational: ["lightTower", "warehouse", "foundry", "researchLab"],
         owned: { ...part2Mountain().owned, helper: 300 },
-        fleet: { horseWagon: 0, truck: 200 },
+        fleet: { horseWagon: 0, truck: 200, train: 0 },
         jobs: { ...part2Mountain().jobs, driving: 200 },
       };
       const actions = listActions(m, 0);
@@ -1062,7 +1062,7 @@ describe("Part 2 transport runs and Factory input distribution (#771)", () => {
           partsPress: 2,
           precisionAssembly: 1,
         },
-        fleet: { horseWagon: 10, truck: 80 },
+        fleet: { horseWagon: 10, truck: 80, train: 0 },
         jobs: {
           drilling: 6,
           haulage: 6,

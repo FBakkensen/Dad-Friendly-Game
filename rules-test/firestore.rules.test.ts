@@ -179,7 +179,7 @@ describe("firestore.rules: games/{uid} (#558)", () => {
         partsPress: 2,
         precisionAssembly: 3,
       },
-      fleet: { horseWagon: 2, truck: 2 },
+      fleet: { horseWagon: 2, truck: 2, train: 0 },
       operational: ["lightTower", "warehouse", "foundry", "researchLab"],
       makers: {
         kiln: 2,

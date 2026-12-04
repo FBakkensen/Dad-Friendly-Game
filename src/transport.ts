@@ -35,7 +35,12 @@ import {
   type MineLevelId,
 } from "./mine-levels";
 import type { Mountain } from "./mountain";
-import { partThreeOn, slice2Part1On, slice2Part2On } from "./part-switch";
+import {
+  partThreeOn,
+  slice2Part1On,
+  slice2Part2On,
+  slice2Part3On,
+} from "./part-switch";
 import { evenShares } from "./piles";
 import {
   receiveResearch,
@@ -65,10 +70,9 @@ import {
  * what the step in hand still requires. A vehicle is bought like a machine.
  * It takes no workers, and there are no routes and nothing to dispatch.
  *
- * Slice 2 (#766, #771, rule 2): every inter-site movement runs on a typed
+ * Slice 2 (#766, #771, #781, rule 2): every inter-site movement runs on a typed
  * single-good run in deterministic `RUN_ORDER` with even-share water-filling
- * and `shareProportional` source contention; `assignedRuns` is reserved in the
- * save for Part 3 manual assignment.
+ * and `shareProportional` source contention; `assignedRuns` activates in Part 3.
  */
 
 /** Goods that City and Research projects deliver from the stockyard, in `GOOD_IDS` order. */
@@ -115,13 +119,20 @@ export type AssignedRuns = Readonly<Partial<Record<RunId, number>>>;
 
 export const NO_ASSIGNED_RUNS: AssignedRuns = {};
 
+type VehiclePriceCurve = readonly {
+  readonly good: GoodId;
+  readonly firstCost: number;
+}[];
+
 type VehicleRow = {
   readonly id: string;
   readonly name: string;
-  /** The good its price is in. */
+  /** The primary good its price is in. */
   readonly good: GoodId;
-  /** What the first one bought costs. */
+  /** What the first one bought costs in its primary good. */
   readonly firstCost: number;
+  /** Full 1- or 2-good price curve (spec rule 3.2, #781). */
+  readonly price: VehiclePriceCurve;
   readonly growth: number;
   /** Goods a second one carries. */
   readonly carries: number;
@@ -131,7 +142,8 @@ type VehicleRow = {
 
 /**
  * In the order they open. Part 1 has horse wagons; trucks cost brick and
- * come with parts 2 and 3. The spec's starting numbers, for the lab (#655).
+ * come with parts 2 and 3; trains cost cut stone + glass and come with Slice 2
+ * Part 3 once The Rail Depot is operational (#781).
  */
 const VEHICLE_ROWS = [
   {
@@ -139,6 +151,7 @@ const VEHICLE_ROWS = [
     name: "Horse wagon",
     good: "stones",
     firstCost: 500,
+    price: [{ good: "stones", firstCost: 500 }],
     growth: 1.219,
     // Set by the lab (#655): under half of what a fresh mine's line moves at
     // the start (18), so an order placed in the first minute leaves him
@@ -151,8 +164,22 @@ const VEHICLE_ROWS = [
     name: "Truck",
     good: "brick",
     firstCost: 150_000,
+    price: [{ good: "brick", firstCost: 150_000 }],
     growth: 1.219,
     carries: 400,
+    given: 0,
+  },
+  {
+    id: "train",
+    name: "Train",
+    good: "cutStone",
+    firstCost: 2_000_000,
+    price: [
+      { good: "cutStone", firstCost: 2_000_000 },
+      { good: "glass", firstCost: 500_000 },
+    ],
+    growth: 1.18,
+    carries: 800,
     given: 0,
   },
 ] as const satisfies readonly VehicleRow[];
@@ -191,8 +218,8 @@ function vehicleById(id: VehicleId): Vehicle {
 }
 
 /**
- * The best carriers first: the drivers take the trucks first (rule 2.7).
- * The order `drivenFleet` hands drivers out in, which the city's road
+ * The best carriers first: drivers take Trains, then Trucks, then Wagons (rule 2.5 / 2.7).
+ * The order `drivenFleet` and `transportRunBudgets` hand drivers out in, which the city's road
  * draws in too (#754).
  */
 export const BY_LOAD: readonly Vehicle[] = [...VEHICLES].sort(
@@ -221,23 +248,39 @@ export function fleetSize(mountain: Pick<Mountain, "fleet">): number {
 }
 
 /**
- * Slice 2 vehicle tuning (#767 / #757 / #818): horse wagons carry pithead
+ * Slice 2 vehicle tuning (#767 / #757 / #818 / #781): horse wagons carry pithead
  * rock and City orders until The Light Tower opens brick-priced trucks;
  * trucks carry 200/s at ×1.18 to clear the early rut while leaving headroom
- * for Slice 2 Part 3 trains.
+ * for Slice 2 Part 3 trains (`800/s`, starting values for #782 lab).
  */
 const SLICE_2_VEHICLES: Readonly<
   Record<
     VehicleId,
     {
-      readonly firstCost: number;
+      readonly price: VehiclePriceCurve;
       readonly growth: number;
       readonly carries: number;
     }
   >
 > = {
-  horseWagon: { firstCost: 500, growth: 1.26, carries: 18 },
-  truck: { firstCost: 100_000, growth: 1.18, carries: 200 },
+  horseWagon: {
+    price: [{ good: "stones", firstCost: 500 }],
+    growth: 1.26,
+    carries: 18,
+  },
+  truck: {
+    price: [{ good: "brick", firstCost: 100_000 }],
+    growth: 1.18,
+    carries: 200,
+  },
+  train: {
+    price: [
+      { good: "cutStone", firstCost: 2_000_000 },
+      { good: "glass", firstCost: 500_000 },
+    ],
+    growth: 1.18,
+    carries: 800,
+  },
 };
 
 /** Goods a second one vehicle carries under the active factors, part switch, and optional research multiplier. */
@@ -262,21 +305,26 @@ export function fleetRate(
   return rate * transportResearchMultiplier(mountain);
 }
 
-/** What the vehicle after `fleet` of them costs. The ones given are not on the curve. */
-function vehicleCost(vehicle: Vehicle, fleet: number): number {
+/** What the vehicle after `fleet` of them costs, across every good in its price curve. */
+function vehiclePriceAt(vehicle: Vehicle, fleet: number): Price {
   const bought = Math.max(0, fleet - vehicle.given);
-  const first = slice2Part1On()
-    ? SLICE_2_VEHICLES[vehicle.id].firstCost * factor(`price.${vehicle.id}`)
-    : vehicle.firstCost;
-  const growth = slice2Part1On()
+  const s2 = slice2Part1On();
+  const curve = s2 ? SLICE_2_VEHICLES[vehicle.id].price : vehicle.price;
+  const priceScale = s2 ? factor(`price.${vehicle.id}`) : 1;
+  const growth = s2
     ? SLICE_2_VEHICLES[vehicle.id].growth *
       factor(`vehicle.${vehicle.id}.growth`)
     : vehicle.growth;
-  return Math.ceil(Number((first * growth ** bought).toPrecision(12)));
+  const scale = priceScale * growth ** bought;
+  return curve.map((line) => ({
+    good: line.good,
+    amount: Math.ceil(Number((line.firstCost * scale).toPrecision(12))),
+  }));
 }
 
-function vehiclePriceAt(vehicle: Vehicle, fleet: number): Price {
-  return [{ good: vehicle.good, amount: vehicleCost(vehicle, fleet) }];
+/** Primary-good cost for single-good quote callers (`vehicleQuote`). */
+function vehicleCost(vehicle: Vehicle, fleet: number): number {
+  return vehiclePriceAt(vehicle, fleet)[0]?.amount ?? 0;
 }
 
 /** The next one's price. */
@@ -319,17 +367,21 @@ export function vehiclePriceQuote(
 }
 
 /**
- * Whether the vehicle is for sale: the horse wagon always, the truck while
- * part 3 plays and the Light Tower is operational (#673, #818).
+ * Whether the vehicle is for sale: horse wagons always, trucks while part 3
+ * plays and The Light Tower is operational (#673, #818), trains while Slice 2
+ * Part 3 plays and The Rail Depot is operational (#781).
  */
 export function vehicleOpen(
   mountain: Pick<Mountain, "operational">,
   id: VehicleId,
 ): boolean {
-  return (
-    id === "horseWagon" ||
-    (partThreeOn() && mountain.operational.includes("lightTower"))
-  );
+  if (id === "horseWagon") {
+    return true;
+  }
+  if (id === "truck") {
+    return partThreeOn() && mountain.operational.includes("lightTower");
+  }
+  return slice2Part3On() && mountain.operational.includes("railDepot");
 }
 
 /** Buys one more, at once (rule 7.13); a pocket that does not cover it buys none. */
