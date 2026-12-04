@@ -118,6 +118,9 @@ export function actionId(action: Action): string {
     case "cancelResearch":
     case "installResearch":
       return action.kind;
+    case "assignRunVehicle":
+    case "unassignRunVehicle":
+      return `${action.kind}:${action.run}`;
   }
 }
 

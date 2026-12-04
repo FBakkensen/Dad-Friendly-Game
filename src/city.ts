@@ -1,11 +1,18 @@
+import { pruneAssignedRunsByPrefix } from "./assigned-runs";
 import type { Mountain } from "./mountain";
-import { partThreeOn, partTwoOn, slice2Part2On } from "./part-switch";
+import {
+  partThreeOn,
+  partTwoOn,
+  slice2Part2On,
+  slice2Part3On,
+} from "./part-switch";
 import {
   EMPTY_STOCK,
   GOOD_IDS,
   addedStock,
   priceAmount,
   stonesPrice,
+  type GoodId,
   type Price,
   type Stock,
 } from "./stock";
@@ -34,8 +41,8 @@ type Power = {
 type BuildingRow = {
   readonly id: string;
   readonly name: string;
-  /** The part that puts it in play (#666, #771): 1–3 are Slice 1, 4 is Slice 2 Part 2. */
-  readonly part: 1 | 2 | 3 | 4;
+  /** The part that puts it in play (#666, #771, #781): 1–3 are Slice 1, 4 is Slice 2 Part 2, 5 is Slice 2 Part 3. */
+  readonly part: 1 | 2 | 3 | 4 | 5;
   /** What each step requires, as a short list of goods (#560). */
   readonly steps: readonly [Price, Price, Price];
   readonly power: Power;
@@ -124,6 +131,32 @@ const BUILDING_ROWS = [
     ],
     power: {},
   },
+  {
+    // Slice 2 Part 3 (#781; spec rule 4.1): starting numbers for the Part 3
+    // lab (#782). Opens Trains (`fleet.train`); Slice 2's end card comes later
+    // (#785, copy pending Flemming's approval).
+    id: "railDepot",
+    name: "The Rail Depot",
+    part: 5,
+    steps: [
+      [
+        { good: "cutStone", amount: 10_000_000 },
+        { good: "glass", amount: 4_000_000 },
+        { good: "parts", amount: 8_000_000 },
+      ],
+      [
+        { good: "cutStone", amount: 18_000_000 },
+        { good: "glass", amount: 8_000_000 },
+        { good: "parts", amount: 16_000_000 },
+      ],
+      [
+        { good: "cutStone", amount: 30_000_000 },
+        { good: "glass", amount: 14_000_000 },
+        { good: "parts", amount: 28_000_000 },
+      ],
+    ],
+    power: {},
+  },
 ] as const satisfies readonly BuildingRow[];
 
 export type BuildingId = (typeof BUILDING_ROWS)[number]["id"];
@@ -172,7 +205,7 @@ export type Project =
 
 export const NO_PROJECT: Project = { kind: "unordered" };
 
-/** Whether a building is in play: parts 1–3 on Slice 1 switches, part 4 on Slice 2 Part 2 (#666, #675, #771). */
+/** Whether a building is in play: parts 1–3 on Slice 1 switches, 4–5 on Slice 2 Parts 2–3 (#666, #675, #771, #781). */
 function buildingInPlay(building: Pick<Building, "part">): boolean {
   switch (building.part) {
     case 1:
@@ -183,6 +216,8 @@ function buildingInPlay(building: Pick<Building, "part">): boolean {
       return partThreeOn();
     case 4:
       return slice2Part2On();
+    case 5:
+      return slice2Part3On();
   }
 }
 
@@ -275,6 +310,16 @@ export function stepDone(site: Site): boolean {
   return GOOD_IDS.every((good) => left[good] === 0);
 }
 
+const CITY_RUN_PREFIX = "stockToCity:";
+
+/** Clears closed `stockToCity:*` dedicated vehicle slots when a good, step, or building completes (spec rule 2.5). */
+function pruneCityAssignedRuns(
+  assignedRuns: Mountain["assignedRuns"],
+  keepGood: (good: GoodId) => boolean,
+): Mountain["assignedRuns"] {
+  return pruneAssignedRunsByPrefix(assignedRuns, CITY_RUN_PREFIX, keepGood);
+}
+
 /**
  * Goods that transport brought to the site in hand (rule 7.8: they stay).
  * They wait on the building site until the builders build them in.
@@ -289,7 +334,16 @@ export function receive(mountain: Mountain, goods: Partial<Stock>): Mountain {
     arrived: addedStock(project.site.arrived, goods),
     onSite: addedStock(project.site.onSite, goods),
   };
-  return { ...mountain, project: { kind: "delivering", site } };
+  const need = stillRequired(site);
+  const assignedRuns = pruneCityAssignedRuns(
+    mountain.assignedRuns,
+    (good) => need[good] > 0,
+  );
+  return {
+    ...mountain,
+    project: { kind: "delivering", site },
+    assignedRuns,
+  };
 }
 
 /**
@@ -316,12 +370,21 @@ export function buildIn(mountain: Mountain, goods: Partial<Stock>): Mountain {
   }
   const next = siteAfter(site);
   if (next !== undefined) {
-    return { ...mountain, project: { kind: project.kind, site: next } };
+    const nextNeed = stillRequired(next);
+    return {
+      ...mountain,
+      project: { kind: project.kind, site: next },
+      assignedRuns: pruneCityAssignedRuns(
+        mountain.assignedRuns,
+        (good) => nextNeed[good] > 0,
+      ),
+    };
   }
   return {
     ...mountain,
     project: NO_PROJECT,
     operational: [...mountain.operational, site.building],
+    assignedRuns: pruneCityAssignedRuns(mountain.assignedRuns, () => false),
   };
 }
 

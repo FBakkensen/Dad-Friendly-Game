@@ -91,7 +91,13 @@ const LEDGER = {
       "upgrade:borerSyn",
     ],
     finds: ["map", "boots", "drawing", "watch", "whistle", "pebble", "ribbon"],
-    operational: ["lightTower", "warehouse", "foundry", "researchLab"],
+    operational: [
+      "lightTower",
+      "warehouse",
+      "foundry",
+      "researchLab",
+      "railDepot",
+    ],
   },
   run: {
     rock: Number.MAX_SAFE_INTEGER,
@@ -105,7 +111,7 @@ const LEDGER = {
     keepsake: ["drawing", "watch", "whistle", "pebble", "ribbon"],
     engineer: ["Ada", "Nils", "Ruth", "Otto", "Mae"],
   },
-  fleet: ["horseWagon", "truck"],
+  fleet: ["horseWagon", "truck", "train"],
   projectStates: ["delivering", "onHold"],
   jobs: [
     "drilling",
@@ -321,7 +327,7 @@ describe("part 3's facts in the save (#673)", () => {
   const start: Mountain = {
     ...createMountain(),
     jobs: NO_JOBS,
-    fleet: { horseWagon: 0, truck: 0 },
+    fleet: { horseWagon: 0, truck: 0, train: 0 },
   };
   /** A mountain with the Granite sunk, its machines, piles, jobs and saws in play. */
   const sunk: Mountain = {
@@ -834,7 +840,7 @@ describe("Slice 2 Part 1 -> Part 2 v11 save continuity (#780)", () => {
           kilns: 2,
           saws: 1,
         },
-        fleet: { horseWagon: 2, truck: 1 },
+        fleet: { horseWagon: 2, truck: 1, train: 0 },
         makers: { kiln: 2, saw: 1 },
         marks: { operational: ["lightTower", "warehouse"] },
         mineLevels: { granite: {} },

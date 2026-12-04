@@ -1,3 +1,4 @@
+import { pruneAssignedRunsByPrefix } from "./assigned-runs";
 import { factor } from "./economy/factors";
 import type { Mountain } from "./mountain";
 import { slice2Part2On } from "./part-switch";
@@ -224,27 +225,20 @@ export function researchAvailable(mountain: Mountain, id: ResearchId): boolean {
   );
 }
 
-/** Clears closed `stockToResearch:*` dedicated vehicle slots when research ends (spec rule 2.5). */
+const RESEARCH_RUN_PREFIX = "stockToResearch:";
+
+/** Clears closed `stockToResearch:*` dedicated vehicle slots when a good or research ends (spec rule 2.5). */
+function pruneResearchAssignedRuns(
+  assignedRuns: Mountain["assignedRuns"],
+  keepGood: (good: GoodId) => boolean,
+): Mountain["assignedRuns"] {
+  return pruneAssignedRunsByPrefix(assignedRuns, RESEARCH_RUN_PREFIX, keepGood);
+}
+
 function clearResearchAssignedRuns(
   assignedRuns: Mountain["assignedRuns"],
 ): Mountain["assignedRuns"] {
-  let hasResearchRun = false;
-  for (const key of Object.keys(assignedRuns)) {
-    if (key.startsWith("stockToResearch:")) {
-      hasResearchRun = true;
-      break;
-    }
-  }
-  if (!hasResearchRun) {
-    return assignedRuns;
-  }
-  const next: Record<string, number> = {};
-  for (const [key, count] of Object.entries(assignedRuns)) {
-    if (!key.startsWith("stockToResearch:") && count > 0) {
-      next[key] = count;
-    }
-  }
-  return next;
+  return pruneResearchAssignedRuns(assignedRuns, () => false);
 }
 
 /**
@@ -286,12 +280,21 @@ export function receiveResearch(
   if (!any) {
     return mountain;
   }
+  const nextActive: ActiveResearch = {
+    ...active,
+    arrived: addedStock(active.arrived, clamped),
+  };
+  const remaining = researchStillRequired(nextActive);
   return {
     ...mountain,
     research: {
       ...mountain.research,
-      active: { ...active, arrived: addedStock(active.arrived, clamped) },
+      active: nextActive,
     },
+    assignedRuns: pruneResearchAssignedRuns(
+      mountain.assignedRuns,
+      (good) => remaining[good] > 0,
+    ),
   };
 }
 

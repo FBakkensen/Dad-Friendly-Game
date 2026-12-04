@@ -320,8 +320,8 @@ describe("the city's scene", () => {
       expect(scene.siteFill).toBe(0.5);
       expect(scene.builders).toBe(2);
       expect(scene.building).toBe(1);
-      expect(scene.driven).toEqual({ horseWagon: 1, truck: 0 });
-      expect(scene.undriven).toEqual({ horseWagon: 0, truck: 0 });
+      expect(scene.driven).toEqual({ horseWagon: 1, truck: 0, train: 0 });
+      expect(scene.undriven).toEqual({ horseWagon: 0, truck: 0, train: 0 });
       expect(scene.load).toBe(1);
     });
   });
@@ -336,8 +336,8 @@ describe("the city's scene", () => {
       expect(idle).toMatchObject({
         sitePlot: undefined,
         load: 0,
-        driven: { horseWagon: 1, truck: 0 },
-        undriven: { horseWagon: 1, truck: 0 },
+        driven: { horseWagon: 1, truck: 0, train: 0 },
+        undriven: { horseWagon: 1, truck: 0, train: 0 },
         building: 0,
       });
     });
@@ -349,10 +349,10 @@ describe("the city's scene", () => {
       const scene = cityScene({
         ...begin,
         operational: ["lightTower", "warehouse"],
-        fleet: { horseWagon: 2, truck: 1 },
+        fleet: { horseWagon: 2, truck: 1, train: 0 },
       });
-      expect(scene.driven).toEqual({ horseWagon: 1, truck: 1 });
-      expect(scene.undriven).toEqual({ horseWagon: 1, truck: 0 });
+      expect(scene.driven).toEqual({ horseWagon: 1, truck: 1, train: 0 });
+      expect(scene.undriven).toEqual({ horseWagon: 1, truck: 0, train: 0 });
     });
   });
 });

@@ -217,7 +217,7 @@ function ownedCounts(mountain: Mountain): Record<string, number> {
     owned[id] = mountain.owned[id];
   }
   for (const id of VEHICLE_IDS) {
-    owned[id] = mountain.fleet[id];
+    owned[`vehicle:${id}`] = mountain.fleet[id];
   }
   for (const id of MAKER_IDS) {
     owned[`maker:${id}`] = mountain.makers[id];

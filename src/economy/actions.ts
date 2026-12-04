@@ -68,9 +68,14 @@ import {
 } from "../workforce";
 import {
   VEHICLE_IDS,
+  assignRunVehicles,
   buyVehicle,
+  runSnapshots,
+  unassignRunVehicles,
+  unassignedVehicles,
   vehicleOpen,
   vehiclePrice,
+  type RunId,
   type VehicleId,
 } from "../transport";
 import { kindForTier, type Trouble, type TroubleTier } from "../hazards";
@@ -116,7 +121,7 @@ import {
   startResearch,
   type ResearchId,
 } from "../research";
-import { slice2Part1On, slice2Part2On } from "../part-switch";
+import { slice2Part1On, slice2Part2On, slice2Part3On } from "../part-switch";
 import {
   add,
   samePrice,
@@ -240,14 +245,28 @@ type WorkerAction =
     };
 
 /**
- * The city's and transport's moves (slice 1, rule 7, #654), only in a fresh
- * mine: order the next building, hold or resume it, buy a vehicle.
+ * The city's and transport's moves (slice 1, rule 7, #654; slice 2 part 3, #781),
+ * only in a fresh mine: order the next building, hold or resume it, buy a
+ * vehicle, or manually dedicate/release vehicles on a transport run.
  */
 type OrderAction =
   | { readonly kind: "placeOrder" }
   | { readonly kind: "holdOrder" }
   | { readonly kind: "resumeOrder" }
-  | { readonly kind: "buyVehicle"; readonly id: VehicleId };
+  | { readonly kind: "buyVehicle"; readonly id: VehicleId }
+  | RunAssignAction;
+
+type RunAssignAction =
+  | {
+      readonly kind: "assignRunVehicle";
+      readonly run: RunId;
+      readonly count: number;
+    }
+  | {
+      readonly kind: "unassignRunVehicle";
+      readonly run: RunId;
+      readonly count: number;
+    };
 
 export type { ActionValue, ValueContext };
 
@@ -479,7 +498,30 @@ function workerApplied(mountain: Mountain, action: WorkerAction): Mountain {
     : mountain;
 }
 
-/** The vehicles, then the one order move that fits the project. */
+/**
+ * Manual transport assignment moves (Slice 2 Part 3, #781): for each run in
+ * `RUN_ORDER`, `+` onto an open run while at least one vehicle is unassigned,
+ * and `-` off any run that currently has an assigned vehicle. Hidden while
+ * Part 3 is off in play.
+ */
+function runAssignActions(mountain: Mountain): readonly Action[] {
+  if (!slice2Part3On()) {
+    return [];
+  }
+  const free = unassignedVehicles(mountain) > 0;
+  return runSnapshots(mountain).flatMap((snap) => {
+    const moves: Action[] = [];
+    if (snap.open && free) {
+      moves.push({ kind: "assignRunVehicle", run: snap.id, count: 1 });
+    }
+    if ((mountain.assignedRuns[snap.id] ?? 0) > 0) {
+      moves.push({ kind: "unassignRunVehicle", run: snap.id, count: 1 });
+    }
+    return moves;
+  });
+}
+
+/** The vehicles, manual run assignments, then the one order move that fits the project. */
 function orderActions(mountain: Mountain): readonly Action[] {
   const vehicles: Action[] = VEHICLE_IDS.filter((id) =>
     vehicleOpen(mountain, id),
@@ -487,19 +529,20 @@ function orderActions(mountain: Mountain): readonly Action[] {
     kind: "buyVehicle",
     id,
   }));
+  const runs = runAssignActions(mountain);
   switch (mountain.project.kind) {
     case "unordered":
       return nextBuilding(mountain) === undefined
-        ? vehicles
-        : [...vehicles, { kind: "placeOrder" }];
+        ? [...vehicles, ...runs]
+        : [...vehicles, ...runs, { kind: "placeOrder" }];
     case "delivering":
-      return [...vehicles, { kind: "holdOrder" }];
+      return [...vehicles, ...runs, { kind: "holdOrder" }];
     case "onHold":
-      return [...vehicles, { kind: "resumeOrder" }];
+      return [...vehicles, ...runs, { kind: "resumeOrder" }];
   }
 }
 
-/** An order move applied. */
+/** An order or transport move applied. */
 function orderApplied(mountain: Mountain, action: OrderAction): Mountain {
   switch (action.kind) {
     case "placeOrder":
@@ -510,10 +553,14 @@ function orderApplied(mountain: Mountain, action: OrderAction): Mountain {
       return resumeOrder(mountain);
     case "buyVehicle":
       return buyVehicle(mountain, action.id);
+    case "assignRunVehicle":
+      return assignRunVehicles(mountain, action.run, action.count);
+    case "unassignRunVehicle":
+      return unassignRunVehicles(mountain, action.run, action.count);
   }
 }
 
-/** What an applied order move did, for the field log. */
+/** What an applied order or transport move did, for the field log. */
 function orderEvents(
   next: Mountain,
   action: OrderAction,
@@ -534,6 +581,18 @@ function orderEvents(
     case "buyVehicle":
       return [
         { kind: "vehicleBought", id: action.id, count: next.fleet[action.id] },
+      ];
+    case "assignRunVehicle":
+    case "unassignRunVehicle":
+      return [
+        {
+          kind:
+            action.kind === "assignRunVehicle"
+              ? "runAssigned"
+              : "runUnassigned",
+          run: action.run,
+          count: next.assignedRuns[action.run] ?? 0,
+        },
       ];
   }
 }
@@ -761,6 +820,12 @@ export type MoveEvent =
       readonly kind:
         "researchStarted" | "researchCanceled" | "researchInstalled";
       readonly id: ResearchId;
+    }
+  | {
+      readonly kind: "runAssigned" | "runUnassigned";
+      readonly run: RunId;
+      /** Vehicles dedicated to that run after the move. */
+      readonly count: number;
     };
 
 /**
@@ -830,6 +895,8 @@ function actionApplied(
     case "holdOrder":
     case "resumeOrder":
     case "buyVehicle":
+    case "assignRunVehicle":
+    case "unassignRunVehicle":
       return orderApplied(mountain, action);
     case "placeWorker":
     case "freeWorker":
@@ -968,6 +1035,8 @@ function actionEvents(
     case "holdOrder":
     case "resumeOrder":
     case "buyVehicle":
+    case "assignRunVehicle":
+    case "unassignRunVehicle":
       return orderEvents(next, action);
     case "placeWorker":
     case "freeWorker":
@@ -1092,6 +1161,8 @@ export function actionPrice(mountain: Mountain, action: Action): Price {
     case "unassignHoist":
     case "cancelResearch":
     case "installResearch":
+    case "assignRunVehicle":
+    case "unassignRunVehicle":
       return [];
     /* v8 ignore next 3 -- exhaustiveness guard, unreachable */
     default: {
@@ -1207,7 +1278,9 @@ export function valueOf(
       );
     case "assignHoist":
     case "unassignHoist":
-      // Free and instant: the lab learns what a hoist's place is worth (#675, ruling 15).
+    case "assignRunVehicle":
+    case "unassignRunVehicle":
+      // Free and instant: the lab learns hoist/run placement later (#675, #781).
       return { gainPerSec: 0, cost: 0, paybackSec: Infinity };
     /* v8 ignore next 3 -- exhaustiveness guard, unreachable */
     default: {

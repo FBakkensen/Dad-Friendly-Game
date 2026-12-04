@@ -26,7 +26,7 @@ function part2FactoryBase(overrides: Partial<Mountain> = {}): Mountain {
   });
   return {
     ...base,
-    fleet: { horseWagon: 1, truck: 1 },
+    fleet: { horseWagon: 1, truck: 1, train: 0 },
     makers: {
       ...base.makers,
       partsPress: 1,

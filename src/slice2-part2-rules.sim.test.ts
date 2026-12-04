@@ -35,7 +35,7 @@ function part2Mountain(): Mountain {
     hoisting: 6,
     hoists: 4,
     driving: 6,
-    fleet: { horseWagon: 6, truck: 2 },
+    fleet: { horseWagon: 6, truck: 2, train: 0 },
   });
   const rich: Mountain = {
     ...base,
@@ -104,7 +104,7 @@ describe("8-hour live vs. offline parity across Part 2 chains (#771)", () => {
           partsPress: 2,
           precisionAssembly: 1,
         },
-        fleet: { horseWagon: 10, truck: 160 },
+        fleet: { horseWagon: 10, truck: 160, train: 0 },
         jobs: {
           drilling: 6,
           haulage: 6,
@@ -231,7 +231,7 @@ describe("8-hour live vs. offline parity across Part 2 chains (#771)", () => {
           partsPress: 2,
           precisionAssembly: 1,
         },
-        fleet: { horseWagon: 10, truck: 6 },
+        fleet: { horseWagon: 10, truck: 6, train: 0 },
         jobs: {
           drilling: 4,
           haulage: 4,
@@ -308,7 +308,7 @@ describe("8-hour live vs. offline parity across Part 2 chains (#771)", () => {
           partsPress: 2,
           precisionAssembly: 1,
         },
-        fleet: { horseWagon: 6, truck: 0 },
+        fleet: { horseWagon: 6, truck: 0, train: 0 },
         jobs: {
           drilling: 0,
           haulage: 0,

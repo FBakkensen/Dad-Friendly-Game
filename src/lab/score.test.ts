@@ -94,7 +94,7 @@ describe("scoreDecision", () => {
       const capped: Mountain = {
         ...start,
         owned: { ...start.owned, helper: 11, cart: 2, hoist: 2, drill: 2 },
-        fleet: { horseWagon: 1, truck: 0 },
+        fleet: { horseWagon: 1, truck: 0, train: 0 },
         jobs: {
           ...start.jobs,
           drilling: 3,
@@ -132,7 +132,7 @@ describe("scoreDecision", () => {
         ...start,
         operational: ["lightTower"],
         owned: { ...start.owned, helper: 25, cart: 2, hoist: 2, drill: 2 },
-        fleet: { horseWagon: 15, truck: 0 },
+        fleet: { horseWagon: 15, truck: 0, train: 0 },
         makers: { ...start.makers, kiln: 5 },
         jobs: {
           ...start.jobs,

@@ -28,7 +28,7 @@ describe("transport-view (#768)", () => {
       const unstaffed: Mountain = {
         ...createMountain(),
         stock: { ...createMountain().stock, stones: 10_000 },
-        fleet: { horseWagon: 2, truck: 0 },
+        fleet: { horseWagon: 2, truck: 0, train: 0 },
         jobs: { ...createMountain().jobs, driving: 1 },
       };
       const amberChip = transportChip(unstaffed);
@@ -74,7 +74,7 @@ describe("transport-view (#768)", () => {
       );
       const withTwoWagons: Mountain = {
         ...m,
-        fleet: { horseWagon: 2, truck: 0 },
+        fleet: { horseWagon: 2, truck: 0, train: 0 },
       };
       const view = transportSheetView(withTwoWagons, "one");
       expect(view.rule).toBe(TRANSPORT_RULE_PART_1);
@@ -283,7 +283,7 @@ describe("transport-view (#768)", () => {
       );
       const bothFull: Mountain = {
         ...base,
-        fleet: { horseWagon: 0, truck: 1 },
+        fleet: { horseWagon: 0, truck: 1, train: 0 },
         project: {
           kind: "delivering",
           site: {
@@ -327,7 +327,7 @@ describe("transport-view (#768)", () => {
       // Maker buffer with empty stock & empty pithead still supplies stockToCity:brick.
       const makerSupply: Mountain = {
         ...base,
-        fleet: { horseWagon: 0, truck: 1 },
+        fleet: { horseWagon: 0, truck: 1, train: 0 },
         stock: { ...EMPTY_STOCK },
         makerBuffers: {
           ...base.makerBuffers,
@@ -397,7 +397,7 @@ describe("transport-view (#768)", () => {
       });
       const m: Mountain = {
         ...base,
-        fleet: { horseWagon: 1, truck: 1 },
+        fleet: { horseWagon: 1, truck: 1, train: 0 },
         mineLevels: {
           ...base.mineLevels,
           crystal: {

@@ -74,21 +74,21 @@ describe("the Foundry on the third plot (#682)", () => {
 
 describe("the vehicles on the road (#754)", () => {
   it("draws a wagon fleet as wagons, as many as fit", () => {
-    expect(roadVehicles({ horseWagon: 5, truck: 0 }, 3)).toEqual([
+    expect(roadVehicles({ horseWagon: 5, truck: 0, train: 0 }, 3)).toEqual([
       "horseWagon",
       "horseWagon",
       "horseWagon",
     ]);
-    expect(roadVehicles({ horseWagon: 0, truck: 0 }, 3)).toEqual([]);
+    expect(roadVehicles({ horseWagon: 0, truck: 0, train: 0 }, 3)).toEqual([]);
   });
 
   it("draws each truck as a truck, the best carriers first", () => {
-    expect(roadVehicles({ horseWagon: 2, truck: 1 }, 3)).toEqual([
+    expect(roadVehicles({ horseWagon: 2, truck: 1, train: 0 }, 3)).toEqual([
       "truck",
       "horseWagon",
       "horseWagon",
     ]);
-    expect(roadVehicles({ horseWagon: 1, truck: 4 }, 2)).toEqual([
+    expect(roadVehicles({ horseWagon: 1, truck: 4, train: 0 }, 2)).toEqual([
       "truck",
       "truck",
     ]);
@@ -96,7 +96,7 @@ describe("the vehicles on the road (#754)", () => {
 
   it("draws in the order the drivers take the vehicles", () => {
     const begin = createMountain();
-    const fleet = { horseWagon: 2, truck: 2 };
+    const fleet = { horseWagon: 2, truck: 2, train: 0 };
     const driven = drivenFleet({
       fleet,
       jobs: { ...begin.jobs, driving: 3 },

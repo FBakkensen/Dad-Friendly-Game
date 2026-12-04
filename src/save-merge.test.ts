@@ -406,6 +406,63 @@ describe("mergeSaves in a fresh mine (#664)", () => {
     );
     expect(split.kind).toBe("conflict");
   });
+
+  it("keeps underground locomotives (owned.train) separate from surface Trains (fleet.train) (#781)", () => {
+    const base = dug(1_000);
+    // 1. Topsoil locomotive buy on local vs rock-only gain on remote must conflict, never silently erase owned.train.
+    const withTopsoilLoco: Mountain = {
+      ...base,
+      owned: { ...base.owned, train: 2 },
+    };
+    const rockOnlyAhead = dug(1_500);
+    const silentLoss = mergeSaves(
+      copy(withTopsoilLoco, 2),
+      copy(rockOnlyAhead, 3),
+    );
+    expect(silentLoss.kind).toBe("conflict");
+
+    // 2. Clean advance buying a Granite underground locomotive must fast-forward (no false conflict from negative owned["train"]).
+    const withGraniteLoco: Mountain = {
+      ...dug(2_000),
+      owned: { ...base.owned, train: 1 },
+      mineLevels: {
+        granite: {
+          machines: { ...NO_LEVEL_MACHINES, train: 1 },
+          piles: NO_GRANITE_PILES,
+        },
+      },
+    };
+    const graniteForward = mergeSaves(copy(base, 2), copy(withGraniteLoco, 3));
+    expect(graniteForward.kind).toBe("fast-forward");
+    if (graniteForward.kind === "fast-forward") {
+      expect(graniteForward.mountain).toBe(withGraniteLoco);
+    }
+
+    // 3. Surface Train (fleet.train) and underground locomotive (owned.train) are tracked independently.
+    const withSurfaceTrain: Mountain = {
+      ...base,
+      fleet: { ...base.fleet, train: 1 },
+    };
+    const surfaceVsUnderground = mergeSaves(
+      copy(withSurfaceTrain, 2),
+      copy(withTopsoilLoco, 3),
+    );
+    expect(surfaceVsUnderground.kind).toBe("conflict");
+
+    const bothAhead: Mountain = {
+      ...withTopsoilLoco,
+      rockDug: 2_500,
+      fleet: { ...base.fleet, train: 1 },
+    };
+    const bothForward = mergeSaves(
+      copy(withSurfaceTrain, 2),
+      copy(bothAhead, 3),
+    );
+    expect(bothForward.kind).toBe("fast-forward");
+    if (bothForward.kind === "fast-forward") {
+      expect(bothForward.mountain).toBe(bothAhead);
+    }
+  });
 });
 
 describe("conflictIsReal", () => {

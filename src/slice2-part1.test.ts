@@ -523,7 +523,7 @@ describe("v11 save shape & reserved assignedRuns (#766)", () => {
     });
     const m: Mountain = {
       ...start,
-      fleet: { horseWagon: 2, truck: 1 },
+      fleet: { horseWagon: 2, truck: 1, train: 0 },
       makerBuffers: {
         ...start.makerBuffers,
         kiln: { topsoilRock: 300 },
@@ -557,7 +557,7 @@ describe("v11 save shape & reserved assignedRuns (#766)", () => {
     expect(
       readGame(
         {
-          fleet: { horseWagon: 1, truck: 1 },
+          fleet: { horseWagon: 1, truck: 1, train: 0 },
           assignedRuns: { pitToStockyardStones: 1, pitTopsoilToKilns: 1 },
         },
         0,
@@ -567,7 +567,7 @@ describe("v11 save shape & reserved assignedRuns (#766)", () => {
     expect(
       readGame(
         {
-          fleet: { horseWagon: 1, truck: 1 },
+          fleet: { horseWagon: 1, truck: 1, train: 0 },
           assignedRuns: { pitToStockyardStones: 2, pitTopsoilToKilns: 1 },
         },
         0,
@@ -786,7 +786,7 @@ describe("Part 1 lab & #757 economy rebalance (#767, #769)", () => {
       const room = stockpileRoom(base, "stones");
       const nearFullSite: Mountain = {
         ...base,
-        fleet: { horseWagon: 4, truck: 0 },
+        fleet: { horseWagon: 4, truck: 0, train: 0 },
         stock: { ...base.stock, stones: room },
         pithead: { topsoil: 500, granite: 0, crystal: 0 },
         project: {
@@ -825,7 +825,7 @@ describe("Part 1 lab & #757 economy rebalance (#767, #769)", () => {
       });
       const waiting: Mountain = {
         ...base,
-        fleet: { horseWagon: 1, truck: 0 },
+        fleet: { horseWagon: 1, truck: 0, train: 0 },
         stock: { ...base.stock, stones: 200_000, brick: 0 },
       };
       const raise = bestRaise(waiting, casual.fresh);

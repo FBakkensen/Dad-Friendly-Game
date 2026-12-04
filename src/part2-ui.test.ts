@@ -32,7 +32,7 @@ function part2FullMountain(): Mountain {
   });
   return {
     ...base,
-    fleet: { horseWagon: 1, truck: 1 },
+    fleet: { horseWagon: 1, truck: 1, train: 0 },
     mineLevels: {
       ...base.mineLevels,
       crystal: {

@@ -109,10 +109,19 @@ function drawnBuilding(id: BuildingId): id is keyof typeof BUILDING_URLS {
   return id in BUILDING_URLS;
 }
 
-const SPRITE_URLS = {
-  miner: minerUrl,
+/** The vehicles drawn on the city road until Train art lands (#784). */
+const VEHICLE_URLS = {
   horseWagon: wagonUrl,
   truck: truckUrl,
+} as const satisfies Partial<Record<VehicleId, string>>;
+
+function drawnVehicle(id: VehicleId): id is keyof typeof VEHICLE_URLS {
+  return id in VEHICLE_URLS;
+}
+
+const SPRITE_URLS = {
+  miner: minerUrl,
+  ...VEHICLE_URLS,
   ...BUILDING_URLS,
 };
 
@@ -251,7 +260,9 @@ function drawBuilding(
  * Both pictures face right.
  */
 const BEDS: Readonly<
-  Record<VehicleId, { readonly bed: number; readonly heapRows: number }>
+  Partial<
+    Record<VehicleId, { readonly bed: number; readonly heapRows: number }>
+  >
 > = {
   horseWagon: { bed: 26, heapRows: 9 },
   truck: { bed: 24, heapRows: 9 },
@@ -265,9 +276,11 @@ export function roadVehicles(
   counts: Readonly<Record<VehicleId, number>>,
   room: number,
 ): readonly VehicleId[] {
-  return BY_LOAD.flatMap((vehicle) =>
-    Array.from({ length: counts[vehicle.id] }, () => vehicle.id),
-  ).slice(0, room);
+  return BY_LOAD.filter((vehicle) => drawnVehicle(vehicle.id))
+    .flatMap((vehicle) =>
+      Array.from({ length: counts[vehicle.id] }, () => vehicle.id),
+    )
+    .slice(0, room);
 }
 
 /**
@@ -281,11 +294,15 @@ function drawVehicle(
   [x, y]: readonly [number, number],
   load: number,
 ): void {
-  const img = sprites[id];
-  if (!img.complete || img.naturalWidth === 0) {
+  if (!drawnVehicle(id)) {
     return;
   }
-  const { bed, heapRows } = BEDS[id];
+  const img = sprites[id];
+  const dims = BEDS[id];
+  if (!img.complete || img.naturalWidth === 0 || dims === undefined) {
+    return;
+  }
+  const { bed, heapRows } = dims;
   const cut = heapRows - Math.round(heapRows * Math.min(1, load));
   c.save();
   c.translate(Math.round(x) + img.naturalWidth, Math.round(y));

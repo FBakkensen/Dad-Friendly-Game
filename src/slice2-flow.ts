@@ -50,7 +50,7 @@ import {
   undergroundPitheadChains,
 } from "./mine-piles";
 import type { Mountain } from "./mountain";
-import { slice2Part2On } from "./part-switch";
+import { slice2Part2On, slice2Part3On } from "./part-switch";
 import { chainChange, chainFlows, evenShares, stepQuota } from "./piles";
 import { receiveResearch, researchStillRequired } from "./research";
 import {
@@ -72,13 +72,16 @@ import {
   factoryRunId,
   fleetRate,
   isMakerBufferOpen,
+  openRunMap,
   planTransportTransfer,
   priceOf,
   researchRunId,
   runRecord,
-  runSnapshots,
+  transportRunBudgets,
   type CityRunGood,
   type RunId,
+  type TransportRunBudgets,
+  type TransportTickBudgets,
 } from "./transport";
 
 /**
@@ -118,10 +121,13 @@ type FactorySplitMap = Readonly<
   Record<FactoryMakerId, Readonly<Partial<Record<FactoryInputGood, number>>>>
 >;
 
+const ZERO_RUN_RATES: Readonly<Record<RunId, number>> = runRecord(0);
+
 /** Snapshot of converged continuous rates across the entire Slice 2 chain. */
 type CoupledRates = {
   readonly hoist: Readonly<Record<MineLevelId, number>>;
   readonly runRates: Readonly<Record<RunId, number>>;
+  readonly dedicatedRate: Readonly<Record<RunId, number>>;
   readonly pitheadDrain: Readonly<Record<MineLevelId, number>>;
   readonly stoneFromPithead: Readonly<Record<MineLevelId, number>>;
   readonly makerOut: Readonly<Record<MakerId, number>>;
@@ -398,6 +404,31 @@ function stepBuildersOnly(
   return goodsTotal(built) > 0 ? buildIn(mountain, built) : mountain;
 }
 
+function tickTransportBudgets(
+  mountain: Mountain,
+  pay: number,
+  tickIndex: number,
+): TransportTickBudgets | undefined {
+  if (!slice2Part3On()) {
+    return undefined;
+  }
+  const budgets = transportRunBudgets(mountain);
+  const dedicatedCap = runRecord(0);
+  for (const id of RUN_ORDER) {
+    const rate = budgets.dedicatedRate[id];
+    if (rate > 0) {
+      dedicatedCap[id] = stepQuota(rate * pay, tickIndex);
+    }
+  }
+  const sharedCap =
+    budgets.sharedRate > 0 ? stepQuota(budgets.sharedRate * pay, tickIndex) : 0;
+  return {
+    dedicatedCap,
+    sharedCap,
+    assigned: mountain.assignedRuns,
+  };
+}
+
 /** Shared Phases (b)–(d) for one discrete 1-second tick (live & 1 s offline stretches). */
 function stepSlice2Surface(
   mountain: Mountain,
@@ -413,6 +444,7 @@ function stepSlice2Surface(
     stepQuota(fleetRate(mountain) * pay, tickIndex),
     cityTickDestOverride(mountain, buildCap),
     tickIndex,
+    tickTransportBudgets(mountain, pay, tickIndex),
   );
   const moved = applyTransportTransfer(mountain, transfer, tickIndex);
   const made = stepMakersList(
@@ -496,14 +528,6 @@ export function accrueSlice2Live(
 
 // ---------------------------------------------------------------------------
 // Event-driven coupled-stretch solver (offline & rate play)
-
-function openRunMap(mountain: Mountain): Record<RunId, boolean> {
-  const out = runRecord(false);
-  for (const snap of runSnapshots(mountain)) {
-    out[snap.id] = snap.open;
-  }
-  return out;
-}
 
 function buildRatesFor(
   mountain: Mountain,
@@ -1054,6 +1078,25 @@ function dampRecord<K extends string>(
   ) as Record<K, number>;
 }
 
+function scaleRunBudgets(
+  budgets: TransportRunBudgets,
+  pay: number,
+): TransportRunBudgets {
+  if (pay === 1) {
+    return budgets;
+  }
+  const dedicatedRate = runRecord(0);
+  for (const id of RUN_ORDER) {
+    dedicatedRate[id] = budgets.dedicatedRate[id] * pay;
+  }
+  return {
+    dedicatedRate,
+    dedicatedStaffed: budgets.dedicatedStaffed,
+    sharedRate: budgets.sharedRate * pay,
+    sharedStaffed: budgets.sharedStaffed,
+  };
+}
+
 /**
  * Fixed-point solver for instantaneous coupled rates across underground mine,
  * physical transport runs, Refinery makers, Factory lines, City, and Research.
@@ -1066,6 +1109,9 @@ function coupledRates(
   const open = openRunMap(mountain);
   const openLvls = openLevels(mountain);
   const totalFleet = fleetRate(mountain) * pay;
+  const budgets = slice2Part3On()
+    ? scaleRunBudgets(transportRunBudgets(mountain), pay)
+    : undefined;
   let pitheadDrain: Readonly<Record<MineLevelId, number>> = {
     topsoil: 0,
     granite: 0,
@@ -1116,7 +1162,14 @@ function coupledRates(
       runRates,
       makerOut,
     );
-    const next = allocateRunRates(totalFleet, open, destCaps, sources);
+    const next = allocateRunRates(
+      totalFleet,
+      open,
+      destCaps,
+      sources,
+      budgets,
+      mountain.assignedRuns,
+    );
     settled =
       pass > 0 &&
       recordSettled(RUN_ORDER, runRates, next.runRates) &&
@@ -1154,6 +1207,8 @@ function coupledRates(
   return {
     hoist,
     runRates,
+    dedicatedRate:
+      budgets === undefined ? ZERO_RUN_RATES : budgets.dedicatedRate,
     pitheadDrain,
     stoneFromPithead,
     makerOut,
@@ -1635,7 +1690,13 @@ function spillMakerCapToStone(
           ? "pitGraniteToSaws"
           : "pitCrystalToGlassworks";
     const floorMaker = Math.floor(rates.runRates[mRun] + RATE_EPS);
-    const spill = Math.max(0, floorMaker - wantMaker[level]);
+    const sharedMaker = Math.floor(
+      Math.max(0, rates.runRates[mRun] - rates.dedicatedRate[mRun]) + RATE_EPS,
+    );
+    const spill = Math.min(
+      Math.max(0, floorMaker - wantMaker[level]),
+      sharedMaker,
+    );
     const extra = Math.min(spill, stoneLeft);
     wantStone[level] += extra;
     stoneLeft -= extra;
@@ -2375,6 +2436,7 @@ type SteadyBase = {
   readonly kilnNeed: number;
   readonly sawNeed: number;
   readonly fleet: number;
+  readonly budgets: TransportRunBudgets;
 };
 
 function steadyBase(mountain: Mountain): SteadyBase {
@@ -2390,6 +2452,13 @@ function steadyBase(mountain: Mountain): SteadyBase {
   const crystal = crystalOpen(mountain)
     ? Math.min(levels.crystal.face, levels.crystal.haul, levels.crystal.lift)
     : 0;
+  const budgets = transportRunBudgets(mountain);
+  let fleet = budgets.sharedRate;
+  if (slice2Part3On()) {
+    for (const id of RUN_ORDER) {
+      fleet += budgets.dedicatedRate[id];
+    }
+  }
   return {
     openLvls: openLevels(mountain),
     topsoil,
@@ -2403,7 +2472,8 @@ function steadyBase(mountain: Mountain): SteadyBase {
       mountain.makers.saw > 0
         ? makerRate(mountain, "saw") * makerTakes("saw")
         : 0,
-    fleet: fleetRate(mountain),
+    fleet,
+    budgets,
   };
 }
 
@@ -2417,6 +2487,21 @@ function incomeFromRunRates(
     glass: 0,
     parts: 0,
   };
+}
+
+function cityCarryFromRates(
+  budgets: TransportRunBudgets,
+  runRates: Readonly<Record<RunId, number>>,
+): number {
+  let cityUsed = 0;
+  for (const good of CITY_RUN_GOODS) {
+    cityUsed += runRates[cityRunId(good)];
+  }
+  let sharedUsed = 0;
+  for (const id of RUN_ORDER) {
+    sharedUsed += Math.max(0, runRates[id] - budgets.dedicatedRate[id]);
+  }
+  return cityUsed + Math.max(0, budgets.sharedRate - sharedUsed);
 }
 
 function runSteadyAlloc(
@@ -2439,20 +2524,27 @@ function runSteadyAlloc(
     open[id] = cityOpen[good];
     destCaps[id] = cityOpen[good] ? cityDest[good] : 0;
   }
-  return allocateRunRates(base.fleet, open, destCaps, {
-    openLvls: base.openLvls,
-    pitheadCap: {
-      topsoil: base.topsoil,
-      granite: base.granite,
-      crystal: base.crystal,
+  return allocateRunRates(
+    base.fleet,
+    open,
+    destCaps,
+    {
+      openLvls: base.openLvls,
+      pitheadCap: {
+        topsoil: base.topsoil,
+        granite: base.granite,
+        crystal: base.crystal,
+      },
+      pitheadWeight: {
+        topsoil: base.topsoil,
+        granite: base.granite,
+        crystal: base.crystal,
+      },
+      stockCap,
     },
-    pitheadWeight: {
-      topsoil: base.topsoil,
-      granite: base.granite,
-      crystal: base.crystal,
-    },
-    stockCap,
-  });
+    slice2Part3On() ? base.budgets : undefined,
+    mountain.assignedRuns,
+  );
 }
 
 const NO_CITY_OPEN: Readonly<Record<GoodId, boolean>> = {
@@ -2625,21 +2717,28 @@ function runSteadyPart2Alloc(
     open[id] = cityOpen[good];
     destCaps[id] = cityOpen[good] ? cityDest[good] : 0;
   }
-  return allocateRunRates(base.fleet, open, destCaps, {
-    openLvls: base.openLvls,
-    pitheadCap: {
-      topsoil: base.topsoil,
-      granite: base.granite,
-      crystal: base.crystal,
+  return allocateRunRates(
+    base.fleet,
+    open,
+    destCaps,
+    {
+      openLvls: base.openLvls,
+      pitheadCap: {
+        topsoil: base.topsoil,
+        granite: base.granite,
+        crystal: base.crystal,
+      },
+      pitheadWeight: {
+        topsoil: base.topsoil,
+        granite: base.granite,
+        crystal: base.crystal,
+      },
+      stockCap,
+      factoryOutputCap: state.factoryOutCap,
     },
-    pitheadWeight: {
-      topsoil: base.topsoil,
-      granite: base.granite,
-      crystal: base.crystal,
-    },
-    stockCap,
-    factoryOutputCap: state.factoryOutCap,
-  });
+    slice2Part3On() ? base.budgets : undefined,
+    mountain.assignedRuns,
+  );
 }
 
 function initialSteadyPart2(
@@ -2797,11 +2896,6 @@ function steadyPart2Solve(
       break;
     }
   }
-  const cityUsed = CITY_RUN_GOODS.reduce(
-    (sum, good) => sum + state.runRates[cityRunId(good)],
-    0,
-  );
-  const totalUsed = RUN_ORDER.reduce((sum, id) => sum + state.runRates[id], 0);
   return {
     income: {
       stones: Math.max(
@@ -2826,7 +2920,7 @@ function steadyPart2Solve(
       ),
       parts: state.gross.parts,
     },
-    cityCarry: cityUsed + Math.max(0, base.fleet - totalUsed),
+    cityCarry: cityCarryFromRates(base.budgets, state.runRates),
     runRates: state.runRates,
   };
 }
@@ -2931,14 +3025,9 @@ function steadyPart1OrderRates(
     steadyCityDest(build, cityOpen, stockCap2),
     stockCap2,
   );
-  const cityUsed = CITY_RUN_GOODS.reduce(
-    (sum, good) => sum + pass2.runRates[cityRunId(good)],
-    0,
-  );
-  const totalUsed = RUN_ORDER.reduce((sum, id) => sum + pass2.runRates[id], 0);
   return {
     income: incomeFromRunRates(pass2.runRates),
-    cityCarry: cityUsed + Math.max(0, base.fleet - totalUsed),
+    cityCarry: cityCarryFromRates(base.budgets, pass2.runRates),
   };
 }
 

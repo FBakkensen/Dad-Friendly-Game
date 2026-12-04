@@ -48,6 +48,7 @@ export const VEHICLE_WORDS: Readonly<
 > = {
   horseWagon: ["horse wagon", "horse wagons"],
   truck: ["truck", "trucks"],
+  train: ["train", "trains"],
 };
 
 /** A vehicle on its key in the city: "+Wagon", "+10 Wagons". */
@@ -56,6 +57,7 @@ export const VEHICLE_KEYS: Readonly<
 > = {
   horseWagon: ["Wagon", "Wagons"],
   truck: ["Truck", "Trucks"],
+  train: ["Train", "Trains"],
 };
 
 /** A machine as the workforce and the mine count it: one, and more than one. */

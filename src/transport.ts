@@ -35,7 +35,12 @@ import {
   type MineLevelId,
 } from "./mine-levels";
 import type { Mountain } from "./mountain";
-import { partThreeOn, slice2Part1On, slice2Part2On } from "./part-switch";
+import {
+  partThreeOn,
+  slice2Part1On,
+  slice2Part2On,
+  slice2Part3On,
+} from "./part-switch";
 import { evenShares } from "./piles";
 import {
   receiveResearch,
@@ -55,6 +60,7 @@ import {
   quotePriceRun,
   quoteRun,
   type BuyAmount,
+  type MultiGoodCurve,
   type PriceQuote,
   type TierQuote,
 } from "./tiers";
@@ -65,10 +71,9 @@ import {
  * what the step in hand still requires. A vehicle is bought like a machine.
  * It takes no workers, and there are no routes and nothing to dispatch.
  *
- * Slice 2 (#766, #771, rule 2): every inter-site movement runs on a typed
+ * Slice 2 (#766, #771, #781, rule 2): every inter-site movement runs on a typed
  * single-good run in deterministic `RUN_ORDER` with even-share water-filling
- * and `shareProportional` source contention; `assignedRuns` is reserved in the
- * save for Part 3 manual assignment.
+ * and `shareProportional` source contention; `assignedRuns` activates in Part 3.
  */
 
 /** Goods that City and Research projects deliver from the stockyard, in `GOOD_IDS` order. */
@@ -118,10 +123,12 @@ export const NO_ASSIGNED_RUNS: AssignedRuns = {};
 type VehicleRow = {
   readonly id: string;
   readonly name: string;
-  /** The good its price is in. */
+  /** The primary good its price is in. */
   readonly good: GoodId;
-  /** What the first one bought costs. */
+  /** What the first one bought costs in its primary good. */
   readonly firstCost: number;
+  /** Full 1- or 2-good price curve (spec rule 3.2, #781). */
+  readonly price: MultiGoodCurve;
   readonly growth: number;
   /** Goods a second one carries. */
   readonly carries: number;
@@ -131,7 +138,8 @@ type VehicleRow = {
 
 /**
  * In the order they open. Part 1 has horse wagons; trucks cost brick and
- * come with parts 2 and 3. The spec's starting numbers, for the lab (#655).
+ * come with parts 2 and 3; trains cost cut stone + glass and come with Slice 2
+ * Part 3 once The Rail Depot is operational (#781).
  */
 const VEHICLE_ROWS = [
   {
@@ -139,6 +147,7 @@ const VEHICLE_ROWS = [
     name: "Horse wagon",
     good: "stones",
     firstCost: 500,
+    price: [{ good: "stones", firstCost: 500 }],
     growth: 1.219,
     // Set by the lab (#655): under half of what a fresh mine's line moves at
     // the start (18), so an order placed in the first minute leaves him
@@ -151,8 +160,22 @@ const VEHICLE_ROWS = [
     name: "Truck",
     good: "brick",
     firstCost: 150_000,
+    price: [{ good: "brick", firstCost: 150_000 }],
     growth: 1.219,
     carries: 400,
+    given: 0,
+  },
+  {
+    id: "train",
+    name: "Train",
+    good: "cutStone",
+    firstCost: 2_000_000,
+    price: [
+      { good: "cutStone", firstCost: 2_000_000 },
+      { good: "glass", firstCost: 500_000 },
+    ],
+    growth: 1.18,
+    carries: 800,
     given: 0,
   },
 ] as const satisfies readonly VehicleRow[];
@@ -191,8 +214,8 @@ function vehicleById(id: VehicleId): Vehicle {
 }
 
 /**
- * The best carriers first: the drivers take the trucks first (rule 2.7).
- * The order `drivenFleet` hands drivers out in, which the city's road
+ * The best carriers first: drivers take Trains, then Trucks, then Wagons (rule 2.5 / 2.7).
+ * The order `drivenFleet` and `transportRunBudgets` hand drivers out in, which the city's road
  * draws in too (#754).
  */
 export const BY_LOAD: readonly Vehicle[] = [...VEHICLES].sort(
@@ -221,23 +244,39 @@ export function fleetSize(mountain: Pick<Mountain, "fleet">): number {
 }
 
 /**
- * Slice 2 vehicle tuning (#767 / #757 / #818): horse wagons carry pithead
+ * Slice 2 vehicle tuning (#767 / #757 / #818 / #781): horse wagons carry pithead
  * rock and City orders until The Light Tower opens brick-priced trucks;
  * trucks carry 200/s at ×1.18 to clear the early rut while leaving headroom
- * for Slice 2 Part 3 trains.
+ * for Slice 2 Part 3 trains (`800/s`, starting values for #782 lab).
  */
 const SLICE_2_VEHICLES: Readonly<
   Record<
     VehicleId,
     {
-      readonly firstCost: number;
+      readonly price: MultiGoodCurve;
       readonly growth: number;
       readonly carries: number;
     }
   >
 > = {
-  horseWagon: { firstCost: 500, growth: 1.26, carries: 18 },
-  truck: { firstCost: 100_000, growth: 1.18, carries: 200 },
+  horseWagon: {
+    price: [{ good: "stones", firstCost: 500 }],
+    growth: 1.26,
+    carries: 18,
+  },
+  truck: {
+    price: [{ good: "brick", firstCost: 100_000 }],
+    growth: 1.18,
+    carries: 200,
+  },
+  train: {
+    price: [
+      { good: "cutStone", firstCost: 2_000_000 },
+      { good: "glass", firstCost: 500_000 },
+    ],
+    growth: 1.18,
+    carries: 800,
+  },
 };
 
 /** Goods a second one vehicle carries under the active factors, part switch, and optional research multiplier. */
@@ -262,21 +301,26 @@ export function fleetRate(
   return rate * transportResearchMultiplier(mountain);
 }
 
-/** What the vehicle after `fleet` of them costs. The ones given are not on the curve. */
-function vehicleCost(vehicle: Vehicle, fleet: number): number {
+/** What the vehicle after `fleet` of them costs, across every good in its price curve. */
+function vehiclePriceAt(vehicle: Vehicle, fleet: number): Price {
   const bought = Math.max(0, fleet - vehicle.given);
-  const first = slice2Part1On()
-    ? SLICE_2_VEHICLES[vehicle.id].firstCost * factor(`price.${vehicle.id}`)
-    : vehicle.firstCost;
-  const growth = slice2Part1On()
+  const s2 = slice2Part1On();
+  const curve = s2 ? SLICE_2_VEHICLES[vehicle.id].price : vehicle.price;
+  const priceScale = s2 ? factor(`price.${vehicle.id}`) : 1;
+  const growth = s2
     ? SLICE_2_VEHICLES[vehicle.id].growth *
       factor(`vehicle.${vehicle.id}.growth`)
     : vehicle.growth;
-  return Math.ceil(Number((first * growth ** bought).toPrecision(12)));
+  const scale = priceScale * growth ** bought;
+  return curve.map((line) => ({
+    good: line.good,
+    amount: Math.ceil(Number((line.firstCost * scale).toPrecision(12))),
+  }));
 }
 
-function vehiclePriceAt(vehicle: Vehicle, fleet: number): Price {
-  return [{ good: vehicle.good, amount: vehicleCost(vehicle, fleet) }];
+/** Primary-good cost for single-good quote callers (`vehicleQuote`). */
+function vehicleCost(vehicle: Vehicle, fleet: number): number {
+  return vehiclePriceAt(vehicle, fleet)[0]?.amount ?? 0;
 }
 
 /** The next one's price. */
@@ -319,17 +363,21 @@ export function vehiclePriceQuote(
 }
 
 /**
- * Whether the vehicle is for sale: the horse wagon always, the truck while
- * part 3 plays and the Light Tower is operational (#673, #818).
+ * Whether the vehicle is for sale: horse wagons always, trucks while part 3
+ * plays and The Light Tower is operational (#673, #818), trains while Slice 2
+ * Part 3 plays and The Rail Depot is operational (#781).
  */
 export function vehicleOpen(
   mountain: Pick<Mountain, "operational">,
   id: VehicleId,
 ): boolean {
-  return (
-    id === "horseWagon" ||
-    (partThreeOn() && mountain.operational.includes("lightTower"))
-  );
+  if (id === "horseWagon") {
+    return true;
+  }
+  if (id === "truck") {
+    return partThreeOn() && mountain.operational.includes("lightTower");
+  }
+  return slice2Part3On() && mountain.operational.includes("railDepot");
 }
 
 /** Buys one more, at once (rule 7.13); a pocket that does not cover it buys none. */
@@ -1177,27 +1225,181 @@ function resolveStockPass(
   return total;
 }
 
+/** Discrete per-tick dedicated and shared transport budgets for `planTransportTransfer`. */
+export type TransportTickBudgets = {
+  readonly dedicatedCap: Readonly<Record<RunId, number>>;
+  readonly sharedCap: number;
+  readonly assigned: AssignedRuns;
+};
+
+function collectIntWants(state: TransferState): Partial<Record<RunId, number>> {
+  const wants: Partial<Record<RunId, number>> = {};
+  for (const id of RUN_ORDER) {
+    const want = runWant(state, id);
+    if (want > 0) {
+      wants[id] = want;
+    }
+  }
+  return wants;
+}
+
+function splitIntDedicatedAndUnassigned(
+  wants: Readonly<Partial<Record<RunId, number>>>,
+  remDed: Readonly<Record<RunId, number>>,
+  assigned: AssignedRuns,
+): {
+  readonly dedProp: Partial<Record<RunId, number>>;
+  readonly unassWants: Partial<Record<RunId, number>>;
+} {
+  const dedProp: Partial<Record<RunId, number>> = {};
+  const unassWants: Partial<Record<RunId, number>> = {};
+  for (const id of RUN_ORDER) {
+    const want = wants[id] ?? 0;
+    if (want <= 0) {
+      continue;
+    }
+    if ((assigned[id] ?? 0) > 0) {
+      const cap = Math.min(remDed[id], want);
+      if (cap > 0) {
+        dedProp[id] = cap;
+      }
+    } else {
+      unassWants[id] = want;
+    }
+  }
+  return { dedProp, unassWants };
+}
+
+function collectIntResidualWants(
+  wants: Readonly<Partial<Record<RunId, number>>>,
+  dedProp: Readonly<Partial<Record<RunId, number>>>,
+  assigned: AssignedRuns,
+): Partial<Record<RunId, number>> {
+  const residWants: Partial<Record<RunId, number>> = {};
+  for (const id of RUN_ORDER) {
+    if ((assigned[id] ?? 0) <= 0) {
+      continue;
+    }
+    const resid = Math.max(0, (wants[id] ?? 0) - (dedProp[id] ?? 0));
+    if (resid > 0) {
+      residWants[id] = resid;
+    }
+  }
+  return residWants;
+}
+
+function proposeIntBudgetedPass(
+  wants: Readonly<Partial<Record<RunId, number>>>,
+  remDed: Readonly<Record<RunId, number>>,
+  remShared: number,
+  assigned: AssignedRuns,
+  tieOffset: number,
+): Partial<Record<RunId, number>> {
+  const { dedProp, unassWants } = splitIntDedicatedAndUnassigned(
+    wants,
+    remDed,
+    assigned,
+  );
+  const sharedUnass =
+    remShared > 0
+      ? shareOutKeys(remShared, RUN_ORDER, unassWants, tieOffset)
+      : {};
+  let sharedLeft = remShared;
+  for (const id of RUN_ORDER) {
+    sharedLeft -= sharedUnass[id] ?? 0;
+  }
+  const sharedDed =
+    sharedLeft > 0
+      ? shareOutKeys(
+          sharedLeft,
+          RUN_ORDER,
+          collectIntResidualWants(wants, dedProp, assigned),
+          tieOffset,
+        )
+      : {};
+  const prop: Partial<Record<RunId, number>> = {};
+  for (const id of RUN_ORDER) {
+    const total =
+      (dedProp[id] ?? 0) + (sharedUnass[id] ?? 0) + (sharedDed[id] ?? 0);
+    if (total > 0) {
+      prop[id] = total;
+    }
+  }
+  return prop;
+}
+
+function consumeIntPass(
+  prevMoved: Readonly<Record<RunId, number>>,
+  nextMoved: Readonly<Record<RunId, number>>,
+  remDed: Record<RunId, number>,
+  remShared: number,
+): number {
+  let shared = remShared;
+  for (const id of RUN_ORDER) {
+    const delta = nextMoved[id] - prevMoved[id];
+    if (delta <= 0) {
+      continue;
+    }
+    const dedUsed = Math.min(remDed[id], delta);
+    remDed[id] -= dedUsed;
+    shared = Math.max(0, shared - (delta - dedUsed));
+  }
+  return shared;
+}
+
+function runBudgetedIntPasses(
+  state: TransferState,
+  budgets: TransportTickBudgets,
+  tieOffset: number,
+): void {
+  const remDed = runRecord(0);
+  for (const id of RUN_ORDER) {
+    remDed[id] = Math.max(0, Math.floor(budgets.dedicatedCap[id]));
+  }
+  let remShared = Math.max(0, Math.floor(budgets.sharedCap));
+  for (let pass = 0; pass < RUN_ORDER.length; pass += 1) {
+    const wants = collectIntWants(state);
+    const proposed = proposeIntBudgetedPass(
+      wants,
+      remDed,
+      remShared,
+      budgets.assigned,
+      tieOffset,
+    );
+    const prevMoved = { ...state.moved };
+    const movedNow =
+      resolvePitheadPass(state, proposed, tieOffset) +
+      resolveFactoryOutPass(state, proposed) +
+      resolveStockPass(state, proposed, tieOffset);
+    if (movedNow <= 0) {
+      break;
+    }
+    remShared = consumeIntPass(prevMoved, state.moved, remDed, remShared);
+  }
+}
+
 /**
  * Computes exact integer transfers across all Slice 2 runs for total `capacity`
  * goods (spec rules 2.3 & 2.4): iterative water-filling via `shareOutKeys`
- * with proportional shared-source contention via `shareProportional`.
+ * with proportional shared-source contention via `shareProportional`. When
+ * `budgets` is provided (Part 3), dedicated vehicles serve their assigned runs
+ * first while shared capacity splits across unassigned runs then residual wants.
  */
 export function planTransportTransfer(
   mountain: Mountain,
   capacity: number,
   destOverride?: Readonly<Partial<Record<RunId, number>>>,
   tieOffset = 0,
+  budgets?: TransportTickBudgets,
 ): RunTransfer {
   const state = buildTransferState(mountain, destOverride);
+  if (budgets !== undefined) {
+    runBudgetedIntPasses(state, budgets, tieOffset);
+    return { moved: state.moved, stoneFromPithead: state.stoneFromPithead };
+  }
   let left = Math.max(0, Math.floor(capacity));
   for (let pass = 0; pass < RUN_ORDER.length && left > 0; pass += 1) {
-    const wants: Partial<Record<RunId, number>> = {};
-    for (const id of RUN_ORDER) {
-      const want = runWant(state, id);
-      if (want > 0) {
-        wants[id] = want;
-      }
-    }
+    const wants = collectIntWants(state);
     const proposed = shareOutKeys(left, RUN_ORDER, wants, tieOffset);
     const movedNow =
       resolvePitheadPass(state, proposed, tieOffset) +
@@ -1536,16 +1738,100 @@ function resolveStockRatePass(
   return moved;
 }
 
+function proposeRateBudgetedPass(
+  state: RateState,
+  remDed: Readonly<Record<RunId, number>>,
+  remShared: number,
+  assigned: AssignedRuns,
+  prop: Record<RunId, number>,
+): void {
+  const wants: number[] = [];
+  const dedProp: number[] = [];
+  const unassWants: number[] = [];
+  for (const id of RUN_ORDER) {
+    const want = rateWant(state, id);
+    wants.push(want);
+    const hasDed = (assigned[id] ?? 0) > 0;
+    dedProp.push(hasDed ? Math.min(remDed[id], want) : 0);
+    unassWants.push(hasDed ? 0 : want);
+  }
+  const sharedUnass =
+    remShared > RATE_EPS ? evenShares(remShared, unassWants) : [];
+  let sharedLeft = remShared;
+  for (const share of sharedUnass) {
+    sharedLeft -= share;
+  }
+  const residWants = RUN_ORDER.map((id, idx) =>
+    (assigned[id] ?? 0) > 0
+      ? Math.max(0, (wants[idx] ?? 0) - (dedProp[idx] ?? 0))
+      : 0,
+  );
+  const sharedDed =
+    sharedLeft > RATE_EPS ? evenShares(sharedLeft, residWants) : [];
+  for (let idx = 0; idx < RUN_ORDER.length; idx += 1) {
+    const id = RUN_ORDER[idx];
+    if (id !== undefined) {
+      prop[id] =
+        (dedProp[idx] ?? 0) + (sharedUnass[idx] ?? 0) + (sharedDed[idx] ?? 0);
+    }
+  }
+}
+
+function consumeRatePass(
+  prevRates: Readonly<Record<RunId, number>>,
+  nextRates: Readonly<Record<RunId, number>>,
+  remDed: Record<RunId, number>,
+  remShared: number,
+): number {
+  let shared = remShared;
+  for (const id of RUN_ORDER) {
+    const delta = nextRates[id] - prevRates[id];
+    if (delta <= RATE_EPS) {
+      continue;
+    }
+    const dedUsed = Math.min(remDed[id], delta);
+    remDed[id] = Math.max(0, remDed[id] - dedUsed);
+    shared = Math.max(0, shared - (delta - dedUsed));
+  }
+  return shared;
+}
+
+function runBudgetedRatePasses(
+  state: RateState,
+  budgets: TransportRunBudgets,
+  assigned: AssignedRuns,
+): void {
+  const remDed: Record<RunId, number> = { ...budgets.dedicatedRate };
+  let remShared = Math.max(0, budgets.sharedRate);
+  const prop = runRecord(0);
+  for (let pass = 0; pass < RUN_ORDER.length; pass += 1) {
+    proposeRateBudgetedPass(state, remDed, remShared, assigned, prop);
+    const prevRates = { ...state.runRates };
+    const moved =
+      resolvePitheadRatePass(state, prop) +
+      resolveFactoryOutRatePass(state, prop) +
+      resolveStockRatePass(state, prop);
+    if (moved <= RATE_EPS) {
+      break;
+    }
+    remShared = consumeRatePass(prevRates, state.runRates, remDed, remShared);
+  }
+}
+
 /**
  * Continuous water-filling rate allocator across all Slice 2 runs (`evenShares`
  * + shared pithead & stockyard contention), used by the coupled-stretch
- * offline/lab solver and live UI rate readouts.
+ * offline/lab solver and live UI rate readouts. When `budgets` is provided
+ * (Part 3), dedicated capacity stays on its assigned runs while shared capacity
+ * fills unassigned runs first and then dedicated residual wants.
  */
 export function allocateRunRates(
   fleetRateTotal: number,
   open: Readonly<Record<RunId, boolean>>,
   destCaps: Readonly<Record<RunId, number>>,
   sources: RunSourceCaps,
+  budgets?: TransportRunBudgets,
+  assigned?: AssignedRuns,
 ): {
   readonly runRates: Readonly<Record<RunId, number>>;
   readonly pitheadDrain: Readonly<Record<MineLevelId, number>>;
@@ -1563,6 +1849,14 @@ export function allocateRunRates(
     pitheadDrain: { topsoil: 0, granite: 0, crystal: 0 },
     stoneFromPithead: { topsoil: 0, granite: 0, crystal: 0 },
   };
+  if (budgets !== undefined) {
+    runBudgetedRatePasses(state, budgets, assigned ?? NO_ASSIGNED_RUNS);
+    return {
+      runRates: state.runRates,
+      pitheadDrain: state.pitheadDrain,
+      stoneFromPithead: state.stoneFromPithead,
+    };
+  }
   let left = fleetRateTotal;
   const prop = runRecord(0);
   const wants: number[] = [];
@@ -1600,4 +1894,196 @@ export function isMakerBufferOpen(
   id: "kiln" | "saw" | "glassworks" | "partsPress" | "precisionAssembly",
 ): boolean {
   return mountain.makers[id] > 0 && makerOpen(mountain, id);
+}
+
+// ---------------------------------------------------------------------------
+// Slice 2 Part 3: manual transport assignment & BY_LOAD budgets (#781)
+
+function movableVehicleCount(count: number, cap: number): number {
+  return count > 0 && cap > 0 ? Math.min(cap, Math.floor(count)) : 0;
+}
+
+/** Total dedicated vehicle slots assigned across all transport runs. */
+export function assignedVehicleTotal(assignedRuns: AssignedRuns): number {
+  let total = 0;
+  for (const id of RUN_ORDER) {
+    const count = assignedRuns[id];
+    if (count !== undefined && count > 0) {
+      total += count;
+    }
+  }
+  return total;
+}
+
+/** Owned vehicles not dedicated to a specific run (`fleetSize - sum(assignedRuns)`). */
+export function unassignedVehicles(
+  mountain: Pick<Mountain, "fleet" | "assignedRuns">,
+): number {
+  return Math.max(
+    0,
+    fleetSize(mountain) - assignedVehicleTotal(mountain.assignedRuns),
+  );
+}
+
+/**
+ * Dedicates up to `count` unassigned owned vehicles to `run` (spec rule 2.5, #781).
+ * Gated on `slice2Part3On()` and `run` being open; never clamps on `jobs.driving`.
+ */
+export function assignRunVehicles(
+  mountain: Mountain,
+  run: RunId,
+  count = 1,
+): Mountain {
+  if (!slice2Part3On()) {
+    return mountain;
+  }
+  const snap = runSnapshots(mountain).find((s) => s.id === run);
+  if (snap === undefined || !snap.open) {
+    return mountain;
+  }
+  const step = movableVehicleCount(count, unassignedVehicles(mountain));
+  if (step === 0) {
+    return mountain;
+  }
+  return {
+    ...mountain,
+    assignedRuns: {
+      ...mountain.assignedRuns,
+      [run]: (mountain.assignedRuns[run] ?? 0) + step,
+    },
+  };
+}
+
+/**
+ * Releases up to `count` dedicated vehicles from `run` back to the shared pool
+ * (spec rule 2.5, #781). Never locked (allowed even if Part 3 is off or `run`
+ * is closed) and omits zero entries to keep `assignedRuns` sparse.
+ */
+export function unassignRunVehicles(
+  mountain: Mountain,
+  run: RunId,
+  count = 1,
+): Mountain {
+  const current = mountain.assignedRuns[run] ?? 0;
+  const step = movableVehicleCount(count, current);
+  if (step === 0) {
+    return mountain;
+  }
+  const nextCount = current - step;
+  const next: Partial<Record<RunId, number>> = {};
+  for (const id of RUN_ORDER) {
+    const value = id === run ? nextCount : (mountain.assignedRuns[id] ?? 0);
+    if (value > 0) {
+      next[id] = value;
+    }
+  }
+  return { ...mountain, assignedRuns: next };
+}
+
+/** Staffed per-run dedicated capacity and remaining shared pool capacity (spec rule 2.5). */
+export type TransportRunBudgets = {
+  readonly dedicatedRate: Readonly<Record<RunId, number>>;
+  readonly dedicatedStaffed: Readonly<Record<RunId, number>>;
+  readonly sharedRate: number;
+  readonly sharedStaffed: number;
+};
+
+/** Openness map for every transport run in `RUN_ORDER`. */
+export function openRunMap(mountain: Mountain): Record<RunId, boolean> {
+  const open = runRecord(false);
+  for (const snap of runSnapshots(mountain)) {
+    open[snap.id] = snap.open;
+  }
+  return open;
+}
+
+function takeStaffedFromPool(
+  pool: Record<VehicleId, number>,
+  want: number,
+  multiplier: number,
+): { readonly taken: number; readonly rate: number } {
+  let left = want;
+  let taken = 0;
+  let rate = 0;
+  for (const vehicle of BY_LOAD) {
+    if (left <= 0) {
+      break;
+    }
+    const avail = pool[vehicle.id];
+    const take = Math.min(avail, left);
+    if (take > 0) {
+      pool[vehicle.id] = avail - take;
+      left -= take;
+      taken += take;
+      rate += take * vehicleCarries(vehicle, multiplier);
+    }
+  }
+  return { taken, rate };
+}
+
+const ZERO_RUN_RATES: Readonly<Record<RunId, number>> = Object.freeze(
+  runRecord(0),
+);
+
+function hasAssignedRuns(assigned: AssignedRuns): boolean {
+  for (const id of RUN_ORDER) {
+    if ((assigned[id] ?? 0) > 0) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Splits staffed vehicles (`drivenFleet`, strongest-first via `BY_LOAD`) across
+ * dedicated open runs in deterministic `RUN_ORDER`, leaving the remainder in
+ * the shared pool (spec rule 2.5, #781). Returns pure shared pool while Part 3
+ * is off in play.
+ */
+export function transportRunBudgets(
+  mountain: Mountain,
+  open?: Readonly<Record<RunId, boolean>>,
+): TransportRunBudgets {
+  const driven = drivenFleet(mountain);
+  const mult = transportResearchMultiplier(mountain);
+  if (!slice2Part3On() || !hasAssignedRuns(mountain.assignedRuns)) {
+    let sharedStaffed = 0;
+    let baseRate = 0;
+    for (const vehicle of VEHICLES) {
+      const count = driven[vehicle.id];
+      if (count > 0) {
+        sharedStaffed += count;
+        baseRate += count * vehicleCarries(vehicle);
+      }
+    }
+    return {
+      dedicatedRate: ZERO_RUN_RATES,
+      dedicatedStaffed: ZERO_RUN_RATES,
+      sharedRate: baseRate * mult,
+      sharedStaffed,
+    };
+  }
+  const openMap = open ?? openRunMap(mountain);
+  const pool: Record<VehicleId, number> = { ...driven };
+  const dedicatedRate = runRecord(0);
+  const dedicatedStaffed = runRecord(0);
+  for (const id of RUN_ORDER) {
+    const slots = openMap[id] ? (mountain.assignedRuns[id] ?? 0) : 0;
+    if (slots <= 0) {
+      continue;
+    }
+    const got = takeStaffedFromPool(pool, slots, mult);
+    dedicatedStaffed[id] = got.taken;
+    dedicatedRate[id] = got.rate;
+  }
+  let sharedStaffed = 0;
+  let sharedRate = 0;
+  for (const vehicle of BY_LOAD) {
+    const left = pool[vehicle.id];
+    if (left > 0) {
+      sharedStaffed += left;
+      sharedRate += left * vehicleCarries(vehicle, mult);
+    }
+  }
+  return { dedicatedRate, dedicatedStaffed, sharedRate, sharedStaffed };
 }
