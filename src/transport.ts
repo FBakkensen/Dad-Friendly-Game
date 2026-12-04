@@ -1229,27 +1229,181 @@ function resolveStockPass(
   return total;
 }
 
+/** Discrete per-tick dedicated and shared transport budgets for `planTransportTransfer`. */
+export type TransportTickBudgets = {
+  readonly dedicatedCap: Readonly<Record<RunId, number>>;
+  readonly sharedCap: number;
+  readonly assigned: AssignedRuns;
+};
+
+function collectIntWants(state: TransferState): Partial<Record<RunId, number>> {
+  const wants: Partial<Record<RunId, number>> = {};
+  for (const id of RUN_ORDER) {
+    const want = runWant(state, id);
+    if (want > 0) {
+      wants[id] = want;
+    }
+  }
+  return wants;
+}
+
+function splitIntDedicatedAndUnassigned(
+  wants: Readonly<Partial<Record<RunId, number>>>,
+  remDed: Readonly<Record<RunId, number>>,
+  assigned: AssignedRuns,
+): {
+  readonly dedProp: Partial<Record<RunId, number>>;
+  readonly unassWants: Partial<Record<RunId, number>>;
+} {
+  const dedProp: Partial<Record<RunId, number>> = {};
+  const unassWants: Partial<Record<RunId, number>> = {};
+  for (const id of RUN_ORDER) {
+    const want = wants[id] ?? 0;
+    if (want <= 0) {
+      continue;
+    }
+    if ((assigned[id] ?? 0) > 0) {
+      const cap = Math.min(remDed[id], want);
+      if (cap > 0) {
+        dedProp[id] = cap;
+      }
+    } else {
+      unassWants[id] = want;
+    }
+  }
+  return { dedProp, unassWants };
+}
+
+function collectIntResidualWants(
+  wants: Readonly<Partial<Record<RunId, number>>>,
+  dedProp: Readonly<Partial<Record<RunId, number>>>,
+  assigned: AssignedRuns,
+): Partial<Record<RunId, number>> {
+  const residWants: Partial<Record<RunId, number>> = {};
+  for (const id of RUN_ORDER) {
+    if ((assigned[id] ?? 0) <= 0) {
+      continue;
+    }
+    const resid = Math.max(0, (wants[id] ?? 0) - (dedProp[id] ?? 0));
+    if (resid > 0) {
+      residWants[id] = resid;
+    }
+  }
+  return residWants;
+}
+
+function proposeIntBudgetedPass(
+  wants: Readonly<Partial<Record<RunId, number>>>,
+  remDed: Readonly<Record<RunId, number>>,
+  remShared: number,
+  assigned: AssignedRuns,
+  tieOffset: number,
+): Partial<Record<RunId, number>> {
+  const { dedProp, unassWants } = splitIntDedicatedAndUnassigned(
+    wants,
+    remDed,
+    assigned,
+  );
+  const sharedUnass =
+    remShared > 0
+      ? shareOutKeys(remShared, RUN_ORDER, unassWants, tieOffset)
+      : {};
+  let sharedLeft = remShared;
+  for (const id of RUN_ORDER) {
+    sharedLeft -= sharedUnass[id] ?? 0;
+  }
+  const sharedDed =
+    sharedLeft > 0
+      ? shareOutKeys(
+          sharedLeft,
+          RUN_ORDER,
+          collectIntResidualWants(wants, dedProp, assigned),
+          tieOffset,
+        )
+      : {};
+  const prop: Partial<Record<RunId, number>> = {};
+  for (const id of RUN_ORDER) {
+    const total =
+      (dedProp[id] ?? 0) + (sharedUnass[id] ?? 0) + (sharedDed[id] ?? 0);
+    if (total > 0) {
+      prop[id] = total;
+    }
+  }
+  return prop;
+}
+
+function consumeIntPass(
+  prevMoved: Readonly<Record<RunId, number>>,
+  nextMoved: Readonly<Record<RunId, number>>,
+  remDed: Record<RunId, number>,
+  remShared: number,
+): number {
+  let shared = remShared;
+  for (const id of RUN_ORDER) {
+    const delta = nextMoved[id] - prevMoved[id];
+    if (delta <= 0) {
+      continue;
+    }
+    const dedUsed = Math.min(remDed[id], delta);
+    remDed[id] -= dedUsed;
+    shared = Math.max(0, shared - (delta - dedUsed));
+  }
+  return shared;
+}
+
+function runBudgetedIntPasses(
+  state: TransferState,
+  budgets: TransportTickBudgets,
+  tieOffset: number,
+): void {
+  const remDed = runRecord(0);
+  for (const id of RUN_ORDER) {
+    remDed[id] = Math.max(0, Math.floor(budgets.dedicatedCap[id]));
+  }
+  let remShared = Math.max(0, Math.floor(budgets.sharedCap));
+  for (let pass = 0; pass < RUN_ORDER.length; pass += 1) {
+    const wants = collectIntWants(state);
+    const proposed = proposeIntBudgetedPass(
+      wants,
+      remDed,
+      remShared,
+      budgets.assigned,
+      tieOffset,
+    );
+    const prevMoved = { ...state.moved };
+    const movedNow =
+      resolvePitheadPass(state, proposed, tieOffset) +
+      resolveFactoryOutPass(state, proposed) +
+      resolveStockPass(state, proposed, tieOffset);
+    if (movedNow <= 0) {
+      break;
+    }
+    remShared = consumeIntPass(prevMoved, state.moved, remDed, remShared);
+  }
+}
+
 /**
  * Computes exact integer transfers across all Slice 2 runs for total `capacity`
  * goods (spec rules 2.3 & 2.4): iterative water-filling via `shareOutKeys`
- * with proportional shared-source contention via `shareProportional`.
+ * with proportional shared-source contention via `shareProportional`. When
+ * `budgets` is provided (Part 3), dedicated vehicles serve their assigned runs
+ * first while shared capacity splits across unassigned runs then residual wants.
  */
 export function planTransportTransfer(
   mountain: Mountain,
   capacity: number,
   destOverride?: Readonly<Partial<Record<RunId, number>>>,
   tieOffset = 0,
+  budgets?: TransportTickBudgets,
 ): RunTransfer {
   const state = buildTransferState(mountain, destOverride);
+  if (budgets !== undefined) {
+    runBudgetedIntPasses(state, budgets, tieOffset);
+    return { moved: state.moved, stoneFromPithead: state.stoneFromPithead };
+  }
   let left = Math.max(0, Math.floor(capacity));
   for (let pass = 0; pass < RUN_ORDER.length && left > 0; pass += 1) {
-    const wants: Partial<Record<RunId, number>> = {};
-    for (const id of RUN_ORDER) {
-      const want = runWant(state, id);
-      if (want > 0) {
-        wants[id] = want;
-      }
-    }
+    const wants = collectIntWants(state);
     const proposed = shareOutKeys(left, RUN_ORDER, wants, tieOffset);
     const movedNow =
       resolvePitheadPass(state, proposed, tieOffset) +
@@ -1588,16 +1742,100 @@ function resolveStockRatePass(
   return moved;
 }
 
+function proposeRateBudgetedPass(
+  state: RateState,
+  remDed: Readonly<Record<RunId, number>>,
+  remShared: number,
+  assigned: AssignedRuns,
+  prop: Record<RunId, number>,
+): void {
+  const wants: number[] = [];
+  const dedProp: number[] = [];
+  const unassWants: number[] = [];
+  for (const id of RUN_ORDER) {
+    const want = rateWant(state, id);
+    wants.push(want);
+    const hasDed = (assigned[id] ?? 0) > 0;
+    dedProp.push(hasDed ? Math.min(remDed[id], want) : 0);
+    unassWants.push(hasDed ? 0 : want);
+  }
+  const sharedUnass =
+    remShared > RATE_EPS ? evenShares(remShared, unassWants) : [];
+  let sharedLeft = remShared;
+  for (const share of sharedUnass) {
+    sharedLeft -= share;
+  }
+  const residWants = RUN_ORDER.map((id, idx) =>
+    (assigned[id] ?? 0) > 0
+      ? Math.max(0, (wants[idx] ?? 0) - (dedProp[idx] ?? 0))
+      : 0,
+  );
+  const sharedDed =
+    sharedLeft > RATE_EPS ? evenShares(sharedLeft, residWants) : [];
+  for (let idx = 0; idx < RUN_ORDER.length; idx += 1) {
+    const id = RUN_ORDER[idx];
+    if (id !== undefined) {
+      prop[id] =
+        (dedProp[idx] ?? 0) + (sharedUnass[idx] ?? 0) + (sharedDed[idx] ?? 0);
+    }
+  }
+}
+
+function consumeRatePass(
+  prevRates: Readonly<Record<RunId, number>>,
+  nextRates: Readonly<Record<RunId, number>>,
+  remDed: Record<RunId, number>,
+  remShared: number,
+): number {
+  let shared = remShared;
+  for (const id of RUN_ORDER) {
+    const delta = nextRates[id] - prevRates[id];
+    if (delta <= RATE_EPS) {
+      continue;
+    }
+    const dedUsed = Math.min(remDed[id], delta);
+    remDed[id] = Math.max(0, remDed[id] - dedUsed);
+    shared = Math.max(0, shared - (delta - dedUsed));
+  }
+  return shared;
+}
+
+function runBudgetedRatePasses(
+  state: RateState,
+  budgets: TransportRunBudgets,
+  assigned: AssignedRuns,
+): void {
+  const remDed: Record<RunId, number> = { ...budgets.dedicatedRate };
+  let remShared = Math.max(0, budgets.sharedRate);
+  const prop = runRecord(0);
+  for (let pass = 0; pass < RUN_ORDER.length; pass += 1) {
+    proposeRateBudgetedPass(state, remDed, remShared, assigned, prop);
+    const prevRates = { ...state.runRates };
+    const moved =
+      resolvePitheadRatePass(state, prop) +
+      resolveFactoryOutRatePass(state, prop) +
+      resolveStockRatePass(state, prop);
+    if (moved <= RATE_EPS) {
+      break;
+    }
+    remShared = consumeRatePass(prevRates, state.runRates, remDed, remShared);
+  }
+}
+
 /**
  * Continuous water-filling rate allocator across all Slice 2 runs (`evenShares`
  * + shared pithead & stockyard contention), used by the coupled-stretch
- * offline/lab solver and live UI rate readouts.
+ * offline/lab solver and live UI rate readouts. When `budgets` is provided
+ * (Part 3), dedicated capacity stays on its assigned runs while shared capacity
+ * fills unassigned runs first and then dedicated residual wants.
  */
 export function allocateRunRates(
   fleetRateTotal: number,
   open: Readonly<Record<RunId, boolean>>,
   destCaps: Readonly<Record<RunId, number>>,
   sources: RunSourceCaps,
+  budgets?: TransportRunBudgets,
+  assigned?: AssignedRuns,
 ): {
   readonly runRates: Readonly<Record<RunId, number>>;
   readonly pitheadDrain: Readonly<Record<MineLevelId, number>>;
@@ -1615,6 +1853,14 @@ export function allocateRunRates(
     pitheadDrain: { topsoil: 0, granite: 0, crystal: 0 },
     stoneFromPithead: { topsoil: 0, granite: 0, crystal: 0 },
   };
+  if (budgets !== undefined) {
+    runBudgetedRatePasses(state, budgets, assigned ?? NO_ASSIGNED_RUNS);
+    return {
+      runRates: state.runRates,
+      pitheadDrain: state.pitheadDrain,
+      stoneFromPithead: state.stoneFromPithead,
+    };
+  }
   let left = fleetRateTotal;
   const prop = runRecord(0);
   const wants: number[] = [];

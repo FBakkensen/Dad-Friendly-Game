@@ -11,7 +11,9 @@ import {
 } from "./city";
 import { roadVehicles } from "./city-scene";
 import { withFactors } from "./economy/factors";
-import { createMountain, type Mountain } from "./mountain";
+import { makerInputRoom, MAKER_IDS } from "./makers";
+import { openLevels } from "./mine-levels";
+import { accrue, createMountain, type Mountain } from "./mountain";
 import {
   PLAY_FACTORS,
   SLICE_2_PART_2_OFF,
@@ -26,15 +28,21 @@ import {
   researchPrice,
   startResearch,
 } from "./research";
-import { priceAmount } from "./stock";
+import { slice2GrossRockRate, slice2OrderRates, stretchSlice2 } from "./slice2-flow";
+import { GOOD_IDS, priceAmount } from "./stock";
 import {
   BY_LOAD,
   RUN_ORDER,
+  allocateRunRates,
+  applyTransportTransfer,
   assignRunVehicles,
   assignedVehicleTotal,
   buyVehicle,
   drivenFleet,
   fleetRate,
+  fleetSize,
+  planTransportTransfer,
+  runRecord,
   transportRunBudgets,
   unassignRunVehicles,
   unassignedVehicles,
@@ -623,6 +631,528 @@ describe("Slice 2 Part 3 switch, Rail Depot, and Trains (#781)", () => {
           },
         });
         expect(installed.assignedRuns).toEqual({ pitToStockyardStones: 1 });
+      });
+    });
+  });
+
+  describe("Dedicated + shared allocation in planTransportTransfer & allocateRunRates", () => {
+    it("gives a dedicated run its full dedicated capacity alongside competing active runs", () => {
+      withFactors(PART_3_FACTORS, () => {
+        // 1 truck (200) dedicated to pitTopsoilToKilns, 2 wagons (36) shared across unassigned runs
+        const m = withPart3Ready({
+          fleet: { horseWagon: 2, truck: 1, train: 0 },
+          jobs: { ...createMountain().jobs, driving: 3 },
+          makers: { ...createMountain().makers, kiln: 5, saw: 5 },
+          pithead: { topsoil: 1000, granite: 1000, crystal: 0 },
+          mineLevels: {
+            granite: {
+              machines: { cart: 0, drill: 0, borer: 0, train: 0 },
+              piles: { face: 0, shaft: 0, saw: 0 },
+            },
+          },
+          assignedRuns: { pitTopsoilToKilns: 1 },
+        });
+        const budgets = transportRunBudgets(m);
+        const transfer = planTransportTransfer(m, fleetRate(m), undefined, 0, {
+          dedicatedCap: budgets.dedicatedRate,
+          sharedCap: budgets.sharedRate,
+          assigned: m.assignedRuns,
+        });
+        expect(transfer.moved.pitTopsoilToKilns).toBe(200);
+        // 36 shared splits evenly across the 2 unassigned active runs (pitToStockyardStones, pitGraniteToSaws)
+        expect(transfer.moved.pitToStockyardStones).toBe(18);
+        expect(transfer.moved.pitGraniteToSaws).toBe(18);
+
+        const open = runRecord(false);
+        open.pitToStockyardStones = true;
+        open.pitTopsoilToKilns = true;
+        open.pitGraniteToSaws = true;
+        const destCaps = runRecord(0);
+        destCaps.pitToStockyardStones = Infinity;
+        destCaps.pitTopsoilToKilns = Infinity;
+        destCaps.pitGraniteToSaws = Infinity;
+        const rates = allocateRunRates(
+          fleetRate(m),
+          open,
+          destCaps,
+          {
+            openLvls: ["topsoil", "granite"],
+            pitheadCap: { topsoil: 1000, granite: 1000, crystal: 0 },
+            pitheadWeight: { topsoil: 1000, granite: 1000, crystal: 0 },
+            stockCap: { stones: 0, brick: 0, cutStone: 0, glass: 0, parts: 0 },
+          },
+          budgets,
+          m.assignedRuns,
+        );
+        expect(rates.runRates.pitTopsoilToKilns).toBeCloseTo(200, 6);
+        expect(rates.runRates.pitToStockyardStones).toBeCloseTo(18, 6);
+        expect(rates.runRates.pitGraniteToSaws).toBeCloseTo(18, 6);
+      });
+    });
+
+    it("keeps idle dedicated runs (empty pithead, full destination, or onHold City) out of the shared pool", () => {
+      withFactors(PART_3_FACTORS, () => {
+        // Case 1: empty pithead on pitGraniteToSaws with 1 dedicated truck (200) + 1 shared wagon (18)
+        const emptyPit = withPart3Ready({
+          fleet: { horseWagon: 1, truck: 1, train: 0 },
+          jobs: { ...createMountain().jobs, driving: 2 },
+          makers: { ...createMountain().makers, saw: 2 },
+          pithead: { topsoil: 500, granite: 0, crystal: 0 },
+          mineLevels: {
+            granite: {
+              machines: { cart: 0, drill: 0, borer: 0, train: 0 },
+              piles: { face: 0, shaft: 0, saw: 0 },
+            },
+          },
+          assignedRuns: { pitGraniteToSaws: 1 },
+        });
+        const b1 = transportRunBudgets(emptyPit);
+        const t1 = planTransportTransfer(emptyPit, fleetRate(emptyPit), undefined, 0, {
+          dedicatedCap: b1.dedicatedRate,
+          sharedCap: b1.sharedRate,
+          assigned: emptyPit.assignedRuns,
+        });
+        expect(t1.moved.pitGraniteToSaws).toBe(0);
+        expect(t1.moved.pitToStockyardStones).toBe(18);
+
+        // Case 2: full kiln buffer on pitTopsoilToKilns with 1 dedicated truck (200) + 1 shared wagon (18)
+        const kilnRoom = makerInputRoom(
+          withPart3Ready({ makers: { ...createMountain().makers, kiln: 1 } }),
+          "kiln",
+          "topsoilRock",
+        );
+        const fullBuf = withPart3Ready({
+          fleet: { horseWagon: 1, truck: 1, train: 0 },
+          jobs: { ...createMountain().jobs, driving: 2 },
+          makers: { ...createMountain().makers, kiln: 1 },
+          pithead: { topsoil: 500, granite: 0, crystal: 0 },
+          makerBuffers: {
+            ...createMountain().makerBuffers,
+            kiln: { topsoilRock: kilnRoom },
+          },
+          assignedRuns: { pitTopsoilToKilns: 1 },
+        });
+        const b2 = transportRunBudgets(fullBuf);
+        const t2 = planTransportTransfer(fullBuf, fleetRate(fullBuf), undefined, 0, {
+          dedicatedCap: b2.dedicatedRate,
+          sharedCap: b2.sharedRate,
+          assigned: fullBuf.assignedRuns,
+        });
+        expect(t2.moved.pitTopsoilToKilns).toBe(0);
+        expect(t2.moved.pitToStockyardStones).toBe(18);
+
+        // Case 3: onHold City order with 1 dedicated truck (200) + 1 shared wagon (18)
+        const ordered = placeOrder({
+          ...createMountain(),
+          operational: ["lightTower"],
+          fleet: { horseWagon: 1, truck: 1, train: 0 },
+          jobs: { ...createMountain().jobs, driving: 2 },
+          pithead: { topsoil: 500, granite: 0, crystal: 0 },
+          stock: { ...createMountain().stock, stones: 5_000 },
+          assignedRuns: { "stockToCity:stones": 1 },
+        });
+        const held = holdOrder(ordered);
+        const b3 = transportRunBudgets(held);
+        const t3 = planTransportTransfer(held, fleetRate(held), undefined, 0, {
+          dedicatedCap: b3.dedicatedRate,
+          sharedCap: b3.sharedRate,
+          assigned: held.assignedRuns,
+        });
+        expect(t3.moved["stockToCity:stones"]).toBe(0);
+        expect(t3.moved.pitToStockyardStones).toBe(18);
+      });
+    });
+
+    it("gives shared pool to unassigned runs first, then spills leftover shared capacity to dedicated runs' residual wants", () => {
+      withFactors(PART_3_FACTORS, () => {
+        // 1 truck (200) dedicated to pitToStockyardStones, 1 wagon (18) unassigned.
+        // Unassigned pitTopsoilToKilns only wants 6 (buffer room = 6), so 12 of shared spills to pitToStockyardStones -> 212!
+        const kilnBase = withPart3Ready({
+          makers: { ...createMountain().makers, kiln: 1 },
+        });
+        const kilnCap = makerInputRoom(kilnBase, "kiln", "topsoilRock");
+        const m = withPart3Ready({
+          fleet: { horseWagon: 1, truck: 1, train: 0 },
+          jobs: { ...createMountain().jobs, driving: 2 },
+          makers: { ...createMountain().makers, kiln: 1 },
+          pithead: { topsoil: 500, granite: 0, crystal: 0 },
+          makerBuffers: {
+            ...createMountain().makerBuffers,
+            kiln: { topsoilRock: kilnCap - 6 },
+          },
+          assignedRuns: { pitToStockyardStones: 1 },
+        });
+        const budgets = transportRunBudgets(m);
+        const t = planTransportTransfer(m, fleetRate(m), undefined, 0, {
+          dedicatedCap: budgets.dedicatedRate,
+          sharedCap: budgets.sharedRate,
+          assigned: m.assignedRuns,
+        });
+        expect(t.moved.pitTopsoilToKilns).toBe(6);
+        expect(t.moved.pitToStockyardStones).toBe(200 + 12);
+
+        const open = runRecord(false);
+        open.pitToStockyardStones = true;
+        open.pitTopsoilToKilns = true;
+        const destCaps = runRecord(0);
+        destCaps.pitToStockyardStones = Infinity;
+        destCaps.pitTopsoilToKilns = 6;
+        const rates = allocateRunRates(
+          fleetRate(m),
+          open,
+          destCaps,
+          {
+            openLvls: ["topsoil"],
+            pitheadCap: { topsoil: 500, granite: 0, crystal: 0 },
+            pitheadWeight: { topsoil: 500, granite: 0, crystal: 0 },
+            stockCap: { stones: 0, brick: 0, cutStone: 0, glass: 0, parts: 0 },
+          },
+          budgets,
+          m.assignedRuns,
+        );
+        expect(rates.runRates.pitTopsoilToKilns).toBeCloseTo(6, 6);
+        expect(rates.runRates.pitToStockyardStones).toBeCloseTo(212, 6);
+      });
+    });
+
+    it("splits shared pithead contention proportionally by total proposed rate (dedicated + shared)", () => {
+      withFactors(PART_3_FACTORS, () => {
+        // pitTopsoilToKilns has 1 dedicated truck (200); pitToStockyardStones gets 1 shared wagon (18 -> Wait: use 200 vs 200 or 200 vs 50)
+        // With 1 truck (200) dedicated to pitTopsoilToKilns and 1 truck (200) shared (unassigned -> goes to pitToStockyardStones):
+        // Actually use 1 train (800) dedicated to pitTopsoilToKilns and 1 truck (200) shared -> 800:200 = 4:1 on 100 topsoil!
+        const m = withPart3Ready({
+          fleet: { horseWagon: 0, truck: 1, train: 1 },
+          jobs: { ...createMountain().jobs, driving: 2 },
+          makers: { ...createMountain().makers, kiln: 10 },
+          pithead: { topsoil: 100, granite: 0, crystal: 0 },
+          assignedRuns: { pitTopsoilToKilns: 1 },
+        });
+        const budgets = transportRunBudgets(m);
+        // Note: on pass 1, wants are both 100 (capped by topsoil=100), so dedProp=100, sharedProp=100 -> 50/50 if topsoil=100!
+        // To test true 800:200 proportional contention without want capping, use topsoil = 500? Wait: runWant caps at pithead (500):
+        // With topsoil = 500, dedProp = min(800, 500) = 500, sharedProp = min(200, 500) = 200 -> 500:200 = 5:2 -> ~357 vs ~143!
+        const mContend = { ...m, pithead: { topsoil: 500, granite: 0, crystal: 0 } };
+        const t = planTransportTransfer(mContend, fleetRate(mContend), undefined, 0, {
+          dedicatedCap: budgets.dedicatedRate,
+          sharedCap: budgets.sharedRate,
+          assigned: mContend.assignedRuns,
+        });
+        expect(t.moved.pitTopsoilToKilns + t.moved.pitToStockyardStones).toBe(500);
+        expect(t.moved.pitTopsoilToKilns).toBe(Math.round((500 * 500) / 700));
+        expect(t.moved.pitToStockyardStones).toBe(500 - t.moved.pitTopsoilToKilns);
+
+        const open = runRecord(false);
+        open.pitToStockyardStones = true;
+        open.pitTopsoilToKilns = true;
+        const destCaps = runRecord(0);
+        destCaps.pitToStockyardStones = Infinity;
+        destCaps.pitTopsoilToKilns = Infinity;
+        const rates = allocateRunRates(
+          fleetRate(mContend),
+          open,
+          destCaps,
+          {
+            openLvls: ["topsoil"],
+            pitheadCap: { topsoil: 500, granite: 0, crystal: 0 },
+            pitheadWeight: { topsoil: 500, granite: 0, crystal: 0 },
+            stockCap: { stones: 0, brick: 0, cutStone: 0, glass: 0, parts: 0 },
+          },
+          budgets,
+          mContend.assignedRuns,
+        );
+        expect(rates.runRates.pitTopsoilToKilns).toBeCloseTo((500 * 500) / 700, 4);
+        expect(rates.runRates.pitToStockyardStones).toBeCloseTo(
+          (500 * 200) / 700,
+          4,
+        );
+      });
+    });
+  });
+
+  describe("Review Focus #1 guards in src/slice2-flow.ts", () => {
+    it("never credits an idle non-City dedicated truck to cityCarry in slice2OrderRates", () => {
+      withFactors(PART_3_FACTORS, () => {
+        const ordered = placeOrder({
+          ...createMountain(),
+          operational: ["lightTower"],
+          fleet: { horseWagon: 1, truck: 1, train: 0 },
+          jobs: { ...createMountain().jobs, driving: 2, building: 10 },
+          makers: { ...createMountain().makers, saw: 2 },
+          mineLevels: {
+            granite: {
+              machines: { cart: 0, drill: 0, borer: 0, train: 0 },
+              piles: { face: 0, shaft: 0, saw: 0 },
+            },
+          },
+          stock: { ...createMountain().stock, stones: 50_000, brick: 50_000 },
+          assignedRuns: { pitGraniteToSaws: 1 },
+        });
+        const rates = slice2OrderRates(ordered);
+        // Only the 18/s unassigned wagon is available for City + Stones; the 200/s truck sits idle on pitGraniteToSaws (0 granite)
+        expect(rates.cityCarry).toBeLessThanOrEqual(18 + 1e-6);
+      });
+    });
+
+    it("never spills a dedicated kiln truck's unused capacity into pitToStockyardStones on a 1-second stretch", () => {
+      withFactors(PART_3_FACTORS, () => {
+        const base = withPart3Ready({
+          makers: { ...createMountain().makers, kiln: 1 },
+        });
+        const kilnCap = makerInputRoom(base, "kiln", "topsoilRock");
+        // Kiln buffer has room for 25 rock (not at ceiling so destCap=Infinity -> runRates.pitTopsoilToKilns = 200),
+        // 1 dedicated truck (200) on pitTopsoilToKilns, 0 shared vehicles.
+        const m = withPart3Ready({
+          fleet: { horseWagon: 0, truck: 1, train: 0 },
+          jobs: { ...createMountain().jobs, driving: 1, kilns: 1 },
+          makers: { ...createMountain().makers, kiln: 1 },
+          pithead: { topsoil: 1_000, granite: 0, crystal: 0 },
+          makerBuffers: {
+            ...createMountain().makerBuffers,
+            kiln: { topsoilRock: kilnCap - 25 },
+          },
+          assignedRuns: { pitTopsoilToKilns: 1 },
+        });
+        const live = accrue({ mountain: m, from: 0, to: 1_000, pay: 1, live: true });
+        const away = stretchSlice2(m, { from: 0, end: 1_000 }, 1, false);
+        expect(live.mountain.stock.stones).toBe(m.stock.stones);
+        expect(away.gained.stones ?? 0).toBe(0);
+        expect(away.mountain.stock.stones).toBe(m.stock.stones);
+      });
+    });
+  });
+
+  describe("Fast-check invariants (conservation, buy-monotonicity, no-lock)", () => {
+    function totalInventory(m: Mountain): number {
+      let sum = 0;
+      for (const l of openLevels(m)) {
+        sum += m.pithead[l];
+      }
+      for (const g of GOOD_IDS) {
+        sum += m.stock[g];
+      }
+      for (const id of MAKER_IDS) {
+        for (const amt of Object.values(m.makerBuffers[id])) {
+          sum += amt ?? 0;
+        }
+      }
+      sum += m.factoryOutput.parts;
+      if (m.project.kind !== "unordered") {
+        for (const g of GOOD_IDS) {
+          sum += m.project.site.onSite[g];
+        }
+      }
+      if (m.research.active !== undefined) {
+        for (const g of GOOD_IDS) {
+          sum += m.research.active.arrived[g];
+        }
+      }
+      return sum;
+    }
+
+    it("conserves every rock and good unit across planTransportTransfer + applyTransportTransfer with random assignedRuns", () => {
+      const candidateRuns: readonly RunId[] = [
+        "pitToStockyardStones",
+        "pitTopsoilToKilns",
+        "pitGraniteToSaws",
+        "stockToFactoryBrick",
+        "stockToCity:stones",
+        "stockToResearch:glass",
+      ];
+      withFactors(PART_3_FACTORS, () => {
+        fc.assert(
+          fc.property(
+            fc.integer({ min: 1, max: 6 }),
+            fc.integer({ min: 0, max: 6 }),
+            fc.integer({ min: 0, max: 3 }),
+            fc.integer({ min: 0, max: 15 }),
+            fc.integer({ min: 0, max: 500 }),
+            fc.integer({ min: 0, max: 500 }),
+            fc.integer({ min: 0, max: 500 }),
+            fc.integer({ min: 0, max: 500 }),
+            fc.integer({ min: 0, max: 500 }),
+            fc.array(fc.integer({ min: 0, max: 4 }), {
+              minLength: candidateRuns.length,
+              maxLength: candidateRuns.length,
+            }),
+            (
+              wagons,
+              trucks,
+              trains,
+              driving,
+              topPit,
+              granPit,
+              stones,
+              brick,
+              glass,
+              rawAssign,
+            ) => {
+              let m = withPart3Ready({
+                fleet: { horseWagon: wagons, truck: trucks, train: trains },
+                jobs: { ...createMountain().jobs, driving },
+                makers: {
+                  kiln: 2,
+                  saw: 2,
+                  glassworks: 0,
+                  partsPress: 1,
+                  precisionAssembly: 0,
+                },
+                pithead: { topsoil: topPit, granite: granPit, crystal: 0 },
+                mineLevels: {
+                  granite: {
+                    machines: { cart: 0, drill: 0, borer: 0, train: 0 },
+                    piles: { face: 0, shaft: 0, saw: 0 },
+                  },
+                },
+                stock: {
+                  stones,
+                  brick,
+                  cutStone: 0,
+                  glass,
+                  parts: 0,
+                },
+              });
+              // Give an open City order (railDepot operational? Use warehouse on fresh operational) and active research
+              m = startResearch(m, "heavyCouplings");
+              m = placeOrder({ ...m, operational: ["lightTower"] });
+              // Restore operational so factory & trains remain valid while warehouse order is active
+              m = { ...m, operational: [...ALL_PART_3_BUILDINGS] };
+
+              let budget = fleetSize(m);
+              const assigned: Partial<Record<RunId, number>> = {};
+              for (let i = 0; i < candidateRuns.length; i += 1) {
+                const take = Math.min(budget, rawAssign[i] ?? 0);
+                if (take > 0) {
+                  assigned[candidateRuns[i]!] = take;
+                  budget -= take;
+                }
+              }
+              m = { ...m, assignedRuns: assigned as AssignedRuns };
+
+              const before = totalInventory(m);
+              const budgets = transportRunBudgets(m);
+              const transfer = planTransportTransfer(
+                m,
+                fleetRate(m),
+                undefined,
+                0,
+                {
+                  dedicatedCap: budgets.dedicatedRate,
+                  sharedCap: budgets.sharedRate,
+                  assigned: m.assignedRuns,
+                },
+              );
+              const applied = applyTransportTransfer(m, transfer, 0);
+              const after = totalInventory(applied.mountain);
+              expect(after).toBe(before);
+              expect(assignedVehicleTotal(applied.mountain.assignedRuns)).toBeLessThanOrEqual(
+                fleetSize(applied.mountain),
+              );
+            },
+          ),
+          { numRuns: 150 },
+        );
+      });
+    });
+
+    it("never lowers slice2GrossRockRate when buying and staffing a vehicle under arbitrary assignedRuns", () => {
+      const pitRuns: readonly RunId[] = [
+        "pitToStockyardStones",
+        "pitTopsoilToKilns",
+        "pitGraniteToSaws",
+      ];
+      withFactors(PART_3_FACTORS, () => {
+        fc.assert(
+          fc.property(
+            fc.integer({ min: 1, max: 8 }),
+            fc.integer({ min: 0, max: 8 }),
+            fc.integer({ min: 0, max: 4 }),
+            fc.integer({ min: 0, max: 20 }),
+            fc.array(fc.integer({ min: 0, max: 4 }), {
+              minLength: pitRuns.length,
+              maxLength: pitRuns.length,
+            }),
+            fc.constantFrom("horseWagon" as const, "truck" as const, "train" as const),
+            fc.constantFrom(0, 1),
+            (wagons, trucks, trains, driving, rawAssign, buyKind, addDriver) => {
+              let budget = wagons + trucks + trains;
+              const assigned: Partial<Record<RunId, number>> = {};
+              for (let i = 0; i < pitRuns.length; i += 1) {
+                const take = Math.min(budget, rawAssign[i] ?? 0);
+                if (take > 0) {
+                  assigned[pitRuns[i]!] = take;
+                  budget -= take;
+                }
+              }
+              const before = withPart3Ready({
+                owned: {
+                  ...createMountain().owned,
+                  helper: 50,
+                  cart: 6,
+                  drill: 4,
+                  hoist: 4,
+                },
+                cages: { assigned: { topsoil: 2, granite: 2, crystal: 0 }, trips: {} },
+                mineLevels: {
+                  granite: {
+                    machines: { cart: 3, drill: 2, borer: 0, train: 0 },
+                    piles: { face: 0, shaft: 0, saw: 0 },
+                  },
+                },
+                makers: { ...createMountain().makers, kiln: 2, saw: 2 },
+                fleet: { horseWagon: wagons, truck: trucks, train: trains },
+                jobs: {
+                  ...createMountain().jobs,
+                  drilling: 4,
+                  haulage: 4,
+                  graniteDrilling: 4,
+                  graniteHaulage: 4,
+                  hoisting: 4,
+                  kilns: 2,
+                  saws: 2,
+                  driving,
+                },
+                assignedRuns: assigned as AssignedRuns,
+              });
+              const after: Mountain = {
+                ...before,
+                fleet: {
+                  ...before.fleet,
+                  [buyKind]: before.fleet[buyKind] + 1,
+                },
+                jobs: {
+                  ...before.jobs,
+                  driving: before.jobs.driving + addDriver,
+                },
+              };
+              expect(slice2GrossRockRate(after)).toBeGreaterThanOrEqual(
+                slice2GrossRockRate(before) - 1e-6,
+              );
+              expect(fleetRate(after)).toBeGreaterThanOrEqual(fleetRate(before));
+            },
+          ),
+          { numRuns: 150 },
+        );
+      });
+    });
+
+    it("never locks the player out of Stones even when every vehicle is dedicated elsewhere", () => {
+      withFactors(PART_3_FACTORS, () => {
+        const locked = withPart3Ready({
+          fleet: { horseWagon: 2, truck: 0, train: 0 },
+          jobs: { ...createMountain().jobs, driving: 2, kilns: 1 },
+          makers: { ...createMountain().makers, kiln: 1 },
+          pithead: { topsoil: 200, granite: 0, crystal: 0 },
+          stock: { ...createMountain().stock, stones: 0 },
+          assignedRuns: { pitTopsoilToKilns: 2 },
+        });
+        const blocked = accrue({ mountain: locked, from: 0, to: 1_000, pay: 1, live: true });
+        expect(blocked.mountain.stock.stones).toBe(0);
+
+        // Unassigning is free (0 stock required) and immediately restores Stone income
+        const freed = unassignRunVehicles(locked, "pitTopsoilToKilns", 1);
+        expect(freed.stock).toEqual(locked.stock);
+        const resumed = accrue({ mountain: freed, from: 0, to: 1_000, pay: 1, live: true });
+        expect(resumed.mountain.stock.stones).toBeGreaterThan(0);
       });
     });
   });
