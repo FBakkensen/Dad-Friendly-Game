@@ -50,7 +50,7 @@ export type WorkerMoves = "once" | "idle";
  * every run in the shared pool; `starved` dedicates one vehicle to the run
  * that slows the order most, and only while that shortens the build.
  */
-export type TransportAssignment = "even" | "starved";
+type TransportAssignment = "even" | "starved";
 
 /** How a dad plays a fresh mine (slice 1, #655). */
 export type FreshHabits = {
