@@ -1,0 +1,376 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Refinery · maker-first (throwaway prototype, #824)</title>
+    <style>
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      html, body { background: #090b0e; color: #ece3cf;
+        font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+      body { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 14px 8px; }
+      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-variant-numeric: tabular-nums; }
+      .phone-shell { width: 424px; height: 830px; background: #14181d; color: #ece3cf;
+        border: 3px solid #353f4a; border-radius: 22px; box-shadow: 0 18px 50px rgba(0,0,0,.45);
+        overflow: hidden; position: relative; display: flex; flex-direction: column;
+        user-select: none; -webkit-user-select: none; }
+      .quiet { color: #9ea399; } .amber { color: #f2b441; } .green { color: #6fd66a; }
+      .red { color: #e2552d; } .cyan { color: #6ee7e7; }
+      .head { padding: 6px 8px 0; border-bottom: 1px solid #2c3540; background: #181e25; }
+      .pile-row { display: flex; gap: 4px; }
+      .pile { flex: 1; background: #1e252e; border: 1px solid #2c3540; border-radius: 4px;
+        padding: 3px 4px; min-width: 0; }
+      .pile .pn { font-size: 9px; color: #9ea399; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .pile .pv { font-size: 10px; font-family: ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+      .pile .pb { height: 3px; background: #0d1014; margin-top: 2px; border-radius: 2px; overflow: hidden; }
+      .pile .pb i { display: block; height: 100%; }
+      .tools { display: flex; align-items: center; gap: 5px; padding: 5px 0 6px; }
+      .chip { background: #1e252e; border: 1px solid #2c3540; border-radius: 4px;
+        padding: 3px 6px; font-size: 10px; white-space: nowrap; }
+      .demo-btn { background: #292418; border: 1px solid #b5842c; color: #ffe3a3;
+        border-radius: 4px; padding: 4px 7px; font-size: 10px; font-weight: 700; cursor: pointer; }
+      .demo-btn.off { background: #361c17; border-color: #e2552d; color: #ffb9a5; }
+      .flow-strip { margin: 6px 8px 0; background: #10151b; border: 1px solid #2c3540;
+        border-radius: 4px; padding: 4px 6px; }
+      .chain { display: flex; align-items: center; gap: 4px; font-size: 9px; line-height: 1.5;
+        font-family: ui-monospace, monospace; white-space: nowrap; }
+      .chain .arr { color: #5f6873; }
+      .chains { flex: 1; min-height: 0; padding: 6px 8px; display: flex; flex-direction: column; gap: 6px; }
+      .band { display: grid; grid-template-columns: 104px 1fr 78px; gap: 6px; background: #1e252e;
+        border: 1px solid #2c3540; border-radius: 5px; padding: 5px; cursor: pointer;
+        align-items: center; flex: 1; min-height: 124px; }
+      .band.running { border-color: #3b4754; }
+      .band .mini { width: 104px; height: 104px; display: block; border-radius: 3px; background: #0d1014; }
+      .info { min-width: 0; display: flex; flex-direction: column; gap: 2px; padding-top: 1px; }
+      .bname { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em;
+        display: flex; align-items: center; gap: 4px; }
+      .badge { font-size: 8px; font-weight: 700; padding: 1px 3px; border-radius: 2px;
+        background: #361c17; color: #ffb9a5; text-transform: uppercase; }
+      .bnow { font-size: 11px; }
+      .bmach { font-size: 9px; color: #9ea399; }
+      .buf { margin-top: 1px; }
+      .buf .bl { display: flex; justify-content: space-between; font-size: 8px; color: #9ea399; }
+      .buf .bb { height: 4px; background: #0d1014; border-radius: 2px; overflow: hidden; margin-top: 1px; }
+      .buf .bb i { display: block; height: 100%; background: #f2b441; }
+      .buf.empty .bl { color: #e2552d; } .buf.empty .bb i { background: #e2552d; }
+      .ctl { display: flex; flex-direction: column; justify-content: space-between; gap: 4px; }
+      .wrow { display: flex; align-items: center; justify-content: space-between; }
+      .step-btn { width: 26px; height: 24px; background: #252d37; border: 1px solid #3b4754;
+        color: #ece3cf; font-weight: 700; font-size: 14px; border-radius: 3px; cursor: pointer; }
+      .step-btn:disabled { opacity: .35; cursor: default; }
+      .buy-btn { background: #233328; border: 1px solid #498752; color: #d9ffd2;
+        border-radius: 3px; padding: 3px 4px; font-size: 9px; font-weight: 700; line-height: 1.25;
+        cursor: pointer; text-align: center; }
+      .buy-btn span { display: block; font-weight: 400; font-size: 8px; color: #9fc9a2; }
+      .buy-btn.two { border-color: #3d7a86; background: #16262b; color: #c9f3f3; }
+      .buy-btn:disabled { background: #1d232b; border-color: #2c3540; color: #777e78; cursor: default; }
+      .buy-btn:disabled span { color: #777e78; }
+      .detail { display: none; grid-column: 1 / -1; border-top: 1px solid #2c3540;
+        margin-top: 4px; padding-top: 4px; font-size: 10px; color: #c9c3b4; }
+      .band.open .detail { display: block; }
+      .detail .quiet { font-size: 9px; }
+      .yard { margin: 0 8px 8px; background: #141a21; border: 1px solid #2c3540; border-radius: 5px;
+        padding: 6px; }
+      .yard-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 4px; }
+      .yard-head b { font-size: 10px; letter-spacing: .06em; }
+      .bay-row { display: flex; gap: 4px; }
+      .bay { flex: 1; min-width: 0; }
+      .bay .bn { font-size: 8px; color: #9ea399; }
+      .bay .bv { font-size: 9px; font-family: ui-monospace, monospace; white-space: nowrap; overflow: hidden; }
+      .bay .bb { height: 5px; background: #0d1014; border-radius: 2px; overflow: hidden; margin-top: 1px; }
+      .bay .bb i { display: block; height: 100%; }
+      .bay.full .bv { color: #e2552d; }
+      .expand { width: 100%; margin-top: 5px; }
+      .page-note { font-size: 11px; color: #777e78; max-width: 424px; text-align: center; }
+    </style>
+  </head>
+  <body>
+    <div class="phone-shell">
+      <div class="head">
+        <div class="pile-row" id="piles"></div>
+        <div class="tools">
+          <div class="chip"><span class="quiet">Workers</span> <b id="wk">2 free</b> <span id="wkt">of 12</span></div>
+          <div class="chip"><span class="quiet">Transport</span> <span class="mono" id="trr">1.4K/s</span></div>
+          <div style="flex:1"></div>
+          <button class="demo-btn" id="hire">+Hire 60</button>
+          <button class="demo-btn" id="starve">Stop transport</button>
+          <button class="demo-btn" id="reset">Reset</button>
+        </div>
+      </div>
+      <div class="flow-strip" id="flowstrip"></div>
+      <div class="chains" id="bands"></div>
+      <div class="yard" id="yard"></div>
+    </div>
+    <div class="page-note">Throwaway prototype for #824 · maker-first · fake numbers, real taps · not game code</div>
+    <script>
+      "use strict";
+      /* ---------- the fake world (shared with flow-first.html) ---------- */
+      const GOODS = [
+        { id: "stones", name: "Stone", cap0: 6000000, color: "#c9c1a6" },
+        { id: "brick", name: "Brick", cap0: 1000000, color: "#d97757" },
+        { id: "cutStone", name: "Cut stone", cap0: 250000, color: "#a8b4c2" },
+        { id: "glass", name: "Glass", cap0: 150000, color: "#6ee7e7" },
+        { id: "parts", name: "Parts", cap0: 100000, color: "#f2b441" },
+      ];
+      const G = Object.fromEntries(GOODS.map((g) => [g.id, g]));
+      const MAKERS = [
+        { id: "kilns", name: "Kilns", one: "kiln", unit: "kiln", output: "brick", rate: 12, workersPer: 1,
+          inputs: [{ src: "topsoil", label: "Topsoil rock", perCycle: 2, cap: 1440 }],
+          cost: [{ good: "stones", base: 4500, growth: 1.22 }] },
+        { id: "saws", name: "Saws", one: "saw", unit: "saw", output: "cutStone", rate: 20, workersPer: 1,
+          inputs: [{ src: "granite", label: "Granite rock", perCycle: 3, cap: 1440 }],
+          cost: [{ good: "brick", base: 9000, growth: 1.22 }] },
+        { id: "glassworks", name: "Glassworks", one: "furnace", unit: "furnace", output: "glass", rate: 12, workersPer: 2,
+          inputs: [{ src: "crystal", label: "Crystal rock", perCycle: 3, cap: 1440 },
+                   { src: "stones", label: "Stone", perCycle: 2, cap: 1440 }],
+          cost: [{ good: "brick", base: 30000, growth: 1.2 }, { good: "cutStone", base: 20000, growth: 1.2 }] },
+      ];
+      const M = Object.fromEntries(MAKERS.map((m) => [m.id, m]));
+      const LEVELS = [
+        { id: "topsoil", name: "Topsoil", inflow: 150, rock: "#7a5a3a", rock2: "#8a6a44" },
+        { id: "granite", name: "Granite", inflow: 160, rock: "#74808f", rock2: "#8d99a8" },
+        { id: "crystal", name: "Crystal", inflow: 90, rock: "#5e8f97", rock2: "#6ee7e7" },
+      ];
+      const PIT_CAP = 300, YARD_GROWTH = 3, TRANSPORT_CAP = 1400, DT = 0.5;
+      const CAPS0 = Object.fromEntries(GOODS.map((g) => [g.id, g.cap0]));
+
+      function freshState() {
+        return {
+          hired: 12, free: 2,
+          jobs: { kilns: 4, saws: 2, glassworks: 4 },
+          pit: { topsoil: 240, granite: 240, crystal: 180 },
+          buf: { kilns: { topsoil: 900 }, saws: { granite: 600 },
+                 glassworks: { crystal: 400, stones: 800 } },
+          count: { kilns: 4, saws: 2, glassworks: 2 },
+          stock: { stones: 420000, brick: 18000, cutStone: 9000, glass: 2000, parts: 500 },
+          yardLevel: 0, transportOn: true,
+          now: { kilns: 48, saws: 40, glassworks: 24 }, standing: {},
+          runRates: {}, bypassRate: 0, elapsed: 0, open: null,
+        };
+      }
+      let s = freshState();
+
+      const fmt = (n) => n >= 1e6 ? (n / 1e6).toFixed(n >= 1e7 ? 0 : 1) + "M"
+        : n >= 1e3 ? (n / 1e3).toFixed(n >= 1e4 ? 0 : 1) + "K" : String(Math.round(n));
+      const caps = () => { const c = {}; for (const g of GOODS) c[g.id] = CAPS0[g.id] * Math.pow(YARD_GROWTH, s.yardLevel); return c; };
+      const staffed = (id) => Math.min(s.count[id], Math.floor(s.jobs[id] / M[id].workersPer));
+      const price = (id) => M[id].cost.map((c) => ({ good: c.good, amount: Math.round(c.base * Math.pow(c.growth, s.count[id])) }));
+      const expandPrice = () => 120000 * Math.pow(3, s.yardLevel);
+      const hirePrice = () => Math.round(60 * Math.pow(1.058, s.hired));
+      const canPay = (lines) => lines.every((l) => s.stock[l.good] >= l.amount);
+      const pay = (lines) => { if (!canPay(lines)) return false; for (const l of lines) s.stock[l.good] -= l.amount; return true; };
+      const priceWords = (lines) => lines.map((l) => `${fmt(l.amount)} ${G[l.good].name.toLowerCase()}`).join(" + ");
+      const cap1 = (w) => w.charAt(0).toUpperCase() + w.slice(1);
+
+      /* ---------- the tick ---------- */
+      function tick() {
+        s.elapsed += DT;
+        const cap = caps(), spare = {};
+        for (const lv of LEVELS) {
+          s.pit[lv.id] = Math.min(PIT_CAP, s.pit[lv.id] + lv.inflow * DT);
+          spare[lv.id] = 0;
+        }
+        const runs = [];
+        for (const mk of MAKERS) for (const inp of mk.inputs) {
+          if (inp.src === "stones") runs.push({ id: mk.id + ":" + inp.src, from: "stock", to: mk.id, input: inp,
+            want: () => Math.max(0, Math.min(inp.cap - s.buf[mk.id][inp.src], s.stock.stones)) });
+          else runs.push({ id: mk.id + ":" + inp.src, from: "pit", to: mk.id, input: inp,
+            want: () => Math.min(inp.cap - s.buf[mk.id][inp.src], s.pit[inp.src]) });
+        }
+        for (const lv of LEVELS) runs.push({ id: "spare:" + lv.id, from: "pitSpare", to: "stones", lv,
+          want: () => Math.max(0, s.pit[lv.id] - (PIT_CAP - 60)) });
+        const active = s.transportOn ? runs.filter((r) => r.want() > 1) : [];
+        const share = active.length ? TRANSPORT_CAP / active.length : 0;
+        for (const r of runs) {
+          let rate = 0;
+          if (s.transportOn && r.want() > 1) {
+            const avail = r.from === "stock" ? s.stock.stones : r.from === "pit" ? s.pit[r.input.src] : r.want();
+            const moved = Math.min(share, r.want(), avail) * DT;
+            if (r.from === "stock") { s.stock.stones -= moved; s.buf[r.to][r.input.src] += moved; }
+            else if (r.from === "pit") { s.pit[r.input.src] -= moved; s.buf[r.to][r.input.src] += moved; }
+            else { s.pit[r.lv.id] -= moved; s.stock.stones = Math.min(cap.stones, s.stock.stones + moved); spare[r.lv.id] = moved / DT; }
+            rate = moved / DT;
+          }
+          s.runRates[r.id] = rate;
+        }
+        s.bypassRate = LEVELS.reduce((sum, lv) => sum + spare[lv.id], 0);
+        for (const mk of MAKERS) {
+          const run = staffed(mk.id), need = {};
+          let can = run > 0;
+          for (const inp of mk.inputs) {
+            need[inp.src] = run * mk.rate * inp.perCycle * DT;
+            if (s.buf[mk.id][inp.src] < need[inp.src]) can = false;
+          }
+          const room = cap[mk.output] - s.stock[mk.output];
+          if (!can) { s.now[mk.id] = 0; s.standing[mk.id] = run > 0; continue; }
+          if (room < run * mk.rate * DT) { s.now[mk.id] = 0; s.standing[mk.id] = "full"; continue; }
+          for (const inp of mk.inputs) s.buf[mk.id][inp.src] -= need[inp.src];
+          s.stock[mk.output] += run * mk.rate * DT;
+          s.now[mk.id] = run * mk.rate;
+          s.standing[mk.id] = false;
+        }
+        render();
+      }
+
+      /* ---------- taps ---------- */
+      function buyMaker(id) { if (pay(price(id))) { s.count[id]++; render(); } }
+      function expand() { if (s.yardLevel < 2 && pay([{ good: "brick", amount: expandPrice() }])) { s.yardLevel++; render(); } }
+      function moveWorker(id, d) {
+        if (d > 0 && s.free > 0) { s.free--; s.jobs[id]++; }
+        if (d < 0 && s.jobs[id] > 0) { s.jobs[id]--; s.free++; }
+        render();
+      }
+      document.getElementById("hire").onclick = () => { if (pay([{ good: "stones", amount: hirePrice() }])) { s.hired++; s.free++; render(); } };
+      document.getElementById("starve").onclick = (e) => {
+        s.transportOn = !s.transportOn;
+        e.target.classList.toggle("off", !s.transportOn);
+        e.target.textContent = s.transportOn ? "Stop transport" : "Transport stopped";
+      };
+      document.getElementById("reset").onclick = () => { s = freshState(); render(); };
+
+      /* ---------- render ---------- */
+      const bandEl = document.getElementById("bands"), yardEl = document.getElementById("yard");
+      bandEl.addEventListener("click", (e) => {
+        const step = e.target.closest("[data-w]");
+        if (step) { moveWorker(step.dataset.maker, Number(step.dataset.w)); return; }
+        const buy = e.target.closest("[data-buy]");
+        if (buy) { buyMaker(buy.dataset.buy); return; }
+        const band = e.target.closest(".band");
+        if (band) { s.open = s.open === band.dataset.band ? null : band.dataset.band; render(); }
+      });
+      yardEl.addEventListener("click", (e) => { if (e.target.closest("#expand")) expand(); });
+
+      function render() {
+        renderPiles(); renderFlow(); renderBands(); renderYard(); renderTools();
+      }
+      function renderTools() {
+        document.getElementById("wk").textContent = `${s.free} free`;
+        document.getElementById("wkt").textContent = `of ${s.hired}`;
+        document.getElementById("trr").textContent = s.transportOn ? fmt(TRANSPORT_CAP) + "/s" : "0/s";
+        document.getElementById("hire").textContent = `+Hire ${fmt(hirePrice())}`;
+      }
+      function renderPiles() {
+        const cap = caps();
+        document.getElementById("piles").innerHTML = GOODS.map((g) => {
+          const held = s.stock[g.id], full = held >= cap[g.id] - 1;
+          return `<div class="pile"><div class="pn">${g.name}</div>
+            <div class="pv ${full ? "red" : ""}">${fmt(held)}<span class="quiet">/${fmt(cap[g.id])}</span></div>
+            <div class="pb"><i style="width:${Math.min(100, (held / cap[g.id]) * 100)}%;background:${full ? "#e2552d" : g.color}"></i></div></div>`;
+        }).join("");
+      }
+      function renderFlow() {
+        document.getElementById("flowstrip").innerHTML = MAKERS.map((mk) => {
+          const feed = mk.inputs[0];
+          const lv = LEVELS.find((l) => l.id === feed.src) || { name: "Stockyard" };
+          const rate = s.runRates[mk.id + ":" + feed.src] || 0;
+          return `<div class="chain">
+            <span style="color:#9ea399">${lv.name.toUpperCase()}</span>
+            <span class="quiet">${fmt(rate)}/s</span><span class="arr">→</span>
+            <span style="color:${G[mk.output].color}">${mk.name.toUpperCase()}</span>
+            <span class="quiet">${fmt(s.now[mk.id])}/s</span><span class="arr">→</span>
+            <span style="color:#ece3cf">${G[mk.output].name.toUpperCase()}</span>
+            <span class="quiet">${fmt(s.stock[mk.output])}</span>
+          </div>`;
+        }).join("");
+      }
+      function renderBands() {
+        bandEl.innerHTML = MAKERS.map((mk) => {
+          const run = staffed(mk.id), out = G[mk.output].name.toLowerCase();
+          const p = price(mk.id);
+          const bufs = mk.inputs.map((inp) => {
+            const held = s.buf[mk.id][inp.src], empty = held < inp.perCycle;
+            const col = inp.src === "stones" ? "#c9c1a6" : LEVELS.find((l) => l.id === inp.src)?.rock2 || "#c9c1a6";
+            return `<div class="buf${empty ? " empty" : ""}">
+              <div class="bl"><span>${inp.label}</span><span class="mono">${fmt(held)}/${fmt(inp.cap)}</span></div>
+              <div class="bb"><i style="width:${Math.min(100, (held / inp.cap) * 100)}%;background:${empty ? "#e2552d" : col}"></i></div></div>`;
+          }).join("");
+          const idle = s.jobs[mk.id] - s.count[mk.id] * mk.workersPer;
+          const recipe = "Recipe: " + mk.inputs.map((i) => `${i.perCycle} ${i.label.toLowerCase()}`).join(" + ")
+            + ` → 1 ${out}`;
+          return `<div class="band${s.now[mk.id] > 0.1 ? " running" : ""}${s.open === mk.id ? " open" : ""}" data-band="${mk.id}">
+            <canvas class="mini" width="104" height="150"></canvas>
+            <div class="info">
+              <div class="bname" style="color:${G[mk.output].color}">${mk.name}
+                ${s.standing[mk.id] ? `<span class="badge">${s.standing[mk.id] === "full" ? "yard full" : "standing"}</span>` : ""}</div>
+              <div class="bnow mono">${fmt(s.now[mk.id])} of ${run * mk.rate} ${out}/s</div>
+              <div class="bmach">${s.count[mk.id]} ${mk.unit}s · ${run} of ${s.count[mk.id] * mk.workersPer} workers${idle > 0 ? ` · +${idle} without a ${mk.unit}` : ""}</div>
+              ${bufs}
+            </div>
+            <div class="ctl">
+              <div class="wrow"><button class="step-btn" data-w="-1" data-maker="${mk.id}" ${s.jobs[mk.id] <= 0 ? "disabled" : ""}>−</button>
+                <b class="mono" style="font-size:11px">${s.jobs[mk.id]}</b>
+                <button class="step-btn" data-w="1" data-maker="${mk.id}" ${s.free <= 0 ? "disabled" : ""}>+</button></div>
+              <button class="buy-btn${mk.cost.length > 1 ? " two" : ""}" data-buy="${mk.id}" ${canPay(p) ? "" : "disabled"}>
+                +${cap1(mk.one)} · ${mk.rate}/s<span>${priceWords(p)}</span></button>
+            </div>
+            <div class="detail">${recipe}<br>
+              <span class="quiet">Rock held for the next cycles; tap the band again to close.</span></div>
+          </div>`;
+        }).join("");
+        MAKERS.forEach((mk) => drawMini(mk));
+      }
+      function renderYard() {
+        const cap = caps();
+        yardEl.innerHTML = `<div class="yard-head"><b>THE STOCKYARD</b>
+          <span class="quiet mono" style="font-size:9px">level ${s.yardLevel} · spare rock → stone ${fmt(s.bypassRate)}/s</span></div>
+          <div class="bay-row">${GOODS.map((g) => {
+            const held = s.stock[g.id], full = held >= cap[g.id] - 1;
+            return `<div class="bay${full ? " full" : ""}"><div class="bn">${g.name}</div>
+              <div class="bv">${fmt(held)}/${fmt(cap[g.id])}</div>
+              <div class="bb"><i style="width:${Math.min(100, (held / cap[g.id]) * 100)}%;background:${full ? "#e2552d" : g.color}"></i></div></div>`;
+          }).join("")}</div>
+          <button class="buy-btn expand" id="expand" ${s.yardLevel < 2 && canPay([{ good: "brick", amount: expandPrice() }]) ? "" : "disabled"}>
+            Expand the stockyard<span>${s.yardLevel < 2 ? `${fmt(expandPrice())} brick · Expansion: capacity ×3` : "at the top"}</span></button>`;
+      }
+
+      /* ---------- each maker's little scene ---------- */
+      function drawMini(mk) {
+        const band = bandEl.querySelector(`[data-band="${mk.id}"]`);
+        const cvs = band && band.querySelector(".mini");
+        if (!cvs) return;
+        const ctx = cvs.getContext("2d"), W = cvs.width, H = cvs.height, t = performance.now() / 1000;
+        ctx.clearRect(0, 0, W, H);
+        ctx.fillStyle = "#0d1014"; ctx.fillRect(0, 0, W, H);
+        const out = G[mk.output].color, running = s.now[mk.id] > 0.1;
+        /* hopper */
+        const inp = mk.inputs[0], held = s.buf[mk.id][inp.src], fill = Math.min(1, held / inp.cap);
+        const rock = inp.src === "stones" ? "#c9c1a6" : LEVELS.find((l) => l.id === inp.src)?.rock2 || "#c9c1a6";
+        ctx.strokeStyle = "#3b4754"; ctx.beginPath();
+        ctx.moveTo(20, 10); ctx.lineTo(84, 10); ctx.lineTo(76, 40); ctx.lineTo(28, 40); ctx.closePath(); ctx.stroke();
+        ctx.fillStyle = rock; ctx.globalAlpha = .65;
+        ctx.fillRect(24 + (1 - fill) * 6, 10 + (1 - fill) * 26, 56 - (1 - fill) * 12, 28 * fill);
+        ctx.globalAlpha = 1;
+        for (let k = 0; k < 3; k++) if (fill > 0) {
+          const py = 40 + ((t * 70 + k * 16) % 20);
+          ctx.fillStyle = rock; ctx.fillRect(50 + (k - 1) * 3, py, 4, 4);
+        }
+        /* the machine */
+        const y = 72;
+        ctx.fillStyle = "#1b222b"; ctx.fillRect(16, y, 72, 34);
+        ctx.strokeStyle = running ? out : "#2d3642"; ctx.strokeRect(16.5, y + .5, 71, 33);
+        if (running) { ctx.fillStyle = out; ctx.globalAlpha = .18 + .14 * Math.sin(t * 6); ctx.fillRect(20, y + 3, 64, 28); ctx.globalAlpha = 1; }
+        ctx.fillStyle = running ? out : "#5f6873"; ctx.font = "bold 9px ui-sans-serif, sans-serif";
+        ctx.fillText(mk.name.toUpperCase(), 20, y + 13);
+        ctx.font = "9px ui-monospace, monospace"; ctx.fillStyle = running ? "#ece3cf" : "#6c737c";
+        ctx.fillText(`${fmt(s.now[mk.id])}/s`, 20, y + 27);
+        ctx.fillStyle = "#9ea399"; ctx.font = "8px ui-sans-serif, sans-serif"; ctx.textAlign = "right";
+        ctx.fillText(`${s.count[mk.id]}×`, 84, y + 27); ctx.textAlign = "left";
+        /* output */
+        for (let k = 0; k < 4; k++) if (running) {
+          const py = 110 + ((t * 60 + k * 7) % 16);
+          ctx.fillStyle = out; ctx.fillRect(48 + (k % 2) * 8, py, 4, 4);
+        }
+        ctx.fillStyle = out; ctx.globalAlpha = .8;
+        const pile = Math.min(1, s.stock[mk.output] / caps()[mk.output]);
+        ctx.fillRect(26, 144 - pile * 8, 52, 2 + pile * 8);
+        ctx.globalAlpha = 1;
+      }
+
+      /* ---------- go ---------- */
+      render(); tick();
+      setInterval(tick, DT * 1000);
+      (function loop() { MAKERS.forEach(drawMini); requestAnimationFrame(loop); })();
+    </script>
+  </body>
+</html>

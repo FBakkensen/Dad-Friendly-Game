@@ -1,0 +1,446 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Refinery · flow-first (throwaway prototype, #824)</title>
+    <style>
+      /* House style: the game's enamel palette, no framework. */
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      html, body { background: #090b0e; color: #ece3cf;
+        font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+      body { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 14px 8px; }
+      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-variant-numeric: tabular-nums; }
+      .phone-shell { width: 424px; height: 830px; background: #14181d; color: #ece3cf;
+        border: 3px solid #353f4a; border-radius: 22px; box-shadow: 0 18px 50px rgba(0,0,0,.45);
+        overflow: hidden; position: relative; display: flex; flex-direction: column;
+        user-select: none; -webkit-user-select: none; }
+      .amber { color: #f2b441; } .green { color: #6fd66a; } .red { color: #e2552d; }
+      .cyan { color: #6ee7e7; } .quiet { color: #9ea399; }
+      .top-strip { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; padding: 7px 8px 6px;
+        border-bottom: 1px solid #2c3540; background: #181e25; }
+      .chip { background: #1e252e; border: 1px solid #2c3540; border-radius: 4px;
+        padding: 3px 7px; font-size: 11px; line-height: 1.35; }
+      .chip b { font-size: 12px; }
+      .demo-btn { background: #292418; border: 1px solid #b5842c; color: #ffe3a3;
+        border-radius: 4px; padding: 5px 8px; font-size: 11px; font-weight: 700; cursor: pointer; }
+      .demo-btn.off { background: #361c17; border-color: #e2552d; color: #ffb9a5; }
+      .canvas-wrap { position: relative; flex: 1; min-height: 0; }
+      canvas#flow { display: block; width: 100%; height: 100%; cursor: pointer; }
+      .caption { padding: 4px 8px; font-size: 9px; letter-spacing: .1em; text-transform: uppercase;
+        color: #9ea399; background: #10151b; border-bottom: 1px solid #2c3540; }
+      .keys-bar { display: flex; gap: 6px; padding: 8px 10px; border-top: 1px solid #2c3540;
+        background: #181e25; }
+      .buy-btn { flex: 1; background: #233328; border: 1px solid #498752; color: #d9ffd2;
+        border-radius: 4px; cursor: pointer; padding: 6px 4px; font-size: 11px; font-weight: 700;
+        line-height: 1.3; text-align: center; }
+      .buy-btn .sub { display: block; font-weight: 400; font-size: 10px; color: #9fc9a2; }
+      .buy-btn:disabled { background: #1d232b; border-color: #2c3540; color: #777e78; cursor: default; }
+      .buy-btn:disabled .sub { color: #777e78; }
+      .buy-btn.two { border-color: #3d7a86; background: #16262b; color: #c9f3f3; }
+      .buy-btn.two:disabled { background: #1d232b; border-color: #2c3540; color: #777e78; }
+      .sheet { position: absolute; left: 8px; right: 8px; bottom: 8px; background: #1e252e;
+        border: 1px solid #4a5563; border-radius: 6px; padding: 10px 12px;
+        box-shadow: 0 -6px 24px rgba(0,0,0,.5); display: none; }
+      .sheet.open { display: block; }
+      .sheet h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; margin-bottom: 4px; }
+      .sheet .line { font-size: 12px; margin: 3px 0; }
+      .sheet .row { display: flex; align-items: center; justify-content: space-between; gap: 8px;
+        margin-top: 8px; }
+      .step-btn { width: 34px; height: 30px; background: #252d37; border: 1px solid #3b4754;
+        color: #ece3cf; font-weight: 700; font-size: 16px; border-radius: 4px; cursor: pointer; }
+      .step-btn:disabled { opacity: .35; cursor: default; }
+      .sheet-close { position: absolute; top: 6px; right: 8px; background: none; border: none;
+        color: #9ea399; font-size: 16px; cursor: pointer; padding: 2px 4px; }
+      .page-note { font-size: 11px; color: #777e78; max-width: 424px; text-align: center; }
+    </style>
+  </head>
+  <body>
+    <div class="phone-shell">
+      <div class="top-strip">
+        <div class="chip"><span class="quiet">Workers</span> <b id="wk">2 free</b> <span id="wkt">of 12</span>
+          <button class="demo-btn" id="hire">+Hire 60</button></div>
+        <div class="chip"><span class="quiet">Transport</span> <b id="tr">5 runs</b> <span class="mono" id="trr">174/s</span></div>
+        <div style="flex:1"></div>
+        <button class="demo-btn" id="starve">Stop transport</button>
+        <button class="demo-btn" id="reset">Reset</button>
+      </div>
+      <div class="canvas-wrap">
+        <canvas id="flow" width="418" height="680"></canvas>
+        <div class="sheet" id="sheet"></div>
+      </div>
+      <div class="caption">The Refinery · tap a hopper, a maker or a bay for its numbers</div>
+      <div class="keys-bar" id="keys"></div>
+    </div>
+    <div class="page-note">Throwaway prototype for #824 · flow-first · fake numbers, real taps · not game code</div>
+    <script>
+      "use strict";
+      /* ---------- the fake world (shared with maker-first.html) ---------- */
+      const GOODS = [
+        { id: "stones", name: "Stone", cap0: 6000000, color: "#c9c1a6" },
+        { id: "brick", name: "Brick", cap0: 1000000, color: "#d97757" },
+        { id: "cutStone", name: "Cut stone", cap0: 250000, color: "#a8b4c2" },
+        { id: "glass", name: "Glass", cap0: 150000, color: "#6ee7e7" },
+        { id: "parts", name: "Parts", cap0: 100000, color: "#f2b441" },
+      ];
+      const G = Object.fromEntries(GOODS.map((g) => [g.id, g]));
+      const MAKERS = [
+        { id: "kilns", name: "Kilns", one: "kiln", unit: "kiln", output: "brick", rate: 12, workersPer: 1,
+          inputs: [{ src: "topsoil", label: "Topsoil rock", perCycle: 2, cap: 1440 }],
+          cost: [{ good: "stones", base: 4500, growth: 1.22 }] },
+        { id: "saws", name: "Saws", one: "saw", unit: "saw", output: "cutStone", rate: 20, workersPer: 1,
+          inputs: [{ src: "granite", label: "Granite rock", perCycle: 3, cap: 1440 }],
+          cost: [{ good: "brick", base: 9000, growth: 1.22 }] },
+        { id: "glassworks", name: "Glassworks", one: "furnace", unit: "furnace", output: "glass", rate: 12, workersPer: 2,
+          inputs: [{ src: "crystal", label: "Crystal rock", perCycle: 3, cap: 1440 },
+                   { src: "stones", label: "Stone", perCycle: 2, cap: 1440 }],
+          cost: [{ good: "brick", base: 30000, growth: 1.2 }, { good: "cutStone", base: 20000, growth: 1.2 }] },
+      ];
+      const M = Object.fromEntries(MAKERS.map((m) => [m.id, m]));
+      const LEVELS = [
+        { id: "topsoil", name: "Topsoil", inflow: 150, rock: "#7a5a3a", rock2: "#8a6a44" },
+        { id: "granite", name: "Granite", inflow: 160, rock: "#74808f", rock2: "#8d99a8" },
+        { id: "crystal", name: "Crystal", inflow: 90, rock: "#5e8f97", rock2: "#6ee7e7" },
+      ];
+      const PIT_CAP = 300, YARD_GROWTH = 3, TRANSPORT_CAP = 1400, DT = 0.5;
+      const CAPS0 = Object.fromEntries(GOODS.map((g) => [g.id, g.cap0]));
+
+      function freshState() {
+        return {
+          hired: 12, free: 2,
+          jobs: { kilns: 4, saws: 2, glassworks: 4 },
+          pit: { topsoil: 180, granite: 120, crystal: 60 },
+          buf: { kilns: { topsoil: 900 }, saws: { granite: 600 },
+                 glassworks: { crystal: 400, stones: 800 } },
+          count: { kilns: 4, saws: 2, glassworks: 2 },
+          stock: { stones: 420000, brick: 18000, cutStone: 9000, glass: 2000, parts: 500 },
+          yardLevel: 0, transportOn: true,
+          now: { kilns: 48, saws: 40, glassworks: 24 }, standing: {},
+          runRates: {}, bypassRate: 0, elapsed: 0,
+        };
+      }
+      let s = freshState();
+
+      const fmt = (n) => n >= 1e6 ? (n / 1e6).toFixed(n >= 1e7 ? 0 : 1) + "M"
+        : n >= 1e3 ? (n / 1e3).toFixed(n >= 1e4 ? 0 : 1) + "K" : String(Math.round(n));
+      const caps = () => { const c = {}; for (const g of GOODS) c[g.id] = CAPS0[g.id] * Math.pow(YARD_GROWTH, s.yardLevel); return c; };
+      const staffed = (id) => Math.min(s.count[id], Math.floor(s.jobs[id] / M[id].workersPer));
+      const price = (id) => M[id].cost.map((c) => ({ good: c.good, amount: Math.round(c.base * Math.pow(c.growth, s.count[id])) }));
+      const expandPrice = () => 120000 * Math.pow(3, s.yardLevel);
+      const hirePrice = () => Math.round(60 * Math.pow(1.058, s.hired));
+      const canPay = (lines) => lines.every((l) => s.stock[l.good] >= l.amount);
+      const pay = (lines) => { if (!canPay(lines)) return false; for (const l of lines) s.stock[l.good] -= l.amount; return true; };
+      const priceWords = (lines) => lines.map((l) => `${fmt(l.amount)} ${G[l.good].name.toLowerCase()}`).join(" + ");
+
+      /* ---------- the tick ---------- */
+      function tick() {
+        s.elapsed += DT;
+        const cap = caps();
+        // 1. Hoisting fills the pitheads.
+        const spare = {};
+        for (const lv of LEVELS) {
+          s.pit[lv.id] = Math.min(PIT_CAP, s.pit[lv.id] + lv.inflow * DT);
+          spare[lv.id] = 0;
+        }
+        // 2. Transport runs, even share among the active ones.
+        const runs = [];
+        for (const mk of MAKERS) for (const inp of mk.inputs) {
+          if (inp.src === "stones") runs.push({ id: mk.id + ":" + inp.src, from: "stock", to: mk.id, input: inp, want: () => inp.cap - s.buf[mk.id][inp.src] });
+          else runs.push({ id: mk.id + ":" + inp.src, from: "pit", to: mk.id, input: inp, want: () => Math.min(inp.cap - s.buf[mk.id][inp.src], s.pit[inp.src]) });
+        }
+        for (const lv of LEVELS) runs.push({ id: "spare:" + lv.id, from: "pitSpare", to: "stones", lv,
+          want: () => Math.max(0, s.pit[lv.id] - (PIT_CAP - 60)) });
+        const active = s.transportOn ? runs.filter((r) => r.want() > 1) : [];
+        const share = active.length ? TRANSPORT_CAP / active.length : 0;
+        for (const r of runs) {
+          let rate = 0;
+          if (s.transportOn && r.want() > 1) {
+            const avail = r.from === "stock" ? s.stock.stones : r.from === "pit" ? s.pit[r.input.src] : r.want();
+            const moved = Math.min(share, r.want(), avail) * DT;
+            if (r.from === "stock") { s.stock.stones -= moved; s.buf[r.to][r.input.src] += moved; }
+            else if (r.from === "pit") { s.pit[r.input.src] -= moved; s.buf[r.to][r.input.src] += moved; }
+            else { s.pit[r.lv.id] -= moved; s.stock.stones = Math.min(cap.stones, s.stock.stones + moved); spare[r.lv.id] = moved / DT; }
+            rate = moved / DT;
+          }
+          s.runRates[r.id] = rate;
+        }
+        s.bypassRate = LEVELS.reduce((sum, lv) => sum + spare[lv.id], 0);
+        // 3. The makers make, or stand.
+        for (const mk of MAKERS) {
+          const run = staffed(mk.id), need = {};
+          let can = run > 0;
+          for (const inp of mk.inputs) {
+            need[inp.src] = run * mk.rate * (inp.perCycle / 1) * DT; /* rock per tick at full pace */
+            if (s.buf[mk.id][inp.src] < need[inp.src]) can = false;
+          }
+          const room = cap[mk.output] - s.stock[mk.output];
+          if (!can) { s.now[mk.id] = 0; s.standing[mk.id] = run > 0; continue; }
+          if (room < run * mk.rate * DT) { s.now[mk.id] = 0; s.standing[mk.id] = "full"; continue; }
+          for (const inp of mk.inputs) s.buf[mk.id][inp.src] -= need[inp.src];
+          s.stock[mk.output] += run * mk.rate * DT;
+          s.now[mk.id] = run * mk.rate;
+          s.standing[mk.id] = false;
+        }
+        renderDom();
+      }
+
+      /* ---------- taps ---------- */
+      document.getElementById("hire").onclick = () => { if (pay([{ good: "stones", amount: hirePrice() }])) { s.hired++; s.free++; renderDom(); } };
+      document.getElementById("starve").onclick = (e) => {
+        s.transportOn = !s.transportOn;
+        e.target.classList.toggle("off", !s.transportOn);
+        e.target.textContent = s.transportOn ? "Stop transport" : "Transport stopped";
+      };
+      document.getElementById("reset").onclick = () => { s = freshState(); renderDom(); };
+
+      function buyMaker(id) { if (pay(price(id))) { s.count[id]++; renderDom(); } }
+      function expand() { if (s.yardLevel < 2 && pay([{ good: "brick", amount: expandPrice() }])) { s.yardLevel++; renderDom(); } }
+      function moveWorker(id, d) {
+        if (d > 0 && s.free > 0) { s.free--; s.jobs[id]++; }
+        if (d < 0 && s.jobs[id] > 0) { s.jobs[id]--; s.free++; }
+        renderDom();
+      }
+
+      /* ---------- the keys bar ---------- */
+      function renderKeys() {
+        const bar = document.getElementById("keys");
+        bar.innerHTML = MAKERS.map((mk) => {
+          const p = price(mk.id);
+          return `<button class="buy-btn${mk.cost.length > 1 ? " two" : ""}" data-buy="${mk.id}" ${canPay(p) ? "" : "disabled"}>
+            +${cap1(mk.one)} · ${mk.rate}/s<span class="sub">${priceWords(p)}</span></button>`;
+        }).join("") + `<button class="buy-btn" data-buy="yard" ${s.yardLevel < 2 && canPay([{ good: "brick", amount: expandPrice() }]) ? "" : "disabled"}>
+            +Expand<span class="sub">${s.yardLevel < 2 ? fmt(expandPrice()) + " brick · ×3" : "at the top"}</span></button>`;
+        bar.querySelectorAll("[data-buy]").forEach((b) => b.onclick = () => {
+          const id = b.dataset.buy; if (id === "yard") expand(); else buyMaker(id);
+        });
+      }
+      const cap1 = (w) => w.charAt(0).toUpperCase() + w.slice(1);
+
+      /* ---------- the top strip ---------- */
+      function renderDom() {
+        document.getElementById("wk").textContent = `${s.free} free`;
+        document.getElementById("wkt").textContent = `of ${s.hired}`;
+        const active = Object.values(s.runRates).filter((r) => r > 1).length;
+        document.getElementById("tr").textContent = `${s.transportOn ? active : 0} runs`;
+        document.getElementById("trr").textContent = s.transportOn ? fmt(TRANSPORT_CAP) + "/s" : "0/s";
+        document.getElementById("hire").textContent = `+Hire ${fmt(hirePrice())}`;
+        renderKeys(); renderSheet();
+      }
+      function renderSheet() { if (sheet.classList.contains("open") && openFn) openFn(); }
+
+      /* ---------- the flow canvas ---------- */
+      const cvs = document.getElementById("flow"), ctx = cvs.getContext("2d");
+      const W = cvs.width, H = cvs.height;
+      /* tap zones, filled in by the drawing pass */
+      let zones = [];
+      const zone = (x, y, w, h, open) => zones.push({ x, y, w, h, open });
+
+      const MX = [10, 148, 286], MW = 122; /* maker columns */
+      const BAYS = GOODS.map((g, i) => ({ ...g, x: 8 + i * 82, w: 74 }));
+
+      function draw(ts) {
+        zones = [];
+        ctx.fillStyle = "#10141b"; ctx.fillRect(0, 0, W, H);
+        ctx.fillStyle = "#0d1014";
+        for (let y = 0; y < H; y += 14) ctx.fillRect(0, y, W, 1);
+        const t = ts / 1000;
+
+        /* 1. the pitheads */
+        LEVELS.forEach((lv, i) => {
+          const x = MX[i], y = 10, w = MW, h = 52;
+          zone(x, y, w, h, () => openPit(lv));
+          ctx.fillStyle = "#1b222b"; ctx.fillRect(x, y, w, h);
+          ctx.strokeStyle = "#2d3642"; ctx.strokeRect(x + .5, y + .5, w - 1, h - 1);
+          ctx.fillStyle = "#ece3cf"; ctx.font = "bold 10px ui-sans-serif, sans-serif";
+          ctx.fillText(lv.name.toUpperCase(), x + 6, y + 14);
+          ctx.fillStyle = lv.rock2; ctx.font = "10px ui-monospace, monospace";
+          ctx.fillText(`↓ ${lv.inflow}/s`, x + w - 46, y + 14);
+          const fill = s.pit[lv.id] / PIT_CAP;
+          ctx.fillStyle = "#0d1014"; ctx.fillRect(x + 6, y + 20, w - 12, 12);
+          ctx.fillStyle = lv.rock; ctx.fillRect(x + 6, y + 20, (w - 12) * fill, 12);
+          ctx.strokeStyle = "#2d3642"; ctx.strokeRect(x + 6.5, y + 20.5, w - 13, 11);
+          ctx.fillStyle = "#9ea399"; ctx.font = "9px ui-monospace, monospace";
+          ctx.textAlign = "left";
+          ctx.fillText(`${Math.round(s.pit[lv.id])} of ${PIT_CAP}`, x + 6, y + 45);
+        });
+
+        /* 2. rock falling from each pithead into its hopper (the transport run) */
+        LEVELS.forEach((lv, i) => {
+          const x = MX[i] + 18, w = 30;
+          const rate = s.runRates[(i === 0 ? "kilns" : i === 1 ? "saws" : "glassworks") + ":" + lv.id] || 0;
+          if (rate > 1) for (let k = 0; k < 4; k++) {
+            const py = 64 + ((t * 60 + k * 18) % 44);
+            ctx.fillStyle = lv.rock; ctx.fillRect(x + 2, py, 5, 5);
+          }
+        });
+
+        /* 3. the hoppers (each maker's input buffers) */
+        MAKERS.forEach((mk, i) => {
+          const x = MX[i], y = 108, w = MW, h = mk.inputs.length > 1 ? 46 : 30;
+          zone(x, y, w, h, () => openMaker(mk));
+          let by = y + 4;
+          for (const inp of mk.inputs) {
+            const held = s.buf[mk.id][inp.src], fill = Math.min(1, held / inp.cap);
+            const col = inp.src === "stones" ? "#c9c1a6" : LEVELS.find((l) => l.id === inp.src)?.rock2 || "#c9c1a6";
+            ctx.fillStyle = "#1b222b"; ctx.fillRect(x, by, w, 22);
+            ctx.strokeStyle = fill < (inp.perCycle / inp.cap) ? "#e2552d" : "#2d3642";
+            ctx.strokeRect(x + .5, by + .5, w - 1, 21);
+            ctx.fillStyle = col; ctx.globalAlpha = .5; ctx.fillRect(x + 3, by + 14, (w - 6) * fill, 6);
+            ctx.globalAlpha = 1;
+            ctx.fillStyle = "#9ea399"; ctx.font = "9px ui-sans-serif, sans-serif";
+            ctx.fillText(inp.label, x + 5, by + 10);
+            ctx.fillStyle = fill < (inp.perCycle / inp.cap) ? "#e2552d" : "#ece3cf";
+            ctx.font = "9px ui-monospace, monospace";
+            ctx.fillText(`${fmt(held)}/${fmt(inp.cap)}`, x + w - 52, by + 10);
+            by += 24;
+          }
+        });
+
+        /* 4. the makers */
+        MAKERS.forEach((mk, i) => {
+          const x = MX[i], y = 166, w = MW, h = 64;
+          zone(x, y, w, h, () => openMaker(mk));
+          const running = s.now[mk.id] > 0.1, col = G[mk.output].color;
+          ctx.fillStyle = "#1b222b"; ctx.fillRect(x, y, w, h);
+          ctx.strokeStyle = running ? col : "#2d3642"; ctx.strokeRect(x + .5, y + .5, w - 1, h - 1);
+          if (running) { ctx.fillStyle = col; ctx.globalAlpha = .25 + .2 * Math.sin(t * 5 + i); ctx.fillRect(x + 4, y + 4, w - 8, h - 8); ctx.globalAlpha = 1; }
+          ctx.fillStyle = running ? col : "#5f6873"; ctx.font = "bold 10px ui-sans-serif, sans-serif";
+          ctx.fillText(mk.name.toUpperCase(), x + 6, y + 15);
+          ctx.font = "11px ui-monospace, monospace";
+          ctx.fillStyle = running ? "#ece3cf" : "#6c737c";
+          ctx.fillText(`${fmt(s.now[mk.id])}/s`, x + 6, y + 32);
+          ctx.font = "9px ui-sans-serif, sans-serif"; ctx.fillStyle = "#9ea399";
+          ctx.fillText(`${s.count[mk.id]} ${mk.unit}s · ${s.jobs[mk.id]} of ${s.count[mk.id] * mk.workersPer} workers`, x + 6, y + 48);
+          if (s.standing[mk.id]) { ctx.fillStyle = "#e2552d"; ctx.fillText(s.standing[mk.id] === "full" ? "standing · yard full" : "standing", x + 6, y + 60); }
+        });
+
+        /* 5. the outputs falling to the yard */
+        MAKERS.forEach((mk, i) => {
+          const x = MX[i] + 14, col = G[mk.output].color;
+          if (s.now[mk.id] > 0.1) for (let k = 0; k < 5; k++) {
+            const py = 256 + ((t * 70 + k * 14) % 52);
+            ctx.fillStyle = col; ctx.fillRect(x + (k % 2) * 14, py, 6, 6);
+          }
+          ctx.fillStyle = G[mk.output].color; ctx.font = "9px ui-monospace, monospace";
+          ctx.fillText(`${fmt(s.now[mk.id])}/s ↓`, MX[i] + 6, 246);
+        });
+
+        /* 6. the bypass chute: a gutter under the pitheads, down to the Stone bay */
+        {
+          ctx.strokeStyle = "#3b4754";
+          ctx.beginPath(); ctx.moveTo(16, 76); ctx.lineTo(138, 76); ctx.lineTo(138, 330); ctx.stroke();
+          ctx.strokeRect(132.5, 76.5, 11, 254);
+          zone(124, 76, 24, 254, openBypass);
+          ctx.fillStyle = "#777e78"; ctx.font = "8px ui-sans-serif, sans-serif";
+          ctx.save(); ctx.translate(128, 150); ctx.rotate(-Math.PI / 2); ctx.fillText("spare", 0, 0); ctx.restore();
+          if (s.bypassRate > 1) {
+            for (let k = 0; k < 6; k++) {
+              const py = 78 + ((t * 80 + k * 42) % 248);
+              ctx.fillStyle = "#c9c1a6"; ctx.fillRect(135, py, 6, 6);
+            }
+          }
+          /* an arrow into the Stone bay */
+          ctx.fillStyle = "#c9c1a6"; ctx.font = "8px ui-monospace, monospace";
+          ctx.textAlign = "right"; ctx.fillText("→ stone", 130, 314); ctx.textAlign = "left";
+        }
+
+        /* 7. the stockyard */
+        {
+          const y = 318, h = 330;
+          ctx.fillStyle = "#141a21"; ctx.fillRect(4, y, W - 8, h);
+          ctx.strokeStyle = "#2d3642"; ctx.strokeRect(4.5, y + .5, W - 9, h - 1);
+          ctx.fillStyle = "#9ea399"; ctx.font = "bold 10px ui-sans-serif, sans-serif";
+          ctx.fillText("THE STOCKYARD", 12, y + 16);
+          ctx.font = "9px ui-monospace, monospace"; ctx.fillStyle = "#777e78";
+          ctx.fillText(`level ${s.yardLevel} · expansion ×${YARD_GROWTH}`, W - 130, y + 16);
+          if (s.bypassRate > 1) {
+            ctx.fillStyle = "#c9c1a6"; ctx.textAlign = "right";
+            ctx.fillText(`spare rock → stone ${fmt(s.bypassRate)}/s`, W - 12, y + 28);
+            ctx.textAlign = "left";
+          }
+          const cap = caps(), by = y + 30;
+          BAYS.forEach((b) => {
+            zone(b.x, by, b.w, h - 44, () => openBay(b));
+            const held = s.stock[b.id], fill = Math.min(1, held / cap[b.id]), full = held >= cap[b.id] - 1;
+            ctx.fillStyle = "#0d1014"; ctx.fillRect(b.x, by, b.w, h - 52);
+            ctx.strokeStyle = full ? "#e2552d" : "#2d3642"; ctx.strokeRect(b.x + .5, by + .5, b.w - 1, h - 53);
+            const stackH = (h - 78) * fill;
+            ctx.fillStyle = b.color; ctx.globalAlpha = .75;
+            ctx.fillRect(b.x + 4, by + (h - 62) - stackH, b.w - 8, stackH);
+            ctx.globalAlpha = 1;
+            ctx.fillStyle = "#ece3cf"; ctx.font = "bold 9px ui-sans-serif, sans-serif";
+            ctx.fillText(b.name, b.x + 4, by + 13);
+            ctx.font = "9px ui-monospace, monospace";
+            ctx.fillStyle = full ? "#e2552d" : "#9ea399";
+            ctx.fillText(`${fmt(held)}`, b.x + 4, by + 26);
+            ctx.fillStyle = "#777e78";
+            ctx.fillText(full ? "full" : `of ${fmt(cap[b.id])}`, b.x + 4, by + 37);
+          });
+        }
+        requestAnimationFrame(draw);
+      }
+
+      /* ---------- the sheet ---------- */
+      const sheet = document.getElementById("sheet");
+      let openFn = null;
+      function showSheet(html) { sheet.innerHTML = `<button class="sheet-close" id="sclose">✕</button>` + html; sheet.classList.add("open");
+        document.getElementById("sclose").onclick = closeSheet; }
+      function closeSheet() { sheet.classList.remove("open"); openFn = null; }
+      function bindWorkerSteps(id) {
+        sheet.querySelectorAll("[data-w]").forEach((b) => b.onclick = () => moveWorker(id, Number(b.dataset.w)));
+      }
+      function openMaker(mk) {
+        openFn = () => openMaker(mk);
+        const run = staffed(mk.id);
+        const recipe = "Recipe: " + mk.inputs.map((i) => `${i.perCycle} ${i.label.toLowerCase()}`).join(" + ")
+          + ` → 1 ${G[mk.output].name.toLowerCase()}`;
+        const bufs = mk.inputs.map((i) =>
+          `<div class="line mono">${i.label}: ${fmt(s.buf[mk.id][i.src])} of ${fmt(i.cap)} · run ${fmt(s.runRates[mk.id + ":" + i.src] || 0)}/s</div>`).join("");
+        showSheet(`<h3 style="color:${G[mk.output].color}">${mk.name}</h3>
+          <div class="line">${recipe}</div>
+          <div class="line mono">${s.now[mk.id]} of ${run * mk.rate} ${G[mk.output].name.toLowerCase()}/s</div>
+          <div class="line">${s.count[mk.id]} ${mk.unit}s · ${s.jobs[mk.id]} of ${s.count[mk.id] * mk.workersPer} workers${s.jobs[mk.id] > s.count[mk.id] * mk.workersPer ? ` · +${s.jobs[mk.id] - s.count[mk.id] * mk.workersPer} without a ${mk.unit}` : ""}</div>
+          ${bufs}
+          <div class="row"><span class="quiet">Workers</span>
+            <span><button class="step-btn" data-w="-1" ${s.jobs[mk.id] <= 0 ? "disabled" : ""}>−</button>
+            <b class="mono" style="padding:0 8px">${s.jobs[mk.id]}</b>
+            <button class="step-btn" data-w="1" ${s.free <= 0 ? "disabled" : ""}>+</button></span></div>`);
+        bindWorkerSteps(mk.id);
+      }
+      function openPit(lv) {
+        openFn = () => openPit(lv);
+        showSheet(`<h3>${lv.name} pithead</h3>
+          <div class="line mono">${Math.round(s.pit[lv.id])} of ${PIT_CAP}</div>
+          <div class="line">Hoisting lifts ${lv.inflow}/s of ${lv.name.toLowerCase()} rock.</div>
+          <div class="line mono">spare → stone ${fmt(s.runRates["spare:" + lv.id] || 0)}/s</div>
+          <div class="line quiet">Rock no maker takes becomes stone in the yard.</div>`);
+      }
+      function openBypass() {
+        openFn = openBypass;
+        showSheet(`<h3>The bypass chute</h3>
+          <div class="line mono">${fmt(s.bypassRate)}/s · 1 rock → 1 stone</div>
+          <div class="line quiet">Rock no maker takes runs down to the yard as stone.</div>`);
+      }
+      function openBay(b) {
+        openFn = () => openBay(b);
+        const cap = caps();
+        showSheet(`<h3 style="color:${b.color}">${b.name}</h3>
+          <div class="line mono">${fmt(s.stock[b.id])} of ${fmt(cap[b.id])}</div>
+          ${b.id === "stones" ? `<div class="line quiet">Spare rock from every level, 1 rock → 1 stone.</div>` : ""}
+          ${b.id === "glass" ? `<div class="line quiet">Fed by the Glassworks.</div>` : ""}`);
+      }
+      cvs.addEventListener("pointerdown", (e) => {
+        const r = cvs.getBoundingClientRect();
+        const x = (e.clientX - r.left) * (cvs.width / r.width), y = (e.clientY - r.top) * (cvs.height / r.height);
+        const hit = zones.find((z) => x >= z.x && x <= z.x + z.w && y >= z.y && y <= z.y + z.h);
+        if (hit) hit.open(); else closeSheet();
+      });
+
+      /* ---------- go ---------- */
+      renderDom(); tick();
+      setInterval(tick, DT * 1000);
+      requestAnimationFrame(draw);
+    </script>
+  </body>
+</html>
