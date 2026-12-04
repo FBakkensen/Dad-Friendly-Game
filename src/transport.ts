@@ -60,6 +60,7 @@ import {
   quotePriceRun,
   quoteRun,
   type BuyAmount,
+  type MultiGoodCurve,
   type PriceQuote,
   type TierQuote,
 } from "./tiers";
@@ -119,11 +120,6 @@ export type AssignedRuns = Readonly<Partial<Record<RunId, number>>>;
 
 export const NO_ASSIGNED_RUNS: AssignedRuns = {};
 
-type VehiclePriceCurve = readonly {
-  readonly good: GoodId;
-  readonly firstCost: number;
-}[];
-
 type VehicleRow = {
   readonly id: string;
   readonly name: string;
@@ -132,7 +128,7 @@ type VehicleRow = {
   /** What the first one bought costs in its primary good. */
   readonly firstCost: number;
   /** Full 1- or 2-good price curve (spec rule 3.2, #781). */
-  readonly price: VehiclePriceCurve;
+  readonly price: MultiGoodCurve;
   readonly growth: number;
   /** Goods a second one carries. */
   readonly carries: number;
@@ -257,7 +253,7 @@ const SLICE_2_VEHICLES: Readonly<
   Record<
     VehicleId,
     {
-      readonly price: VehiclePriceCurve;
+      readonly price: MultiGoodCurve;
       readonly growth: number;
       readonly carries: number;
     }
@@ -1904,10 +1900,7 @@ export function isMakerBufferOpen(
 // Slice 2 Part 3: manual transport assignment & BY_LOAD budgets (#781)
 
 function movableVehicleCount(count: number, cap: number): number {
-  if (!(count > 0) || Number.isNaN(count) || cap <= 0) {
-    return 0;
-  }
-  return count === Infinity ? cap : Math.min(cap, Math.floor(count));
+  return count > 0 && cap > 0 ? Math.min(cap, Math.floor(count)) : 0;
 }
 
 /** Total dedicated vehicle slots assigned across all transport runs. */
@@ -1995,7 +1988,8 @@ export type TransportRunBudgets = {
   readonly sharedStaffed: number;
 };
 
-function openRunMap(mountain: Mountain): Record<RunId, boolean> {
+/** Openness map for every transport run in `RUN_ORDER`. */
+export function openRunMap(mountain: Mountain): Record<RunId, boolean> {
   const open = runRecord(false);
   for (const snap of runSnapshots(mountain)) {
     open[snap.id] = snap.open;

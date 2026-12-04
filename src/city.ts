@@ -1,3 +1,4 @@
+import { pruneAssignedRunsByPrefix } from "./assigned-runs";
 import type { Mountain } from "./mountain";
 import {
   partThreeOn,
@@ -315,34 +316,7 @@ function pruneCityAssignedRuns(
   assignedRuns: Mountain["assignedRuns"],
   keepGood: (good: GoodId) => boolean,
 ): Mountain["assignedRuns"] {
-  let drop = false;
-  for (const [key, count] of Object.entries(assignedRuns)) {
-    if (
-      key.startsWith(CITY_RUN_PREFIX) &&
-      count > 0 &&
-      !keepGood(key.slice(CITY_RUN_PREFIX.length) as GoodId)
-    ) {
-      drop = true;
-      break;
-    }
-  }
-  if (!drop) {
-    return assignedRuns;
-  }
-  const next: Record<string, number> = {};
-  for (const [key, count] of Object.entries(assignedRuns)) {
-    if (count <= 0) {
-      continue;
-    }
-    if (
-      key.startsWith(CITY_RUN_PREFIX) &&
-      !keepGood(key.slice(CITY_RUN_PREFIX.length) as GoodId)
-    ) {
-      continue;
-    }
-    next[key] = count;
-  }
-  return next;
+  return pruneAssignedRunsByPrefix(assignedRuns, CITY_RUN_PREFIX, keepGood);
 }
 
 /**

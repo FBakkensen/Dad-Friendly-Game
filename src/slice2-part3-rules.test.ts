@@ -513,9 +513,10 @@ describe("Slice 2 Part 3 switch, Rail Depot, and Trains (#781)", () => {
                   budget -= take;
                 }
               }
-              const openMap = Object.fromEntries(
-                RUN_ORDER.map((id) => [id, subsetRuns.includes(id)]),
-              ) as Record<RunId, boolean>;
+              const openMap = runRecord(false);
+              for (const id of subsetRuns) {
+                openMap[id] = true;
+              }
               const beforeM: Mountain = withPart3Ready({
                 fleet: { horseWagon: wagons, truck: trucks, train: trains },
                 jobs: { ...createMountain().jobs, driving },

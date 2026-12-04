@@ -72,11 +72,11 @@ import {
   factoryRunId,
   fleetRate,
   isMakerBufferOpen,
+  openRunMap,
   planTransportTransfer,
   priceOf,
   researchRunId,
   runRecord,
-  runSnapshots,
   transportRunBudgets,
   type CityRunGood,
   type RunId,
@@ -528,14 +528,6 @@ export function accrueSlice2Live(
 
 // ---------------------------------------------------------------------------
 // Event-driven coupled-stretch solver (offline & rate play)
-
-function openRunMap(mountain: Mountain): Record<RunId, boolean> {
-  const out = runRecord(false);
-  for (const snap of runSnapshots(mountain)) {
-    out[snap.id] = snap.open;
-  }
-  return out;
-}
 
 function buildRatesFor(
   mountain: Mountain,

@@ -1,3 +1,4 @@
+import { pruneAssignedRunsByPrefix } from "./assigned-runs";
 import { factor } from "./economy/factors";
 import type { Mountain } from "./mountain";
 import { slice2Part2On } from "./part-switch";
@@ -231,34 +232,7 @@ function pruneResearchAssignedRuns(
   assignedRuns: Mountain["assignedRuns"],
   keepGood: (good: GoodId) => boolean,
 ): Mountain["assignedRuns"] {
-  let drop = false;
-  for (const [key, count] of Object.entries(assignedRuns)) {
-    if (
-      key.startsWith(RESEARCH_RUN_PREFIX) &&
-      count > 0 &&
-      !keepGood(key.slice(RESEARCH_RUN_PREFIX.length) as GoodId)
-    ) {
-      drop = true;
-      break;
-    }
-  }
-  if (!drop) {
-    return assignedRuns;
-  }
-  const next: Record<string, number> = {};
-  for (const [key, count] of Object.entries(assignedRuns)) {
-    if (count <= 0) {
-      continue;
-    }
-    if (
-      key.startsWith(RESEARCH_RUN_PREFIX) &&
-      !keepGood(key.slice(RESEARCH_RUN_PREFIX.length) as GoodId)
-    ) {
-      continue;
-    }
-    next[key] = count;
-  }
-  return next;
+  return pruneAssignedRunsByPrefix(assignedRuns, RESEARCH_RUN_PREFIX, keepGood);
 }
 
 function clearResearchAssignedRuns(
