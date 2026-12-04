@@ -156,6 +156,24 @@ describe("createSittingLog", () => {
     ]);
   });
 
+  it("adds the transport assignment taps (#782)", () => {
+    const log = createSittingLog();
+    const open = (): SittingOpen => AFFORDABLE;
+    log.observe({ clock: 1000, owned: 1, tiers: [], open });
+    log.observe({ clock: 2000, owned: 1, tiers: [], open, assignTaps: 1 });
+    log.observe({ clock: 3000, owned: 1, tiers: [], open, assignTaps: 2 });
+    expect(log.flush()).toEqual([
+      {
+        sitting: 0,
+        openedAtMs: 1000,
+        buys: 0,
+        taps: 0,
+        open: AFFORDABLE,
+        assignTaps: 3,
+      },
+    ]);
+  });
+
   it("drops a sitting that opened after the last gap and was never played", () => {
     const log = createSittingLog();
     const open = (): SittingOpen => AFFORDABLE;

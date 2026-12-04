@@ -85,7 +85,7 @@ Each rule names the existing `src/` module it extends (or why a new module is ne
 1. **One global fleet, staffed best-first.** `VEHICLES` in `src/transport.ts` adds a third row in Part 3 (`fleet.train`, distinct from underground locomotive `owned.train` in `src/tiers.ts`):
    - `horseWagon`: priced in `stones`, 1 given at start (starting capacity: lab-tuned from Slice 1's `9/s`).
    - `truck`: priced in `brick`, opens when `warehouse` is operational (starting capacity: lab-tuned alongside builders for `#757`).
-   - `train` (Part 3): priced in `cutStone` + `glass`, opens when `railDepot` is operational (starting capacity: `4×` truck).
+   - `train` (Part 3): priced in `cutStone` + `glass`, opens once The Rail Depot's foundation is built _(amended 4 Dec 2026 in `#782`: it opened at the depot's roof, which left no run left to use it in; see `docs/decisions.md`)_ (starting capacity: `4×` truck).
    - Drivers (`jobs.driving` in `src/workforce.ts`) staff vehicles in `BY_LOAD` order: Trains first, then Trucks, then Horse Wagons. Unstaffed vehicles sit visibly idle.
 2. **Typed single-good runs (`RunId`) and deterministic `RUN_ORDER`.** Every inter-site movement is an explicit run carrying **one good** from one source to one destination buffer, listed in the exact deterministic `RUN_ORDER` used by Part 3 vehicle allocation. A run into or out of a maker or Factory line is **closed** while `owned === 0` (its buffer cap is `0`, so Transport never drains stockpiles into unbuilt lines):
    1. **Mine → Stockyard (Stone, open from Evening 1):**
@@ -156,7 +156,7 @@ Each rule names the existing `src/` module it extends (or why a new module is ne
    - **2. The Warehouse** (Stone + Brick): Stockyard ×2 _(amended 3 Dec 2026 in `#818`: Trucks moved to The Light Tower; see `docs/decisions.md`)_.
    - **3. The Foundry** (Brick + Cut stone): Ends Part 1; in Part 2 its roof **opens Crystal Caves, Glassworks, and the steady-flow Factory (`Parts Press`, and `Precision Assembly` once Crystal Caves is sunk)**.
    - **4. The Research Lab** (Part 2; requires Brick + Cut stone + Parts across 3 steps): **Opens Research inside the City** as the single home for all lasting upgrades and gear; ends Part 2.
-   - **5. The Rail Depot** (Part 3; requires Cut stone + Glass + Parts across 3 steps): **Opens Trains** (`fleet.train`) and triggers **Slice 2's end card** (`The Rail Depot: operational`, copy open for Flemming's approval).
+   - **5. The Rail Depot** (Part 3; requires Cut stone + Glass + Parts across 3 steps): **Opens Trains** (`fleet.train`, at the foundation since the 4 Dec 2026 amendment in `#782`) and triggers **Slice 2's end card** (`The Rail Depot: operational`, copy open for Flemming's approval).
 2. **Builders & per-good site cap (`src/building-site.ts`, #757).**
    - Replace the single shared total cap `SITE_HOLDS` with a **per-good cap `SITE_GOOD_CAP`** (updated in `src/building-site.ts` and `src/save-format.ts`) so one delivered good can never choke site room for another good.
    - Builders split `buildRate` across goods present on site via `shareOut` (`src/building-site.ts`); putting a project `onHold` pauses `stockToCity:*` runs while builders finish building in goods already on site.

@@ -139,7 +139,7 @@ type VehicleRow = {
 /**
  * In the order they open. Part 1 has horse wagons; trucks cost brick and
  * come with parts 2 and 3; trains cost cut stone + glass and come with Slice 2
- * Part 3 once The Rail Depot is operational (#781).
+ * Part 3 once The Rail Depot's foundation is built (#782).
  */
 const VEHICLE_ROWS = [
   {
@@ -365,10 +365,11 @@ export function vehiclePriceQuote(
 /**
  * Whether the vehicle is for sale: horse wagons always, trucks while part 3
  * plays and The Light Tower is operational (#673, #818), trains while Slice 2
- * Part 3 plays and The Rail Depot is operational (#781).
+ * Part 3 plays and The Rail Depot's foundation is built (#782; Flemming,
+ * 4 Dec 2026) or the depot is operational (#781).
  */
 export function vehicleOpen(
-  mountain: Pick<Mountain, "operational">,
+  mountain: Pick<Mountain, "operational" | "project">,
   id: VehicleId,
 ): boolean {
   if (id === "horseWagon") {
@@ -377,7 +378,15 @@ export function vehicleOpen(
   if (id === "truck") {
     return partThreeOn() && mountain.operational.includes("lightTower");
   }
-  return slice2Part3On() && mountain.operational.includes("railDepot");
+  const project = mountain.project;
+  const foundation =
+    project.kind !== "unordered" &&
+    project.site.building === "railDepot" &&
+    project.site.step >= 1;
+  return (
+    slice2Part3On() &&
+    (mountain.operational.includes("railDepot") || foundation)
+  );
 }
 
 /** Buys one more, at once (rule 7.13); a pocket that does not cover it buys none. */
@@ -889,7 +898,8 @@ export const STOCK_RUNS_BY_GOOD: Readonly<Record<GoodId, readonly RunId[]>> = {
   parts: ["stockToCity:parts", "stockToResearch:parts"],
 };
 
-const STOCK_RUN_SOURCE: Readonly<Partial<Record<RunId, GoodId>>> = {
+/** The stockyard good a stock-sourced run draws from, and no entry for a pit or factory run. */
+export const STOCK_RUN_SOURCE: Readonly<Partial<Record<RunId, GoodId>>> = {
   stockToGlassworksStones: "stones",
   stockToFactoryBrick: "brick",
   stockToFactoryCutStone: "cutStone",
@@ -1576,7 +1586,8 @@ export type RunSourceCaps = {
   readonly factoryOutputCap?: number;
 };
 
-const RATE_EPS = 1e-9;
+/** A rate at or below this is empty: callers never divide by it. */
+export const RATE_EPS = 1e-9;
 
 function pitheadSplitFractions(
   openLvls: readonly MineLevelId[],

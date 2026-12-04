@@ -12,9 +12,12 @@ import { longestDeadHours } from "./stretch";
 import regretMeasure from "./measures/regret";
 import { regret } from "./measures/regret";
 import researchLabDays from "./measures/researchLabDays";
+import assignMoves from "./measures/assignMoves";
+import railDepotDays from "./measures/railDepotDays";
 import singleShare, { singleShareOf } from "./measures/singleShare";
 import { neverBest } from "./measures/typeEverBest";
 import { discover } from "./registry";
+import type { SittingEvent } from "./sittings";
 import { applyScope } from "./scope";
 import { BORER_SOURCE, DEAD_STRETCH, HOUR_MS } from "./targets";
 
@@ -31,6 +34,8 @@ function decision(
     readonly finishDay?: number;
     readonly foundryDay?: number;
     readonly researchLabDay?: number;
+    readonly railDepotDay?: number;
+    readonly sittings?: DecisionSample["sittings"];
     readonly valueLive?: number;
     readonly valueAffordable?: number;
     readonly stretchLive?: number;
@@ -84,6 +89,10 @@ function decision(
     ...(over.researchLabDay === undefined
       ? {}
       : { researchLabDay: over.researchLabDay }),
+    ...(over.railDepotDay === undefined
+      ? {}
+      : { railDepotDay: over.railDepotDay }),
+    ...(over.sittings === undefined ? {} : { sittings: over.sittings }),
   };
 }
 
@@ -92,6 +101,7 @@ describe("measures", () => {
     const dir = path.resolve("src/lab/measures");
     const measures = await discover(dir, parseMeasureExport);
     expect(measures.map((measure) => measure.id)).toEqual([
+      "assignMoves",
       "bestOpenShare",
       "bestWaitSittings",
       "buysPerSitting",
@@ -114,6 +124,7 @@ describe("measures", () => {
       "narrowShare",
       "nightFull",
       "nightFullAt",
+      "railDepotDays",
       "regret",
       "researchLabDays",
       "revealNeverUsed",
@@ -339,6 +350,25 @@ describe("measures", () => {
     );
     expect(researchLabDays.aggregate([decision()])).toBeNaN();
     expect(researchLabDays.aggregate([])).toBeNaN();
+    expect(railDepotDays.aggregate([decision({ railDepotDay: 24.5 })])).toBe(
+      24.5,
+    );
+    expect(railDepotDays.aggregate([decision()])).toBeNaN();
+    expect(railDepotDays.aggregate([])).toBeNaN();
+    const sitting = (at: number, assignTaps: number): SittingEvent => ({
+      sitting: at,
+      openedAtMs: at,
+      buys: 0,
+      taps: 0,
+      open: { kind: "nothing" },
+      assignTaps,
+    });
+    expect(
+      assignMoves.aggregate([
+        decision({ sittings: [sitting(0, 0), sitting(1, 2)] }),
+      ]),
+    ).toBe(1);
+    expect(assignMoves.aggregate([decision()])).toBeNaN();
   });
 
   it("filters samples for an after-hour scope and a source that has started", () => {

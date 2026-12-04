@@ -20,6 +20,7 @@ const ONCE: FreshHabits = {
   hold: "on-value",
   upgrades: false,
   levels: "need",
+  assignment: "even",
 };
 
 const STAGES = { drilling: 6, haulage: 6, hoisting: 6 };

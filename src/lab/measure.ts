@@ -61,6 +61,8 @@ export type DecisionSample = {
   readonly foundryDay?: number;
   /** Day The Research Lab first went operational, when reached. Same on every sample. */
   readonly researchLabDay?: number;
+  /** Day The Rail Depot first went operational, when reached. Same on every sample. */
+  readonly railDepotDay?: number;
   /**
    * Second-best finite payback divided by the best. 1 when they match.
    * Infinity when nothing else on the table pays back.

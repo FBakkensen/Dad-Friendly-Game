@@ -13,6 +13,7 @@ import {
   type LedgerEntry,
 } from "./ledger";
 import { DAY_MS, HOUR_MS } from "./targets";
+import { LAB_FACTORS } from "./run";
 import { createWorld, type World } from "./world";
 
 function at(clock: number, mountain: Mountain): World {
@@ -151,6 +152,20 @@ describe("pacing ledger", () => {
     const markdown = withFactors({}, () => renderLedger([]));
     expect(markdown).toContain(`| ${buildingById("lightTower").name} |`);
     expect(markdown).not.toContain(buildingById("warehouse").name);
+  });
+
+  it("names The Rail Depot and ends there when the lab plays Part 3 (#782)", () => {
+    const lab = withFactors(LAB_FACTORS, () => ({
+      markdown: renderLedger([]),
+      ids: buildingsInPlay().map((building) => building.id),
+    }));
+    expect(lab.ids).toContain("railDepot");
+    expect(lab.markdown).toContain(`| ${buildingById("railDepot").name} |`);
+    expect(lab.markdown).toContain(
+      "Finish is the run end (The Rail Depot's roof when Part 3 is on)",
+    );
+    const live = withFactors(PLAY_FACTORS, () => renderLedger([]));
+    expect(live).not.toContain(`| ${buildingById("railDepot").name} |`);
   });
 
   it("names the rows a fresh run moved, old and new", () => {

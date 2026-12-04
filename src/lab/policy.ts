@@ -45,6 +45,13 @@ export type PolicyKind = "casual" | "extreme" | "optimizer";
  */
 export type WorkerMoves = "once" | "idle";
 
+/**
+ * How a Part 3 dad hands vehicles to transport runs (#782): `even` leaves
+ * every run in the shared pool; `starved` dedicates one vehicle to the run
+ * that slows the order most, and only while that shortens the build.
+ */
+type TransportAssignment = "even" | "starved";
+
 /** How a dad plays a fresh mine (slice 1, #655). */
 export type FreshHabits = {
   readonly moves: WorkerMoves;
@@ -59,6 +66,8 @@ export type FreshHabits = {
    * both; `whole` works one level at a time with the whole workforce.
    */
   readonly levels: LevelHabit;
+  /** How he hands vehicles to Part 3's transport runs (#782). */
+  readonly assignment: TransportAssignment;
 };
 
 export type LevelHabit = "need" | "even" | "whole";
@@ -76,6 +85,7 @@ const KINDS: readonly PolicyKind[] = ["casual", "extreme", "optimizer"];
 const MOVES: readonly WorkerMoves[] = ["once", "idle"];
 const HOLDS: readonly FreshHabits["hold"][] = ["on-value", "never"];
 const LEVELS: readonly LevelHabit[] = ["need", "even", "whole"];
+const ASSIGNMENTS: readonly TransportAssignment[] = ["even", "starved"];
 const FIXES: readonly TroubleFix[] = ["never", "slow", "fast"];
 
 /** The gap with no jitter: the day split across the sittings, minus play. */
@@ -165,7 +175,8 @@ function isFresh(value: unknown): value is FreshHabits {
     isOneOf(value["moves"], MOVES) &&
     isOneOf(value["hold"], HOLDS) &&
     typeof value["upgrades"] === "boolean" &&
-    isOneOf(value["levels"], LEVELS)
+    isOneOf(value["levels"], LEVELS) &&
+    isOneOf(value["assignment"], ASSIGNMENTS)
   );
 }
 

@@ -1,5 +1,5 @@
 import { activeFactors } from "../economy/factors";
-import { buildRate, onSiteTotal } from "../building-site";
+import { buildRate, buildSeconds, onSiteTotal } from "../building-site";
 import {
   buildingById,
   nextBuilding,
@@ -36,8 +36,9 @@ import {
   undergroundPitheadChains,
 } from "../mine-piles";
 import type { Mountain } from "../mountain";
-import { slice2Part1On } from "../part-switch";
+import { slice2Part1On, slice2Part3On } from "../part-switch";
 import { chainFlows } from "../piles";
+import { slice2LiveSnapshot } from "../slice2-flow";
 import { effectiveRates } from "../rates";
 import {
   RESEARCH_IDS,
@@ -48,6 +49,7 @@ import {
   type ResearchId,
 } from "../research";
 import type { GoodId, Price } from "../stock";
+import { GOOD_IDS } from "../stock";
 import {
   MAX_STOCKYARD_LEVEL,
   activeStockpileGoods,
@@ -57,13 +59,21 @@ import {
 } from "../stockyard";
 import { TIERS, machineStaff, tierInPlay, type Tier } from "../tiers";
 import {
+  assignRunVehicles,
+  assignedVehicleTotal,
+  cityRunId,
   fleetRate,
   fleetSize,
   orderLimit,
   orderNumbers,
+  RATE_EPS,
+  runSnapshots,
+  unassignedVehicles,
   vehiclePrice,
   VEHICLE_IDS,
+  STOCK_RUN_SOURCE,
   vehicleOpen,
+  type RunId,
   type VehicleId,
 } from "../transport";
 import {
@@ -960,11 +970,141 @@ function settlePlan(
   if (levels.length > 0) {
     return levels;
   }
+  const assigned = assignPlan(mountain, habits, hoardK);
+  if (assigned.length > 0) {
+    return assigned;
+  }
   const moved =
     habits.moves === "idle"
       ? moverPlan(mountain, habits)
       : rebalance(mountain, habits);
   return moved.length > 0 ? moved : yardPlan(mountain, false, hoardK);
+}
+
+/**
+ * True when `run` carries a good the active city order still needs. Research
+ * runs are not weighed: `nextStepSeconds` measures the build step, which a
+ * research delivery does not shorten (#782 review).
+ */
+function servesOrder(mountain: Mountain, run: RunId): boolean {
+  const good = STOCK_RUN_SOURCE[run];
+  const project = mountain.project;
+  return (
+    good !== undefined &&
+    project.kind === "delivering" &&
+    run.startsWith("stockToCity:") &&
+    stillRequired(project.site)[good] > 0
+  );
+}
+
+/**
+ * Seconds until the step in hand is delivered and built, from the live
+ * per-run rates (so a dedicated vehicle shows up) rather than the even split
+ * `buildingSeconds` assumes.
+ */
+function nextStepSeconds(mountain: Mountain): number {
+  const project = mountain.project;
+  if (project.kind !== "delivering") {
+    return Number.POSITIVE_INFINITY;
+  }
+  const rates = slice2LiveSnapshot(mountain).runRates;
+  const need = stillRequired(project.site);
+  let deliver = 0;
+  for (const good of GOOD_IDS) {
+    if (need[good] > 0) {
+      deliver = Math.max(
+        deliver,
+        need[good] / Math.max(rates[cityRunId(good)], RATE_EPS),
+      );
+    }
+  }
+  return Math.max(buildSeconds(project.site, buildRate(mountain)), deliver);
+}
+
+/**
+ * The last assignment weighing, so a step is not re-solved every second. The
+ * key holds what the weighing reads but `mineKey` leaves out — the order's
+ * remaining goods and whether their stockpiles hold anything — so a closed
+ * run that reopens is weighed again. `runPolicy` resets it at each run's
+ * start, so no state crosses a run.
+ */
+let lastAssignment:
+  | {
+      readonly key: string;
+      readonly factors: ReturnType<typeof activeFactors>;
+    }
+  | undefined;
+
+/** Clears the assignment weighing's cache: one run never starts on another's. */
+export function resetAssignmentWeighing(): void {
+  lastAssignment = undefined;
+}
+
+/** Everything the assignment weighing reads that `mineKey` leaves out. */
+export function assignmentKey(
+  mountain: Mountain,
+  habits: FreshHabits,
+  hoardK: number,
+): string {
+  const project = mountain.project;
+  const need =
+    project.kind === "delivering" ? stillRequired(project.site) : undefined;
+  return JSON.stringify([
+    mineKey(mountain, habits, hoardK),
+    need ?? 0,
+    ...(need === undefined
+      ? []
+      : [
+          GOOD_IDS.filter((good) => need[good] > 0 && mountain.stock[good] > 0),
+        ]),
+  ]);
+}
+
+/**
+ * Free transport move from Part 3 (#782): the starved dad dedicates one
+ * vehicle to the run that slows the order most, and only when the live run
+ * rates say it shortens the step. One dedication at a time, released
+ * automatically when the order's run closes, keeps it a few taps rather than
+ * a chore.
+ */
+/** Exported for the lab tests that pin the weighing cache (#782). */
+export function assignPlan(
+  mountain: Mountain,
+  habits: FreshHabits,
+  hoardK: number,
+): Plan {
+  if (habits.assignment !== "starved" || !slice2Part3On()) {
+    return [];
+  }
+  if (assignedVehicleTotal(mountain.assignedRuns) > 0) {
+    return [];
+  }
+  if (unassignedVehicles(mountain) === 0) {
+    return [];
+  }
+  const factors = activeFactors();
+  const key = assignmentKey(mountain, habits, hoardK);
+  if (lastAssignment?.key === key && lastAssignment.factors === factors) {
+    return [];
+  }
+  lastAssignment = { key, factors };
+  const before = nextStepSeconds(mountain);
+  let best: { run: RunId; sooner: number } | undefined;
+  for (const snap of runSnapshots(mountain)) {
+    if (!snap.open || !snap.active || !servesOrder(mountain, snap.id)) {
+      continue;
+    }
+    const sooner = secondsSooner(
+      before,
+      nextStepSeconds(assignRunVehicles(mountain, snap.id, 1)),
+    );
+    if (sooner > SOONER_SHARE && (best === undefined || sooner > best.sooner)) {
+      best = { run: snap.id, sooner };
+    }
+  }
+  return best === undefined
+    ? []
+    : [{ kind: "assignRunVehicle", run: best.run, count: 1 }];
 }
 
 /** Then the stone: the order's crew, its fix, the line's raise, or the hold. */
@@ -1396,11 +1536,13 @@ function mineKey(
     mountain.jobs,
     mountain.makers,
     mountain.fleet,
+    mountain.assignedRuns,
     mountain.cages.assigned,
     mountain.mineLevels.granite?.machines ?? 0,
     mountain.mineLevels.crystal?.machines ?? 0,
     mountain.upgrades,
     mountain.research.done,
+    mountain.research.active?.id ?? "",
     mountain.stockyard,
     mountain.operational,
     project.kind,

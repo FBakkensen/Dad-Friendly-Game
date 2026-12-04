@@ -486,6 +486,43 @@ const REUSABLE: ReadonlySet<string> = new Set([
   "lab",
 ]);
 
+/** One step, with its lane and reuse flag read from the sets above. */
+function step(
+  name: string,
+  command: string,
+  args: readonly string[],
+  tiers: readonly Tier[],
+  after: readonly string[] = [],
+  env: Readonly<Record<string, string>> = {},
+): Step {
+  return {
+    name,
+    command,
+    args,
+    tiers,
+    after,
+    env,
+    lane: HEAVY.has(name) ? "heavy" : "shared",
+    reusable: REUSABLE.has(name),
+  };
+}
+
+/**
+ * The strict strategy lab's step: no NDJSON in CI (#782), since the log is the
+ * Design Workbench's, not the gate's, and Part 3 made it a large multiple of
+ * the run. The lane and reuse flags come from `step`'s sets.
+ */
+function labStep(): Step {
+  return step(
+    "lab",
+    "node",
+    [...LAB, "tools/strategy-lab.ts", "--ci", "--no-log", "--ledger", "check"],
+    ["full"],
+    AFTER_TESTS,
+    { LAB_STRICT: "1" },
+  );
+}
+
 /**
  * Every step either tier can run. `changed` is the code changed since
  * origin/main: the fast tier lints and tests it, and with none only
@@ -512,23 +549,6 @@ export function gateSteps(
   // export, a broken import, a test of one PR against the other's code. The browsers, the
   // emulator, the sims and the lab stay in the full tier, which deploy-hosting runs on main.
   const whole: readonly Tier[] = ["merge", "full"];
-  const step = (
-    name: string,
-    command: string,
-    args: readonly string[],
-    tiers: readonly Tier[],
-    after: readonly string[] = [],
-    env: Readonly<Record<string, string>> = {},
-  ): Step => ({
-    name,
-    command,
-    args,
-    tiers,
-    after,
-    env,
-    lane: HEAVY.has(name) ? "heavy" : "shared",
-    reusable: REUSABLE.has(name),
-  });
   // Heavy lane: nothing else runs beside `sim`, so let Vitest use every core
   // (its default leaves one core idle, which means 1 worker on a 2-core VM).
   const simStep: readonly Step[] = sim
@@ -543,18 +563,7 @@ export function gateSteps(
       ]
     : [];
   // CI ran these on every PR (~18 min). Now only when the lab's code changed.
-  const lab: readonly Step[] = economy
-    ? [
-        step(
-          "lab",
-          "node",
-          [...LAB, "tools/strategy-lab.ts", "--ci", "--ledger", "check"],
-          full,
-          AFTER_TESTS,
-          { LAB_STRICT: "1" },
-        ),
-      ]
-    : [];
+  const lab: readonly Step[] = economy ? [labStep()] : [];
   const onChanges: readonly Step[] =
     changed.length === 0
       ? []

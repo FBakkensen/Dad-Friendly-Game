@@ -22,6 +22,7 @@ export type FreshSpec = {
   readonly hold?: FreshHabits["hold"];
   readonly upgrades?: boolean;
   readonly levels?: FreshHabits["levels"];
+  readonly assignment?: FreshHabits["assignment"];
 };
 
 /** Params for the plain dad's sittings, plus the overrides. */
@@ -53,6 +54,7 @@ export function freshPolicy(spec: FreshSpec): Policy {
       hold: spec.hold ?? "on-value",
       upgrades: spec.upgrades ?? false,
       levels: spec.levels ?? "need",
+      assignment: spec.assignment ?? "even",
     },
   });
 }
