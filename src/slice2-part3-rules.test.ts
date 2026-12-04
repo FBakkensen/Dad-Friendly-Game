@@ -170,13 +170,34 @@ describe("Slice 2 Part 3 switch, Rail Depot, and Trains (#781)", () => {
       });
     });
 
-    it("opens once The Rail Depot is operational, prices in cutStone + glass, and carries 800/s", () => {
+    it("opens at The Rail Depot foundation and stays open at its roof, prices in cutStone + glass, and carries 800/s", () => {
       withFactors(PART_3_FACTORS, () => {
         const beforeDepot = {
           ...createMountain(),
           operational: [...ALL_PART_2_BUILDINGS],
         };
         expect(vehicleOpen(beforeDepot, "train")).toBe(false);
+
+        const ordered = placeOrder({
+          ...beforeDepot,
+          stock: {
+            ...beforeDepot.stock,
+            cutStone: 100_000_000,
+            glass: 100_000_000,
+          },
+        });
+        expect(vehicleOpen(ordered, "train")).toBe(false);
+        const foundation =
+          ordered.project.kind === "delivering"
+            ? {
+                ...ordered,
+                project: {
+                  ...ordered.project,
+                  site: { ...ordered.project.site, step: 1 as const },
+                },
+              }
+            : ordered;
+        expect(vehicleOpen(foundation, "train")).toBe(true);
 
         const ready = withPart3Ready();
         expect(vehicleOpen(ready, "train")).toBe(true);

@@ -163,7 +163,13 @@ export class Expected {
   plan(): readonly Action[] {
     return freshPlan(
       this.session.mountain,
-      { moves: "once", hold: "never", upgrades: false, levels: "need" },
+      {
+        moves: "once",
+        hold: "never",
+        upgrades: false,
+        levels: "need",
+        assignment: "even",
+      },
       0,
     );
   }

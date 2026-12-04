@@ -35,6 +35,7 @@
 ### Task 1: Part 3 in the lab, a report-only Rail Depot day, and the ledger
 
 **Files:**
+
 - Modify: `src/lab/run.ts:69` (`LAB_FACTORS`)
 - Modify: `src/lab/measure.ts:59-63` (`DecisionSample` building days)
 - Modify: `src/lab/sittings.ts:200-210, 304-337` (`BuildingDays`, `withFinish`)
@@ -48,6 +49,7 @@
 - Test: `src/lab/part3-lab.test.ts` (create in Task 2; Task 1's factor test lives there)
 
 **Interfaces:**
+
 - Consumes: `PLAY_FACTORS`, `SLICE_2_PART_3_OFF` from `src/part-switch.ts`; `buildingsInPlay` from `src/city.ts`.
 - Produces: `LAB_FACTORS` with `slice2Part3.off: 0`; `DecisionSample.railDepotDay?: number`; `BuildingDays.railDepot?: number`; measure id `railDepotDays`.
 
@@ -58,7 +60,11 @@ In `src/lab/part3-lab.test.ts`:
 ```ts
 import { describe, expect, it } from "vitest";
 import { withFactors } from "../economy/factors";
-import { SLICE_2_PART_3_OFF, PLAY_FACTORS, slice2Part3On } from "../part-switch";
+import {
+  SLICE_2_PART_3_OFF,
+  PLAY_FACTORS,
+  slice2Part3On,
+} from "../part-switch";
 import { LAB_FACTORS } from "./run";
 
 describe("Slice 2 Part 3 lab (#782)", () => {
@@ -141,6 +147,7 @@ git commit -m "M17-18: play Slice 2 Part 3 in the strategy lab, report the Rail 
 ### Task 2: `casual-assign`, the assignment habit and `assignPlan`
 
 **Files:**
+
 - Modify: `src/lab/policy.ts:49-62, 162-170` (`FreshHabits`, `isFresh`)
 - Modify: `src/lab/plain.ts:12-25, 43-57` (`FreshSpec`, `freshPolicy`)
 - Create: `src/lab/fresh-policies/casual-assign.ts`
@@ -149,6 +156,7 @@ git commit -m "M17-18: play Slice 2 Part 3 in the strategy lab, report the Rail 
 - Test: `src/lab/part3-lab.test.ts`
 
 **Interfaces:**
+
 - Consumes: `assignRunVehicles`, `unassignedVehicles`, `assignedVehicleTotal`, `runSnapshots`, `slice2Part3On`; `buildingSeconds`, `secondsSooner` from `./fresh-kit`; `SOONER_SHARE` from `./targets`; `stillRequired` from `../city`.
 - Produces: `FreshHabits.assignment: "even" | "starved"` (default `"even"`); policy id `casual-assign`; `assignPlan(mountain, habits): Plan` (internal to `fresh-dad.ts`).
 
@@ -204,7 +212,10 @@ export default freshPolicy({
   id: "casual-assign",
   label: "Casual, dedicates a vehicle to the order's slowest run",
   kind: "casual",
-  params: { sessionsPerDay: CASUAL_SESSIONS, minutesPerSession: CASUAL_MINUTES },
+  params: {
+    sessionsPerDay: CASUAL_SESSIONS,
+    minutesPerSession: CASUAL_MINUTES,
+  },
   assignment: "starved",
 });
 ```
@@ -301,6 +312,7 @@ git commit -m "M17-18: add the starved-run assignment habit and casual-assign pl
 ### Task 3: The chore measure (`assignMoves`)
 
 **Files:**
+
 - Modify: `src/lab/sittings.ts` (`SittingEvent.assignTaps?`, `Observation`, `Current`, `played`, `close`, `observe`)
 - Modify: `src/lab/fresh-view.ts` (`assignTaps(before, after)`)
 - Modify: `src/lab/tournament.ts:280-300` (feed the counter)
@@ -309,6 +321,7 @@ git commit -m "M17-18: add the starved-run assignment habit and casual-assign pl
 - Test: `src/lab/sittings.test.ts`, `src/lab/fresh-view.test.ts`
 
 **Interfaces:**
+
 - Consumes: `assignedRuns`, `RUN_ORDER` from `src/transport.ts`.
 - Produces: `SittingEvent.assignTaps?: number`; `assignTaps(before, after): number | undefined`; measure id `assignMoves`.
 
@@ -319,7 +332,10 @@ In `src/lab/fresh-view.test.ts`:
 ```ts
 it("counts taps that set the transport assignments", () => {
   const before = createMountain();
-  const after = { ...before, assignedRuns: { stockToCity: undefined, "stockToCity:parts": 1 } };
+  const after = {
+    ...before,
+    assignedRuns: { stockToCity: undefined, "stockToCity:parts": 1 },
+  };
   expect(assignTaps(before, after)).toBe(1);
   const back = { ...after, assignedRuns: {} };
   expect(assignTaps(after, back)).toBe(1);
@@ -386,10 +402,12 @@ git commit -m "M17-18: measure the taps that set transport assignments"
 ### Task 4: Run the lab, prove assignment pays, and tune Rail Depot & Trains
 
 **Files:**
+
 - Modify (only if the evidence says so): `src/city.ts:134-159` (Rail Depot steps), `src/transport.ts:168-180, 252-280` (Train price/growth/carries), `src/lab/fresh-dad.ts` (weighing path)
 - Evidence: `reports/strategy-lab.md`, `reports/strategy-lab.json`, `reports/lab-log/*.ndjson` (gitignored; quote the numbers in the commit/PR body)
 
 **Interfaces:**
+
 - Consumes: everything from Tasks 1–3.
 - Produces: final Rail Depot/Train numbers (agent rulings) and the recorded comparison `casual-2x10` (even) vs `casual-assign` (starved).
 
@@ -413,6 +431,7 @@ Expected: trains are bought by at least the non-mover types that reach the Rail 
 - [ ] **Step 4: Tune the Rail Depot and Trains within the levers**
 
 Use `npm run lab:compare -- --base <before-dir> --head reports` between runs. Rulings to decide and record:
+
 - Rail Depot step costs (`src/city.ts`): the final building should be a real arc, not a wall — compare its finish day with The Research Lab's.
 - Train `firstCost` (cutStone + glass), `growth`, `carries` (`src/transport.ts`): trains should pay back at their era, and a `2×` truck capacity target is the starting point.
 
@@ -447,6 +466,7 @@ The commit body lists the before/after numbers and each ruling.
 ### Task 5: The pacing ledger, docs, and the full gate
 
 **Files:**
+
 - Modify: `docs/pacing-ledger.md` (via `npm run lab:ledger`)
 - Modify: `docs/ARCHITECTURE.md` (the lab section: `LAB_FACTORS` one part ahead, `casual-assign`, `railDepotDays`/`assignMoves`)
 - Modify: `docs/DESIGN.md` only if Task 4 changed the documented Part 3 numbers
@@ -454,6 +474,7 @@ The commit body lists the before/after numbers and each ruling.
 - Test: `tools/strategy-lab.sim.test.ts`, `src/lab/part3-lab.test.ts`
 
 **Interfaces:**
+
 - Consumes: the final numbers from Task 4.
 - Produces: a committed ledger and docs that match the lab.
 

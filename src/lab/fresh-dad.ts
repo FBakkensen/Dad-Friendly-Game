@@ -124,6 +124,7 @@ import {
   PLANS_A_SECOND,
   RAISE_STEPS,
   RESTORE_STEPS,
+  RUN_RATE_EPS,
   SOONER_SHARE,
   STARVED_SHARE,
   WEIGH_AGAIN_CALLS,
@@ -1000,8 +1001,6 @@ function servesOrder(mountain: Mountain, run: RunId): boolean {
  * per-run rates (so a dedicated vehicle shows up) rather than the even split
  * `buildingSeconds` assumes.
  */
-const RUN_RATE_EPS = 1e-9;
-
 function nextStepSeconds(mountain: Mountain): number {
   const project = mountain.project;
   if (project.kind !== "delivering") {
@@ -1018,10 +1017,7 @@ function nextStepSeconds(mountain: Mountain): number {
       );
     }
   }
-  return Math.max(
-    buildSeconds(project.site, buildRate(mountain)),
-    deliver,
-  );
+  return Math.max(buildSeconds(project.site, buildRate(mountain)), deliver);
 }
 
 /** The last assignment weighing, so a build-limited step is not re-solved every second. */
