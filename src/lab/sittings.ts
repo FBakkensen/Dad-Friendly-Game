@@ -304,6 +304,7 @@ export function isSampleSecond(second: number): boolean {
 type BuildingDays = {
   readonly foundryDay?: number | undefined;
   readonly researchLabDay?: number | undefined;
+  readonly railDepotDay?: number | undefined;
 };
 
 /** Stamps the finish day and building roof days onto every sample when present. */
@@ -316,6 +317,7 @@ export function withFinish(
     finishDay?: number;
     foundryDay?: number;
     researchLabDay?: number;
+    railDepotDay?: number;
   } = {
     ...(finishDay === undefined ? {} : { finishDay }),
     ...(buildings?.foundryDay === undefined
@@ -324,6 +326,9 @@ export function withFinish(
     ...(buildings?.researchLabDay === undefined
       ? {}
       : { researchLabDay: buildings.researchLabDay }),
+    ...(buildings?.railDepotDay === undefined
+      ? {}
+      : { railDepotDay: buildings.railDepotDay }),
   };
   if (Object.keys(stamp).length === 0) {
     return samples;

@@ -12,6 +12,7 @@ import { longestDeadHours } from "./stretch";
 import regretMeasure from "./measures/regret";
 import { regret } from "./measures/regret";
 import researchLabDays from "./measures/researchLabDays";
+import railDepotDays from "./measures/railDepotDays";
 import singleShare, { singleShareOf } from "./measures/singleShare";
 import { neverBest } from "./measures/typeEverBest";
 import { discover } from "./registry";
@@ -31,6 +32,7 @@ function decision(
     readonly finishDay?: number;
     readonly foundryDay?: number;
     readonly researchLabDay?: number;
+    readonly railDepotDay?: number;
     readonly valueLive?: number;
     readonly valueAffordable?: number;
     readonly stretchLive?: number;
@@ -84,6 +86,9 @@ function decision(
     ...(over.researchLabDay === undefined
       ? {}
       : { researchLabDay: over.researchLabDay }),
+    ...(over.railDepotDay === undefined
+      ? {}
+      : { railDepotDay: over.railDepotDay }),
   };
 }
 
@@ -114,6 +119,7 @@ describe("measures", () => {
       "narrowShare",
       "nightFull",
       "nightFullAt",
+      "railDepotDays",
       "regret",
       "researchLabDays",
       "revealNeverUsed",
@@ -339,6 +345,11 @@ describe("measures", () => {
     );
     expect(researchLabDays.aggregate([decision()])).toBeNaN();
     expect(researchLabDays.aggregate([])).toBeNaN();
+    expect(railDepotDays.aggregate([decision({ railDepotDay: 24.5 })])).toBe(
+      24.5,
+    );
+    expect(railDepotDays.aggregate([decision()])).toBeNaN();
+    expect(railDepotDays.aggregate([])).toBeNaN();
   });
 
   it("filters samples for an after-hour scope and a source that has started", () => {

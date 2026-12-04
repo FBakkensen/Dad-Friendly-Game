@@ -345,6 +345,7 @@ export function samplePolicy(
     samples: withFinish(samples, run.finishDay, {
       foundryDay: entry.buildings.foundry,
       researchLabDay: entry.buildings.researchLab,
+      railDepotDay: entry.buildings.railDepot,
     }),
     ledger: entry,
     log: runLog.finish(),
