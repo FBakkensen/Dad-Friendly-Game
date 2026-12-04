@@ -3,7 +3,7 @@ import { placeOrder } from "../city";
 import { applyAction, type Action } from "../economy/actions";
 import { withFactors } from "../economy/factors";
 import { createMountain, type Mountain } from "../mountain";
-import { PLAY_FACTORS, SLICE_2_PART_2_OFF } from "../part-switch";
+import { PLAY_FACTORS, SLICE_2_PART_2_OFF, SLICE_2_PART_3_OFF } from "../part-switch";
 import { RESEARCH_IDS, researchPrice, startResearch } from "../research";
 import { slice2OrderRates, slice2SteadyIncome } from "../slice2-flow";
 import { EMPTY_STOCK, priceAmount } from "../stock";
@@ -17,10 +17,14 @@ const habits = (levels: LevelHabit): FreshHabits => ({
   hold: "on-value",
   upgrades: false,
   levels,
+  assignment: "even",
 });
 
+/** Part 2 ends at The Research Lab, so these tests pin Slice 2 Part 3 off (#782). */
+const PART2_FACTORS = { ...LAB_FACTORS, [SLICE_2_PART_3_OFF]: 1 };
+
 function part2<T>(body: () => T): T {
-  return withFactors(LAB_FACTORS, body);
+  return withFactors(PART2_FACTORS, body);
 }
 
 function applyPlan(mountain: Mountain, plan: readonly Action[]): Mountain {

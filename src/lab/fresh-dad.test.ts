@@ -28,6 +28,7 @@ const ONCE: FreshHabits = {
   hold: "on-value",
   upgrades: false,
   levels: "need",
+  assignment: "even",
 };
 const MOVER: FreshHabits = { ...ONCE, moves: "idle" };
 const NO_HOLD: FreshHabits = { ...ONCE, hold: "never" };

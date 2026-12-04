@@ -14,6 +14,7 @@ const habits = (levelHabit: LevelHabit): FreshHabits => ({
   hold: "on-value",
   upgrades: false,
   levels: levelHabit,
+  assignment: "even",
 });
 
 const BOTH_UP: Mountain["operational"] = ["lightTower", "warehouse"];

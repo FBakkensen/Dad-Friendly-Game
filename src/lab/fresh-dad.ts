@@ -1,5 +1,5 @@
 import { activeFactors } from "../economy/factors";
-import { buildRate, onSiteTotal } from "../building-site";
+import { buildRate, buildSeconds, onSiteTotal } from "../building-site";
 import {
   buildingById,
   nextBuilding,
@@ -36,8 +36,9 @@ import {
   undergroundPitheadChains,
 } from "../mine-piles";
 import type { Mountain } from "../mountain";
-import { slice2Part1On } from "../part-switch";
+import { slice2Part1On, slice2Part3On } from "../part-switch";
 import { chainFlows } from "../piles";
+import { slice2LiveSnapshot } from "../slice2-flow";
 import { effectiveRates } from "../rates";
 import {
   RESEARCH_IDS,
@@ -45,9 +46,11 @@ import {
   researchOpen,
   researchPrice,
   researchReady,
+  researchStillRequired,
   type ResearchId,
 } from "../research";
 import type { GoodId, Price } from "../stock";
+import { GOOD_IDS } from "../stock";
 import {
   MAX_STOCKYARD_LEVEL,
   activeStockpileGoods,
@@ -57,13 +60,19 @@ import {
 } from "../stockyard";
 import { TIERS, machineStaff, tierInPlay, type Tier } from "../tiers";
 import {
+  assignRunVehicles,
+  assignedVehicleTotal,
+  cityRunId,
   fleetRate,
   fleetSize,
   orderLimit,
   orderNumbers,
+  runSnapshots,
+  unassignedVehicles,
   vehiclePrice,
   VEHICLE_IDS,
   vehicleOpen,
+  type RunId,
   type VehicleId,
 } from "../transport";
 import {
@@ -960,11 +969,113 @@ function settlePlan(
   if (levels.length > 0) {
     return levels;
   }
+  const assigned = assignPlan(mountain, habits, hoardK);
+  if (assigned.length > 0) {
+    return assigned;
+  }
   const moved =
     habits.moves === "idle"
       ? moverPlan(mountain, habits)
       : rebalance(mountain, habits);
   return moved.length > 0 ? moved : yardPlan(mountain, false, hoardK);
+}
+
+/** True when `run` carries a good the active order or research still needs. */
+function servesOrder(mountain: Mountain, run: RunId): boolean {
+  const project = mountain.project;
+  if (project.kind === "delivering" && run.startsWith("stockToCity:")) {
+    const good = run.slice("stockToCity:".length) as GoodId;
+    return stillRequired(project.site)[good] > 0;
+  }
+  const research = mountain.research.active;
+  if (research !== undefined && run.startsWith("stockToResearch:")) {
+    const good = run.slice("stockToResearch:".length) as GoodId;
+    return researchStillRequired(research)[good] > 0;
+  }
+  return false;
+}
+
+/**
+ * Seconds until the step in hand is delivered and built, from the live
+ * per-run rates (so a dedicated vehicle shows up) rather than the even split
+ * `buildingSeconds` assumes.
+ */
+const RUN_RATE_EPS = 1e-9;
+
+function nextStepSeconds(mountain: Mountain): number {
+  const project = mountain.project;
+  if (project.kind !== "delivering") {
+    return Number.POSITIVE_INFINITY;
+  }
+  const rates = slice2LiveSnapshot(mountain).runRates;
+  const need = stillRequired(project.site);
+  let deliver = 0;
+  for (const good of GOOD_IDS) {
+    if (need[good] > 0) {
+      deliver = Math.max(
+        deliver,
+        need[good] / Math.max(rates[cityRunId(good)], RUN_RATE_EPS),
+      );
+    }
+  }
+  return Math.max(
+    buildSeconds(project.site, buildRate(mountain)),
+    deliver,
+  );
+}
+
+/** The last assignment weighing, so a build-limited step is not re-solved every second. */
+let lastAssignment:
+  | {
+      readonly key: string;
+      readonly factors: ReturnType<typeof activeFactors>;
+    }
+  | undefined;
+
+/**
+ * Free transport move from Part 3 (#782): the starved dad dedicates one
+ * vehicle to the run that slows the order most, and only when the live run
+ * rates say it shortens the step. One dedication at a time, released
+ * automatically when the order's run closes, keeps it a few taps rather than
+ * a chore.
+ */
+function assignPlan(
+  mountain: Mountain,
+  habits: FreshHabits,
+  hoardK: number,
+): Plan {
+  if (habits.assignment !== "starved" || !slice2Part3On()) {
+    return [];
+  }
+  if (assignedVehicleTotal(mountain.assignedRuns) > 0) {
+    return [];
+  }
+  if (unassignedVehicles(mountain) === 0) {
+    return [];
+  }
+  const factors = activeFactors();
+  const key = mineKey(mountain, habits, hoardK);
+  if (lastAssignment?.key === key && lastAssignment.factors === factors) {
+    return [];
+  }
+  lastAssignment = { key, factors };
+  const before = nextStepSeconds(mountain);
+  let best: { run: RunId; sooner: number } | undefined;
+  for (const snap of runSnapshots(mountain)) {
+    if (!snap.open || !snap.active || !servesOrder(mountain, snap.id)) {
+      continue;
+    }
+    const sooner = secondsSooner(
+      before,
+      nextStepSeconds(assignRunVehicles(mountain, snap.id, 1)),
+    );
+    if (sooner > SOONER_SHARE && (best === undefined || sooner > best.sooner)) {
+      best = { run: snap.id, sooner };
+    }
+  }
+  return best === undefined
+    ? []
+    : [{ kind: "assignRunVehicle", run: best.run, count: 1 }];
 }
 
 /** Then the stone: the order's crew, its fix, the line's raise, or the hold. */
@@ -1396,11 +1507,13 @@ function mineKey(
     mountain.jobs,
     mountain.makers,
     mountain.fleet,
+    mountain.assignedRuns,
     mountain.cages.assigned,
     mountain.mineLevels.granite?.machines ?? 0,
     mountain.mineLevels.crystal?.machines ?? 0,
     mountain.upgrades,
     mountain.research.done,
+    mountain.research.active?.id ?? "",
     mountain.stockyard,
     mountain.operational,
     project.kind,
