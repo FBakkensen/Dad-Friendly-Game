@@ -243,6 +243,16 @@ export function fieldEntry(event: MoveEvent): Omit<FieldEvent, "at"> {
       return { code: "research.cancel", data: { id: event.id } };
     case "researchInstalled":
       return { code: "research.install", data: { id: event.id } };
+    case "runAssigned":
+      return {
+        code: "transport.assign",
+        data: { id: event.run, count: event.count },
+      };
+    case "runUnassigned":
+      return {
+        code: "transport.unassign",
+        data: { id: event.run, count: event.count },
+      };
     /* v8 ignore next 3 -- exhaustiveness guard, unreachable */
     default: {
       const unexpected: never = event;

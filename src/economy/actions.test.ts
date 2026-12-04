@@ -9,6 +9,7 @@ import {
   PART_TWO_OFF,
   SLICE_2_PART_1_OFF,
   SLICE_2_PART_2_OFF,
+  SLICE_2_PART_3_OFF,
 } from "../part-switch";
 import { researchPrice } from "../research";
 import { NO_GRANITE_PILES, NO_LEVEL_MACHINES } from "../mine-levels";
@@ -103,6 +104,16 @@ const FIXTURES = {
   startResearch: { kind: "startResearch", id: "ironRails" },
   cancelResearch: { kind: "cancelResearch" },
   installResearch: { kind: "installResearch" },
+  assignRunVehicle: {
+    kind: "assignRunVehicle",
+    run: "pitToStockyardStones",
+    count: 1,
+  },
+  unassignRunVehicle: {
+    kind: "unassignRunVehicle",
+    run: "pitToStockyardStones",
+    count: 1,
+  },
 } as const satisfies {
   [K in Action["kind"]]: Extract<Action, { kind: K }>;
 };
@@ -172,9 +183,12 @@ function direct(mountain: Mountain, action: Action, now: number): Mountain {
     case "startResearch":
     case "cancelResearch":
     case "installResearch":
+    case "assignRunVehicle":
+    case "unassignRunVehicle":
       // Their own suites prove these moves (#654, #689, #666, #673,
-      // #724, #771: src/fresh-orders.test.ts, src/workforce.test.ts,
-      // src/part-two.test.ts, src/part-three-moves.test.ts, src/slice2-part2-rules.test.ts).
+      // #724, #771, #781: src/fresh-orders.test.ts, src/workforce.test.ts,
+      // src/part-two.test.ts, src/part-three-moves.test.ts,
+      // src/slice2-part2-rules.test.ts, src/slice2-part3-rules.test.ts).
       return applyAction(mountain, action, now);
     default: {
       const unexpected: never = action;
@@ -505,11 +519,14 @@ describe("listActions", () => {
         [PART_THREE_OFF]: 0,
         [SLICE_2_PART_1_OFF]: 0,
         [SLICE_2_PART_2_OFF]: 0,
+        [SLICE_2_PART_3_OFF]: 0,
       },
       () => {
         const labUp: Mountain = {
           ...createMountain(),
           operational: ["lightTower", "warehouse", "foundry", "researchLab"],
+          fleet: { horseWagon: 2, truck: 0, train: 0 },
+          assignedRuns: { pitToStockyardStones: 1 },
         };
         const ironPrice = researchPrice("ironRails");
         const readyLab: Mountain = {

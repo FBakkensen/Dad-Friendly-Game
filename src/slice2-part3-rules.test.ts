@@ -10,7 +10,14 @@ import {
   receive,
 } from "./city";
 import { roadVehicles } from "./city-scene";
+import {
+  actionPrice,
+  applyMove,
+  listActions,
+  valueOf,
+} from "./economy/actions";
 import { withFactors } from "./economy/factors";
+import { fieldEntry } from "./field-log";
 import { makerInputRoom, MAKER_IDS } from "./makers";
 import { openLevels } from "./mine-levels";
 import { accrue, createMountain, type Mountain } from "./mountain";
@@ -1153,6 +1160,196 @@ describe("Slice 2 Part 3 switch, Rail Depot, and Trains (#781)", () => {
         expect(freed.stock).toEqual(locked.stock);
         const resumed = accrue({ mountain: freed, from: 0, to: 1_000, pay: 1, live: true });
         expect(resumed.mountain.stock.stones).toBeGreaterThan(0);
+      });
+    });
+  });
+
+  describe("Economy actions (assignRunVehicle / unassignRunVehicle / Train) & field log", () => {
+    it("hides Part 3 actions in live play while still allowing unassignRunVehicle (no lock)", () => {
+      const m = withPart3Ready({
+        fleet: { horseWagon: 2, truck: 1, train: 0 },
+        makers: { ...createMountain().makers, kiln: 1 },
+        assignedRuns: { pitTopsoilToKilns: 1 },
+      });
+      withFactors(PLAY_FACTORS, () => {
+        const actions = listActions(m, 0);
+        expect(
+          actions.some(
+            (a) =>
+              a.kind === "assignRunVehicle" ||
+              a.kind === "unassignRunVehicle" ||
+              (a.kind === "buyVehicle" && a.id === "train"),
+          ),
+        ).toBe(false);
+
+        const refused = applyMove(
+          m,
+          { kind: "assignRunVehicle", run: "pitToStockyardStones", count: 1 },
+          0,
+        );
+        expect(refused.kind).toBe("refused");
+
+        const freed = applyMove(
+          m,
+          { kind: "unassignRunVehicle", run: "pitTopsoilToKilns", count: 1 },
+          0,
+        );
+        expect(freed.kind).toBe("applied");
+        if (freed.kind === "applied") {
+          expect(freed.mountain.assignedRuns).toEqual({});
+          expect(freed.events).toEqual([
+            { kind: "runUnassigned", run: "pitTopsoilToKilns", count: 0 },
+          ]);
+          expect(fieldEntry(freed.events[0]!)).toEqual({
+            code: "transport.unassign",
+            data: { id: "pitTopsoilToKilns", count: 0 },
+          });
+        }
+      });
+    });
+
+    it("lists, applies, prices, values, and logs assignRunVehicle / unassignRunVehicle and buyVehicle(train) when Part 3 is on", () => {
+      withFactors(PART_3_FACTORS, () => {
+        const m = withPart3Ready({
+          owned: {
+            ...createMountain().owned,
+            helper: 40,
+            cart: 4,
+            drill: 4,
+            hoist: 4,
+          },
+          cages: {
+            assigned: { topsoil: 2, granite: 2, crystal: 0 },
+            trips: {},
+          },
+          mineLevels: {
+            granite: {
+              machines: { cart: 2, drill: 2, borer: 0, train: 0 },
+              piles: { face: 0, shaft: 0, saw: 0 },
+            },
+          },
+          makers: { ...createMountain().makers, kiln: 2, saw: 2 },
+          fleet: { horseWagon: 2, truck: 1, train: 0 },
+          jobs: {
+            ...createMountain().jobs,
+            drilling: 4,
+            haulage: 4,
+            graniteDrilling: 4,
+            graniteHaulage: 4,
+            hoisting: 4,
+            kilns: 2,
+            saws: 2,
+            driving: 3,
+          },
+          stock: {
+            ...createMountain().stock,
+            stones: 5_000_000,
+            cutStone: 5_000_000,
+            glass: 2_000_000,
+          },
+          assignedRuns: { pitTopsoilToKilns: 1 },
+        });
+
+        const actions = listActions(m, 0);
+        const assignMoves = actions.filter(
+          (a) => a.kind === "assignRunVehicle",
+        );
+        const unassignMoves = actions.filter(
+          (a) => a.kind === "unassignRunVehicle",
+        );
+        expect(assignMoves).toEqual([
+          { kind: "assignRunVehicle", run: "pitToStockyardStones", count: 1 },
+          { kind: "assignRunVehicle", run: "pitTopsoilToKilns", count: 1 },
+          { kind: "assignRunVehicle", run: "pitGraniteToSaws", count: 1 },
+        ]);
+        expect(unassignMoves).toEqual([
+          { kind: "unassignRunVehicle", run: "pitTopsoilToKilns", count: 1 },
+        ]);
+
+        const assignAct = {
+          kind: "assignRunVehicle" as const,
+          run: "pitToStockyardStones" as const,
+          count: 1,
+        };
+        const unassignAct = {
+          kind: "unassignRunVehicle" as const,
+          run: "pitTopsoilToKilns" as const,
+          count: 1,
+        };
+        expect(actionPrice(m, assignAct)).toEqual([]);
+        expect(actionPrice(m, unassignAct)).toEqual([]);
+        const liveCtx = { liveSeconds: 1, awaySeconds: 0 };
+        expect(valueOf(m, assignAct, 3600, liveCtx, 0)).toEqual({
+          gainPerSec: 0,
+          cost: 0,
+          paybackSec: Infinity,
+        });
+        expect(valueOf(m, unassignAct, 3600, liveCtx, 0)).toEqual({
+          gainPerSec: 0,
+          cost: 0,
+          paybackSec: Infinity,
+        });
+
+        const applied = applyMove(m, assignAct, 0);
+        expect(applied.kind).toBe("applied");
+        if (applied.kind === "applied") {
+          expect(applied.spent).toEqual({
+            stones: 0,
+            brick: 0,
+            cutStone: 0,
+            glass: 0,
+            parts: 0,
+          });
+          expect(applied.gained).toEqual({
+            stones: 0,
+            brick: 0,
+            cutStone: 0,
+            glass: 0,
+            parts: 0,
+          });
+          expect(applied.events).toEqual([
+            { kind: "runAssigned", run: "pitToStockyardStones", count: 1 },
+          ]);
+          expect(fieldEntry(applied.events[0]!)).toEqual({
+            code: "transport.assign",
+            data: { id: "pitToStockyardStones", count: 1 },
+          });
+        }
+
+        // Train buy action listed, 2-good price, finite payback when transport bottlenecks
+        // with both cutStone and glass in steady production.
+        const buyTrain = { kind: "buyVehicle" as const, id: "train" as const };
+        expect(actions).toContainEqual(buyTrain);
+        expect(actionPrice(m, buyTrain)).toEqual([
+          { good: "cutStone", amount: 2_000_000 },
+          { good: "glass", amount: 500_000 },
+        ]);
+        const withGlassLine: Mountain = {
+          ...m,
+          owned: { ...m.owned, helper: 60, hoist: 6 },
+          cages: {
+            assigned: { topsoil: 2, granite: 2, crystal: 2 },
+            trips: {},
+          },
+          mineLevels: {
+            ...m.mineLevels,
+            crystal: {
+              machines: { cart: 2, drill: 2, borer: 0, train: 0 },
+              piles: { face: 0, shaft: 0, saw: 0 },
+            },
+          },
+          makers: { ...m.makers, glassworks: 2 },
+          jobs: {
+            ...m.jobs,
+            hoisting: 6,
+            crystalDrilling: 4,
+            crystalHaulage: 4,
+            glassworks: 2,
+          },
+        };
+        const trainVal = valueOf(withGlassLine, buyTrain, 3600, liveCtx, 0);
+        expect(Number.isFinite(trainVal.paybackSec)).toBe(true);
+        expect(trainVal.gainPerSec).toBeGreaterThan(0);
       });
     });
   });

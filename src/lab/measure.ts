@@ -126,6 +126,8 @@ const MOVE_KIND_ORDER = {
   startResearch: true,
   cancelResearch: true,
   installResearch: true,
+  assignRunVehicle: true,
+  unassignRunVehicle: true,
 } as const satisfies Record<Action["kind"], true>;
 
 export const MOVE_KINDS = Object.keys(

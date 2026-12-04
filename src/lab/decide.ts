@@ -58,6 +58,8 @@ export function sticker(mountain: Mountain, action: Action): number {
     case "startResearch":
     case "cancelResearch":
     case "installResearch":
+    case "assignRunVehicle":
+    case "unassignRunVehicle":
       return 0;
   }
 }
