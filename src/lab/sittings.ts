@@ -39,6 +39,8 @@ export type SittingEvent = {
   readonly workerTaps?: number;
   /** With the Granite open (#675): taps that set the share between the levels. */
   readonly shareTaps?: number;
+  /** With Slice 2 Part 3 on (#782): taps that set the transport assignments. */
+  readonly assignTaps?: number;
   /** From part 3 (#675): the cages played against the rates, at the open (`cageGap`). */
   readonly cageGap?: number;
 };
@@ -58,6 +60,8 @@ type Observation = {
   readonly workerTaps?: number | undefined;
   /** With the Granite open: taps that set the share between the levels since the last observation. */
   readonly shareTaps?: number | undefined;
+  /** With Slice 2 Part 3 on: taps that set the transport assignments since the last observation. */
+  readonly assignTaps?: number | undefined;
   /** Asked with `open`; undefined before part 3. */
   readonly cageGap?: () => number | undefined;
 };
@@ -74,6 +78,8 @@ type Current = {
   workerTaps: number | undefined;
   /** Undefined while the Granite is shut. */
   shareTaps: number | undefined;
+  /** Undefined while Slice 2 Part 3 is off. */
+  assignTaps: number | undefined;
   readonly cageGap: number | undefined;
   owned: number;
   tiers: readonly number[];
@@ -114,6 +120,9 @@ function played(current: Current, observation: Observation): void {
   if (observation.shareTaps !== undefined) {
     current.shareTaps = (current.shareTaps ?? 0) + observation.shareTaps;
   }
+  if (observation.assignTaps !== undefined) {
+    current.assignTaps = (current.assignTaps ?? 0) + observation.assignTaps;
+  }
   current.otherBuys += Math.max(0, rise - tierRise);
   current.owned = observation.owned;
   current.tiers = observation.tiers;
@@ -153,6 +162,9 @@ export function createSittingLog(): SittingLog {
       ...(closing.shareTaps === undefined
         ? {}
         : { shareTaps: closing.shareTaps }),
+      ...(closing.assignTaps === undefined
+        ? {}
+        : { assignTaps: closing.assignTaps }),
       ...(closing.cageGap === undefined ? {} : { cageGap: closing.cageGap }),
     };
     return [event];
@@ -178,6 +190,7 @@ export function createSittingLog(): SittingLog {
           zeroGainBuys: undefined,
           workerTaps: undefined,
           shareTaps: undefined,
+          assignTaps: undefined,
           cageGap: observation.cageGap?.(),
           owned: observation.owned,
           tiers: observation.tiers,

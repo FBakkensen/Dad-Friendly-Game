@@ -36,7 +36,7 @@ import { DEEPER_LEVEL_IDS } from "../mine-levels";
 import type { Mountain } from "../mountain";
 import { TIERS, owned } from "../tiers";
 import { narrowAt, zeroGainBuysBetween } from "./line-view";
-import { cageGap, freshView, shareTaps, workerTaps } from "./fresh-view";
+import { assignTaps, cageGap, freshView, shareTaps, workerTaps } from "./fresh-view";
 import { nightRecord, type NightRecord } from "./nights";
 import type { World } from "./world";
 import { runPolicy } from "./run";
@@ -287,6 +287,10 @@ export function samplePolicy(
             before === undefined
               ? undefined
               : shareTaps(before, world.mountain),
+          assignTaps:
+            before === undefined
+              ? undefined
+              : assignTaps(before, world.mountain),
           cageGap: () => cageGap(world.mountain),
         }),
       );
