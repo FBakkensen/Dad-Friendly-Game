@@ -11,6 +11,7 @@ import {
   addedStock,
   priceAmount,
   stonesPrice,
+  type GoodId,
   type Price,
   type Stock,
 } from "./stock";
@@ -307,6 +308,43 @@ export function stepDone(site: Site): boolean {
   return GOOD_IDS.every((good) => left[good] === 0);
 }
 
+const CITY_RUN_PREFIX = "stockToCity:";
+
+/** Clears closed `stockToCity:*` dedicated vehicle slots when a good, step, or building completes (spec rule 2.5). */
+function pruneCityAssignedRuns(
+  assignedRuns: Mountain["assignedRuns"],
+  keepGood: (good: GoodId) => boolean,
+): Mountain["assignedRuns"] {
+  let drop = false;
+  for (const [key, count] of Object.entries(assignedRuns)) {
+    if (
+      key.startsWith(CITY_RUN_PREFIX) &&
+      count > 0 &&
+      !keepGood(key.slice(CITY_RUN_PREFIX.length) as GoodId)
+    ) {
+      drop = true;
+      break;
+    }
+  }
+  if (!drop) {
+    return assignedRuns;
+  }
+  const next: Record<string, number> = {};
+  for (const [key, count] of Object.entries(assignedRuns)) {
+    if (count <= 0) {
+      continue;
+    }
+    if (
+      key.startsWith(CITY_RUN_PREFIX) &&
+      !keepGood(key.slice(CITY_RUN_PREFIX.length) as GoodId)
+    ) {
+      continue;
+    }
+    next[key] = count;
+  }
+  return next;
+}
+
 /**
  * Goods that transport brought to the site in hand (rule 7.8: they stay).
  * They wait on the building site until the builders build them in.
@@ -321,7 +359,16 @@ export function receive(mountain: Mountain, goods: Partial<Stock>): Mountain {
     arrived: addedStock(project.site.arrived, goods),
     onSite: addedStock(project.site.onSite, goods),
   };
-  return { ...mountain, project: { kind: "delivering", site } };
+  const need = stillRequired(site);
+  const assignedRuns = pruneCityAssignedRuns(
+    mountain.assignedRuns,
+    (good) => need[good] > 0,
+  );
+  return {
+    ...mountain,
+    project: { kind: "delivering", site },
+    assignedRuns,
+  };
 }
 
 /**
@@ -348,12 +395,21 @@ export function buildIn(mountain: Mountain, goods: Partial<Stock>): Mountain {
   }
   const next = siteAfter(site);
   if (next !== undefined) {
-    return { ...mountain, project: { kind: project.kind, site: next } };
+    const nextNeed = stillRequired(next);
+    return {
+      ...mountain,
+      project: { kind: project.kind, site: next },
+      assignedRuns: pruneCityAssignedRuns(
+        mountain.assignedRuns,
+        (good) => nextNeed[good] > 0,
+      ),
+    };
   }
   return {
     ...mountain,
     project: NO_PROJECT,
     operational: [...mountain.operational, site.building],
+    assignedRuns: pruneCityAssignedRuns(mountain.assignedRuns, () => false),
   };
 }
 

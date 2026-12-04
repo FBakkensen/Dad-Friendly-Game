@@ -224,27 +224,47 @@ export function researchAvailable(mountain: Mountain, id: ResearchId): boolean {
   );
 }
 
-/** Clears closed `stockToResearch:*` dedicated vehicle slots when research ends (spec rule 2.5). */
-function clearResearchAssignedRuns(
+const RESEARCH_RUN_PREFIX = "stockToResearch:";
+
+/** Clears closed `stockToResearch:*` dedicated vehicle slots when a good or research ends (spec rule 2.5). */
+function pruneResearchAssignedRuns(
   assignedRuns: Mountain["assignedRuns"],
+  keepGood: (good: GoodId) => boolean,
 ): Mountain["assignedRuns"] {
-  let hasResearchRun = false;
-  for (const key of Object.keys(assignedRuns)) {
-    if (key.startsWith("stockToResearch:")) {
-      hasResearchRun = true;
+  let drop = false;
+  for (const [key, count] of Object.entries(assignedRuns)) {
+    if (
+      key.startsWith(RESEARCH_RUN_PREFIX) &&
+      count > 0 &&
+      !keepGood(key.slice(RESEARCH_RUN_PREFIX.length) as GoodId)
+    ) {
+      drop = true;
       break;
     }
   }
-  if (!hasResearchRun) {
+  if (!drop) {
     return assignedRuns;
   }
   const next: Record<string, number> = {};
   for (const [key, count] of Object.entries(assignedRuns)) {
-    if (!key.startsWith("stockToResearch:") && count > 0) {
-      next[key] = count;
+    if (count <= 0) {
+      continue;
     }
+    if (
+      key.startsWith(RESEARCH_RUN_PREFIX) &&
+      !keepGood(key.slice(RESEARCH_RUN_PREFIX.length) as GoodId)
+    ) {
+      continue;
+    }
+    next[key] = count;
   }
   return next;
+}
+
+function clearResearchAssignedRuns(
+  assignedRuns: Mountain["assignedRuns"],
+): Mountain["assignedRuns"] {
+  return pruneResearchAssignedRuns(assignedRuns, () => false);
 }
 
 /**
@@ -286,12 +306,21 @@ export function receiveResearch(
   if (!any) {
     return mountain;
   }
+  const nextActive: ActiveResearch = {
+    ...active,
+    arrived: addedStock(active.arrived, clamped),
+  };
+  const remaining = researchStillRequired(nextActive);
   return {
     ...mountain,
     research: {
       ...mountain.research,
-      active: { ...active, arrived: addedStock(active.arrived, clamped) },
+      active: nextActive,
     },
+    assignedRuns: pruneResearchAssignedRuns(
+      mountain.assignedRuns,
+      (good) => remaining[good] > 0,
+    ),
   };
 }
 

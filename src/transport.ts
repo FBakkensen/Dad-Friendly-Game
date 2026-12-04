@@ -1653,3 +1653,173 @@ export function isMakerBufferOpen(
 ): boolean {
   return mountain.makers[id] > 0 && makerOpen(mountain, id);
 }
+
+// ---------------------------------------------------------------------------
+// Slice 2 Part 3: manual transport assignment & BY_LOAD budgets (#781)
+
+function movableVehicleCount(count: number, cap: number): number {
+  if (!(count > 0) || Number.isNaN(count) || cap <= 0) {
+    return 0;
+  }
+  return count === Infinity ? cap : Math.min(cap, Math.floor(count));
+}
+
+/** Total dedicated vehicle slots assigned across all transport runs. */
+export function assignedVehicleTotal(assignedRuns: AssignedRuns): number {
+  let total = 0;
+  for (const id of RUN_ORDER) {
+    const count = assignedRuns[id];
+    if (count !== undefined && count > 0) {
+      total += count;
+    }
+  }
+  return total;
+}
+
+/** Owned vehicles not dedicated to a specific run (`fleetSize - sum(assignedRuns)`). */
+export function unassignedVehicles(
+  mountain: Pick<Mountain, "fleet" | "assignedRuns">,
+): number {
+  return Math.max(0, fleetSize(mountain) - assignedVehicleTotal(mountain.assignedRuns));
+}
+
+/**
+ * Dedicates up to `count` unassigned owned vehicles to `run` (spec rule 2.5, #781).
+ * Gated on `slice2Part3On()` and `run` being open; never clamps on `jobs.driving`.
+ */
+export function assignRunVehicles(
+  mountain: Mountain,
+  run: RunId,
+  count = 1,
+): Mountain {
+  if (!slice2Part3On()) {
+    return mountain;
+  }
+  const snap = runSnapshots(mountain).find((s) => s.id === run);
+  if (snap === undefined || !snap.open) {
+    return mountain;
+  }
+  const step = movableVehicleCount(count, unassignedVehicles(mountain));
+  if (step === 0) {
+    return mountain;
+  }
+  return {
+    ...mountain,
+    assignedRuns: {
+      ...mountain.assignedRuns,
+      [run]: (mountain.assignedRuns[run] ?? 0) + step,
+    },
+  };
+}
+
+/**
+ * Releases up to `count` dedicated vehicles from `run` back to the shared pool
+ * (spec rule 2.5, #781). Never locked (allowed even if Part 3 is off or `run`
+ * is closed) and omits zero entries to keep `assignedRuns` sparse.
+ */
+export function unassignRunVehicles(
+  mountain: Mountain,
+  run: RunId,
+  count = 1,
+): Mountain {
+  const current = mountain.assignedRuns[run] ?? 0;
+  const step = movableVehicleCount(count, current);
+  if (step === 0) {
+    return mountain;
+  }
+  const nextCount = current - step;
+  const next: Partial<Record<RunId, number>> = {};
+  for (const id of RUN_ORDER) {
+    const value = id === run ? nextCount : (mountain.assignedRuns[id] ?? 0);
+    if (value > 0) {
+      next[id] = value;
+    }
+  }
+  return { ...mountain, assignedRuns: next };
+}
+
+/** Staffed per-run dedicated capacity and remaining shared pool capacity (spec rule 2.5). */
+export type TransportRunBudgets = {
+  readonly dedicatedRate: Readonly<Record<RunId, number>>;
+  readonly dedicatedStaffed: Readonly<Record<RunId, number>>;
+  readonly sharedRate: number;
+  readonly sharedStaffed: number;
+};
+
+function openRunMap(mountain: Mountain): Record<RunId, boolean> {
+  const open = runRecord(false);
+  for (const snap of runSnapshots(mountain)) {
+    open[snap.id] = snap.open;
+  }
+  return open;
+}
+
+function takeStaffedFromPool(
+  pool: Record<VehicleId, number>,
+  want: number,
+  multiplier: number,
+): { readonly taken: number; readonly rate: number } {
+  let left = want;
+  let taken = 0;
+  let rate = 0;
+  for (const vehicle of BY_LOAD) {
+    if (left <= 0) {
+      break;
+    }
+    const avail = pool[vehicle.id];
+    const take = Math.min(avail, left);
+    if (take > 0) {
+      pool[vehicle.id] = avail - take;
+      left -= take;
+      taken += take;
+      rate += take * vehicleCarries(vehicle, multiplier);
+    }
+  }
+  return { taken, rate };
+}
+
+/**
+ * Splits staffed vehicles (`drivenFleet`, strongest-first via `BY_LOAD`) across
+ * dedicated open runs in deterministic `RUN_ORDER`, leaving the remainder in
+ * the shared pool (spec rule 2.5, #781). Returns pure shared pool while Part 3
+ * is off in play.
+ */
+export function transportRunBudgets(
+  mountain: Mountain,
+  open?: Readonly<Record<RunId, boolean>>,
+): TransportRunBudgets {
+  const driven = drivenFleet(mountain);
+  const mult = transportResearchMultiplier(mountain);
+  if (!slice2Part3On()) {
+    const sharedStaffed = VEHICLE_IDS.reduce((sum, id) => sum + driven[id], 0);
+    return {
+      dedicatedRate: runRecord(0),
+      dedicatedStaffed: runRecord(0),
+      sharedRate: fleetRate(mountain),
+      sharedStaffed,
+    };
+  }
+  const openMap = open ?? openRunMap(mountain);
+  const pool: Record<VehicleId, number> = { ...driven };
+  const dedicatedRate = runRecord(0);
+  const dedicatedStaffed = runRecord(0);
+  for (const id of RUN_ORDER) {
+    const slots = openMap[id] ? (mountain.assignedRuns[id] ?? 0) : 0;
+    if (slots <= 0) {
+      continue;
+    }
+    const got = takeStaffedFromPool(pool, slots, mult);
+    dedicatedStaffed[id] = got.taken;
+    dedicatedRate[id] = got.rate;
+  }
+  let sharedStaffed = 0;
+  let sharedRate = 0;
+  for (const vehicle of BY_LOAD) {
+    const left = pool[vehicle.id];
+    if (left > 0) {
+      sharedStaffed += left;
+      sharedRate += left * vehicleCarries(vehicle, mult);
+    }
+  }
+  return { dedicatedRate, dedicatedStaffed, sharedRate, sharedStaffed };
+}
