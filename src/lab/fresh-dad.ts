@@ -46,7 +46,6 @@ import {
   researchOpen,
   researchPrice,
   researchReady,
-  researchStillRequired,
   type ResearchId,
 } from "../research";
 import type { GoodId, Price } from "../stock";
@@ -982,21 +981,20 @@ function settlePlan(
   return moved.length > 0 ? moved : yardPlan(mountain, false, hoardK);
 }
 
-/** True when `run` carries a good the active order or research still needs. */
+/**
+ * True when `run` carries a good the active city order still needs. Research
+ * runs are not weighed: `nextStepSeconds` measures the build step, which a
+ * research delivery does not shorten (#782 review).
+ */
 function servesOrder(mountain: Mountain, run: RunId): boolean {
   const good = STOCK_RUN_SOURCE[run];
-  if (good === undefined) {
-    return false;
-  }
   const project = mountain.project;
-  if (project.kind === "delivering" && run.startsWith("stockToCity:")) {
-    return stillRequired(project.site)[good] > 0;
-  }
-  const research = mountain.research.active;
-  if (research !== undefined && run.startsWith("stockToResearch:")) {
-    return researchStillRequired(research)[good] > 0;
-  }
-  return false;
+  return (
+    good !== undefined &&
+    project.kind === "delivering" &&
+    run.startsWith("stockToCity:") &&
+    stillRequired(project.site)[good] > 0
+  );
 }
 
 /**
@@ -1051,20 +1049,13 @@ export function assignmentKey(
   const project = mountain.project;
   const need =
     project.kind === "delivering" ? stillRequired(project.site) : undefined;
-  const research = mountain.research.active;
-  const researchNeed =
-    research === undefined ? undefined : researchStillRequired(research);
-  const goods = need ?? researchNeed;
   return JSON.stringify([
     mineKey(mountain, habits, hoardK),
     need ?? 0,
-    researchNeed ?? 0,
-    ...(goods === undefined
+    ...(need === undefined
       ? []
       : [
-          GOOD_IDS.filter(
-            (good) => goods[good] > 0 && mountain.stock[good] > 0,
-          ),
+          GOOD_IDS.filter((good) => need[good] > 0 && mountain.stock[good] > 0),
         ]),
   ]);
 }

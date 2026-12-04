@@ -139,7 +139,7 @@ type VehicleRow = {
 /**
  * In the order they open. Part 1 has horse wagons; trucks cost brick and
  * come with parts 2 and 3; trains cost cut stone + glass and come with Slice 2
- * Part 3 once The Rail Depot is operational (#781).
+ * Part 3 once The Rail Depot's foundation is built (#782).
  */
 const VEHICLE_ROWS = [
   {

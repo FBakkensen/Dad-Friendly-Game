@@ -140,19 +140,19 @@ const BUILDING_ROWS = [
     part: 5,
     steps: [
       [
-        { good: "cutStone", amount: 5_000_000 },
-        { good: "glass", amount: 2_000_000 },
-        { good: "parts", amount: 4_000_000 },
-      ],
-      [
-        { good: "cutStone", amount: 9_000_000 },
+        { good: "cutStone", amount: 10_000_000 },
         { good: "glass", amount: 4_000_000 },
         { good: "parts", amount: 8_000_000 },
       ],
       [
-        { good: "cutStone", amount: 15_000_000 },
-        { good: "glass", amount: 7_000_000 },
-        { good: "parts", amount: 14_000_000 },
+        { good: "cutStone", amount: 18_000_000 },
+        { good: "glass", amount: 8_000_000 },
+        { good: "parts", amount: 16_000_000 },
+      ],
+      [
+        { good: "cutStone", amount: 30_000_000 },
+        { good: "glass", amount: 14_000_000 },
+        { good: "parts", amount: 28_000_000 },
       ],
     ],
     power: {},

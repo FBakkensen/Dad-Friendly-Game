@@ -193,8 +193,8 @@ export const YARD_NEARLY_FULL = 0.9;
 /** Workers one tap moves with the amount key on ×10 (call 49). */
 export const AMOUNT_KEY_TEN = 10;
 
-/** How many days `runPolicy` plays when the caller does not name a cap (60 for Slice 2's 5-building arc; 45 covered 4 buildings, #772, #782). */
-export const DEFAULT_MAX_DAYS = 60;
+/** How many days `runPolicy` plays when the caller does not name a cap (65 for Slice 2's 5-building arc; 45 covered 4 buildings, #772, #782). */
+export const DEFAULT_MAX_DAYS = 65;
 
 /**
  * Seeds a CI run plays, numbered 1 through this count.
