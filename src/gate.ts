@@ -487,6 +487,30 @@ const REUSABLE: ReadonlySet<string> = new Set([
 ]);
 
 /**
+ * The strict strategy lab's step: no NDJSON in CI (#782), since the log is the
+ * Design Workbench's, not the gate's, and Part 3 made it 15x the run's cost.
+ */
+function labStep(): Step {
+  return {
+    name: "lab",
+    command: "node",
+    args: [
+      ...LAB,
+      "tools/strategy-lab.ts",
+      "--ci",
+      "--no-log",
+      "--ledger",
+      "check",
+    ],
+    tiers: ["full"],
+    after: AFTER_TESTS,
+    env: { LAB_STRICT: "1" },
+    lane: "heavy",
+    reusable: true,
+  };
+}
+
+/**
  * Every step either tier can run. `changed` is the code changed since
  * origin/main: the fast tier lints and tests it, and with none only
  * typechecks. `sim` adds the `sim` Vitest project (without V8 coverage overhead)
@@ -543,18 +567,7 @@ export function gateSteps(
       ]
     : [];
   // CI ran these on every PR (~18 min). Now only when the lab's code changed.
-  const lab: readonly Step[] = economy
-    ? [
-        step(
-          "lab",
-          "node",
-          [...LAB, "tools/strategy-lab.ts", "--ci", "--ledger", "check"],
-          full,
-          AFTER_TESTS,
-          { LAB_STRICT: "1" },
-        ),
-      ]
-    : [];
+  const lab: readonly Step[] = economy ? [labStep()] : [];
   const onChanges: readonly Step[] =
     changed.length === 0
       ? []
