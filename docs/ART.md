@@ -230,3 +230,23 @@ python3 scripts/outline-icon.py mockups/refinery/art/mach-precision-assembly-dra
 python3 scripts/dim-icon.py src/assets/board/mach-precision-assembly.png src/assets/board/mach-precision-assembly-dim.png
 python3 scripts/outline-icon.py mockups/city/art/research-lab-drawn.png src/assets/city/research-lab.png
 ```
+
+## Slice 2 Part 3: The Rail Depot (#783)
+
+The city's fifth building, for slice 2's part 3. It is in `src/assets/city/` with the other city buildings; `#785` adds a five-plot layout to `plotSpans` (`src/city-scene.ts`) and draws it on the City skyline and Slice 2 end card. Flemming approved the spend (up to six PixelLab generations), the `40×56` size, the tool and the prompt, then approved the finished Try 2 picture (`40×54`) on 5 Dec 2026. 3 generations were used, of 6 allowed.
+
+| File                             | Size  | Use                                                                                                                      |
+| -------------------------------- | ----- | ------------------------------------------------------------------------------------------------------------------------ |
+| `src/assets/city/rail-depot.png` | 40×54 | The Rail Depot, the city's fifth building: on its plot in the skyline, on its card and its reveal, once `#785` draws it. |
+
+The Rail Depot was made the way the Warehouse, the Foundry and the Research Lab were: PixelLab `create_image_pixflux` through MCP (`40×56` canvas, transparent background, side view, single color black outline, medium shading, highly detailed, the color image `mockups/city/art/palette.png`, and a rough `40×56` sketch as the init image), then trimmed to its bounding box and given the house outline with `scripts/outline-icon.py`. Every opaque pixel landed inside the board palette with zero pure-black pixels.
+
+- `rail-depot.png`: seed 1602, job `b6cbb713-edf4-4693-a166-eef221411776`, init `mockups/city/art/init-rail-depot.png` at strength 150, on a `40×56` canvas, then trimmed to its bounding box (`40×54`). Prompt: "industrial mine works rail depot train shed seen from the side: pale cut stone block walls and piers on a grey stone footing, a wide central arched locomotive portal opening with dark iron rails at the base, warm amber station lanterns beside the arch, a tall curved dark riveted iron and glass skylight roof with brass ribs and glowing amber glass panels, a small brass station clock under the arch gable, flat 2D side profile". It was the second of three tries. Try 1 (`40×55`, seed 1601) had vertical glass mullions and a cobblestone base without rails; Try 3 (`38×54`, seed 1603, strength 190) left transparent gaps beside the base sleeper.
+
+  It is built of what it costs: banded cut stone piers on a grey stone footing, a curved riveted iron-and-glass radial skylight roof with brass ribs, a centered brass station clock, flanking amber station lanterns, and dark iron rails emerging from the wide arched locomotive portal. At `40` wide, all five city buildings (`30 + 46 + 45 + 46 + 40 = 207`) fit side-by-side inside the `212` art px skyline (`SCENE_W` in `src/scene-paint.ts`) with no overlap. Its glass skylight arch is at 5 to 34 across and 8 to 21 down, its clock's inner lit face is at 18 to 21 across and 27 to 31 down (full dial 17 to 22 across), and its flanking station lanterns are at 5 and 34 across, 35 to 38 down, counted from 0, for the glow once it is operational. The picture as PixelLab drew it, untrimmed, is `mockups/city/art/rail-depot-pixellab.png`, and trimmed is `mockups/city/art/rail-depot-drawn.png`.
+
+The committed file is reproduced by:
+
+```bash
+python3 scripts/outline-icon.py mockups/city/art/rail-depot-drawn.png src/assets/city/rail-depot.png
+```
