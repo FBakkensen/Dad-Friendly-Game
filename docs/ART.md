@@ -255,9 +255,9 @@ python3 scripts/outline-icon.py mockups/city/art/rail-depot-drawn.png src/assets
 
 The third transport vehicle, for slice 2's part 3. It is in `src/assets/city/` with the horse wagon and the truck; `#785` wires it into `VEHICLE_URLS` and `BEDS` (`src/city-scene.ts`) on the City road. Flemming approved the spend (up to six PixelLab generations), the `48×32` size (trimmed ~`46×24`), the tool and the prompt, then approved the finished Try 5 picture (`46×24`) on 5 Dec 2026. 6 generations were used, of 6 allowed.
 
-| File                        | Size  | Use                                                                                                           |
-| --------------------------- | ----- | ------------------------------------------------------------------------------------------------------------- |
-| `src/assets/city/train.png` | 46×24 | A train, the third vehicle, facing right: on the City road (and any Transport preview), once `#785` draws it. |
+| File                        | Size  | Use                                                                               |
+| --------------------------- | ----- | --------------------------------------------------------------------------------- |
+| `src/assets/city/train.png` | 46×24 | A train, the third vehicle, facing right: on the City road, once `#785` draws it. |
 
 The train was made the way the truck and the Rail Depot were: PixelLab `create_image_pixflux` through MCP (`48×32` canvas, transparent background, side view, facing east, single color black outline, medium shading, highly detailed, the color image `mockups/city/art/palette.png`, and a rough `48×32` sketch `mockups/city/art/init-train.png` as the init image), then trimmed to its bounding box and given the house outline with `scripts/outline-icon.py`. Every opaque pixel landed inside the 59-color board palette with zero pure-black pixels and crisp binary alpha.
 
