@@ -993,6 +993,11 @@
   color: var(--frame-go-ink);
 }
 
+/* 2-good +Train key gets a full row so both icons and counts stay clear at 424px (#785). */
+.frame-sheet .transport-key[data-vehicle="train"] {
+  flex-basis: 100%;
+}
+
 .frame-sheet .transport-key[hidden],
 .transport-hint[hidden],
 .transport-run-badge[hidden],
@@ -1119,6 +1124,52 @@
 
 .transport-run-track.full .transport-run-fill {
   background: var(--frame-red);
+}
+
+/* Slice 2 Part 3 per-run dedicated vehicle −/+ steppers (#785). */
+.transport-run[data-dedicated="1"] {
+  border-color: var(--frame-amber);
+}
+
+.transport-run-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--target-gap);
+  margin-top: var(--art);
+}
+
+.transport-run-ded-wrap {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: calc(var(--art) * 2);
+  min-width: 0;
+}
+
+.transport-run-ded-label {
+  font-size: var(--frame-type-12);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--frame-quiet);
+}
+
+.transport-run[data-dedicated="1"] .transport-run-ded-label {
+  color: var(--frame-amber);
+}
+
+.transport-run-steps {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--target-gap);
+}
+
+.transport-run-ded {
+  min-width: calc(var(--art) * 10);
+  font-size: var(--board-type-20);
+  font-weight: 400;
+  text-align: center;
+  color: var(--board-ink-bare);
 }
 
 /* Research Lab sheet (Slice 2 Part 2, #779). */

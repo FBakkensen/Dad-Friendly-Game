@@ -3,13 +3,28 @@ import { paintAmountKey } from "./buys-amount";
 import { vehicleKeys } from "./city-view";
 import { vehicleBuyMove } from "./economy/actions";
 import type { FrameState } from "./frame-state";
-import { dropNote, listenSteps, paintSteps, stepper } from "./job-steps";
+import {
+  dropNote,
+  flashNote,
+  listenSteps,
+  moveCount,
+  paintSteps,
+  stepper,
+} from "./job-steps";
 import { buildKeyFace, paintMachineKey, type KeyParts } from "./mine-site";
 import type { Mountain } from "./mountain";
 import type { BuyAmount } from "./tiers";
-import { VEHICLE_IDS, type RunId, type VehicleId } from "./transport";
 import {
+  RUN_ORDER,
+  VEHICLE_IDS,
+  unassignedVehicles,
+  type RunId,
+  type VehicleId,
+} from "./transport";
+import {
+  NO_UNASSIGNED_VEHICLE,
   transportSheetView,
+  type TransportRunAssign,
   type TransportRunRow,
   type TransportSheetView,
 } from "./transport-view";
@@ -44,6 +59,12 @@ type HeadParts = {
   readonly hint: HTMLElement;
 };
 
+type RunStepParts = {
+  readonly less: HTMLButtonElement;
+  readonly count: HTMLElement;
+  readonly more: HTMLButtonElement;
+};
+
 type RunParts = {
   readonly root: HTMLElement;
   readonly route: HTMLElement;
@@ -55,6 +76,7 @@ type RunParts = {
   readonly dest: HTMLElement;
   readonly track: HTMLElement;
   readonly fill: HTMLElement;
+  readonly steps: RunStepParts | undefined;
 };
 
 function buildVehicleKey(state: FrameState, id: VehicleId): KeyParts {
@@ -135,11 +157,23 @@ function paintHead(
     const key = view.keys.find((each) => each.id === id);
     hide(target.root, key === undefined);
     if (key !== undefined) {
-      paintMachineKey(target, key, key.good);
+      paintMachineKey(target, key, key.priceParts ?? key.good);
     }
   }
   hide(parts.hint, view.hint === undefined);
   write(parts.hint, view.hint ?? "");
+}
+
+function runStepButton(
+  sign: string,
+  run: RunId,
+  way: "less" | "more",
+): HTMLButtonElement {
+  const key = el("button", "frame-step transport-run-step", sign);
+  key.type = "button";
+  key.dataset["runId"] = run;
+  key.dataset["runWay"] = way;
+  return key;
 }
 
 function buildRunRow(row: TransportRunRow): RunParts {
@@ -162,11 +196,79 @@ function buildRunRow(row: TransportRunRow): RunParts {
   const fill = el("i", "transport-run-fill");
   track.append(fill);
 
-  root.append(top, meta, track);
-  return { root, route, good, rate, share, badge, source, dest, track, fill };
+  if (row.assign === undefined) {
+    root.append(top, meta, track);
+    return {
+      root,
+      route,
+      good,
+      rate,
+      share,
+      badge,
+      source,
+      dest,
+      track,
+      fill,
+      steps: undefined,
+    };
+  }
+  const foot = el("div", "transport-run-foot");
+  const dedWrap = el("div", "transport-run-ded-wrap");
+  dedWrap.append(el("span", "transport-run-ded-label", "Dedicated"), track);
+  const stepBox = el("div", "transport-run-steps");
+  const less = runStepButton("−", row.id, "less");
+  const count = el("b", "transport-run-ded board-num");
+  const more = runStepButton("+", row.id, "more");
+  stepBox.append(less, count, more);
+  foot.append(dedWrap, stepBox);
+  root.append(top, meta, foot);
+  return {
+    root,
+    route,
+    good,
+    rate,
+    share,
+    badge,
+    source,
+    dest,
+    track,
+    fill,
+    steps: { less, count, more },
+  };
 }
 
-function paintRunRow(parts: RunParts, row: TransportRunRow): void {
+function paintRunSteps(
+  steps: RunStepParts,
+  row: TransportRunRow,
+  assign: TransportRunAssign,
+  amount: BuyAmount,
+): void {
+  write(steps.count, String(assign.count));
+  mark(steps.less, "can", assign.canLess);
+  mark(steps.more, "can", assign.canMore);
+  const many =
+    amount === "one"
+      ? "a vehicle"
+      : amount === "ten"
+        ? "up to 10 vehicles"
+        : "every vehicle";
+  setAttr(
+    steps.less,
+    "aria-label",
+    `Release ${many} from ${row.route} (${row.good})`,
+  );
+  setAttr(
+    steps.more,
+    "aria-label",
+    `Dedicate ${many} to ${row.route} (${row.good})`,
+  );
+}
+
+function paintRunRow(
+  parts: RunParts,
+  row: TransportRunRow,
+  amount: BuyAmount,
+): void {
   setAttr(parts.root, "data-status", row.status);
   write(parts.route, row.route);
   write(parts.good, row.good);
@@ -180,6 +282,45 @@ function paintRunRow(parts: RunParts, row: TransportRunRow): void {
   hide(parts.track, row.destFill === undefined);
   mark(parts.track, "full", row.destFull);
   parts.fill.style.width = `${String(Math.round((row.destFill ?? 0) * 1000) / 10)}%`;
+  if (parts.steps !== undefined && row.assign !== undefined) {
+    setAttr(parts.root, "data-dedicated", row.assign.count > 0 ? "1" : "0");
+    paintRunSteps(parts.steps, row, row.assign, amount);
+  }
+}
+
+function listenRunAssign(
+  runsList: HTMLElement,
+  state: FrameState,
+  note: HTMLElement,
+): void {
+  runsList.addEventListener("click", (event) => {
+    const key = (event.target as Element).closest<HTMLElement>(
+      "[data-run-way]",
+    );
+    const run = RUN_ORDER.find((id) => id === key?.dataset["runId"]);
+    if (key === null || run === undefined) {
+      return;
+    }
+    const way = key.dataset["runWay"] === "more" ? "more" : "less";
+    const mountain = state.mountain();
+    const there =
+      way === "more"
+        ? unassignedVehicles(mountain)
+        : (mountain.assignedRuns[run] ?? 0);
+    if (there === 0) {
+      if (way === "more") {
+        flashNote(note, NO_UNASSIGNED_VEHICLE);
+      }
+      return;
+    }
+    dropNote(note);
+    const count = moveCount(state.amount(), there);
+    void state.progress.dispatch(
+      way === "more"
+        ? { kind: "assignRunVehicle", run, count }
+        : { kind: "unassignRunVehicle", run, count },
+    );
+  });
 }
 
 export function createTransportSheet(state: FrameState): TransportSheet {
@@ -216,6 +357,7 @@ export function createTransportSheet(state: FrameState): TransportSheet {
   };
   close.addEventListener("click", shut);
   listenSteps(head.root, state, note);
+  listenRunAssign(runsList, state, note);
 
   return {
     root,
@@ -227,10 +369,15 @@ export function createTransportSheet(state: FrameState): TransportSheet {
       const amount = state.amount();
       const view = transportSheetView(mountain, amount);
       paintHead(head, view, amount);
-      if (view.steps.canPlace) {
+      if (
+        (view.steps.canPlace && note.textContent === NO_FREE_WORKER) ||
+        (unassignedVehicles(mountain) > 0 &&
+          note.textContent === NO_UNASSIGNED_VEHICLE)
+      ) {
         dropNote(note);
       }
-      const key = view.runs.map((run) => run.id).join(",");
+      const hasAssign = view.runs.some((run) => run.assign !== undefined);
+      const key = `${hasAssign ? "p3:" : ""}${view.runs.map((run) => run.id).join(",")}`;
       if (key !== shownRuns) {
         shownRuns = key;
         runRows.clear();
@@ -244,7 +391,7 @@ export function createTransportSheet(state: FrameState): TransportSheet {
       for (const run of view.runs) {
         const parts = runRows.get(run.id);
         if (parts !== undefined) {
-          paintRunRow(parts, run);
+          paintRunRow(parts, run, amount);
         }
       }
     },
