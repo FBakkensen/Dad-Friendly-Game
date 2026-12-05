@@ -1,0 +1,1622 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Refinery UI Prototypes (#824)</title>
+    <style>
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      html,
+      body {
+        font-family: var(
+          --font-sans,
+          ui-sans-serif,
+          system-ui,
+          -apple-system,
+          "Segoe UI",
+          Roboto,
+          sans-serif
+        );
+        color: var(--foreground, #ece3cf);
+      }
+      .wrap {
+        width: 100%;
+        max-width: 424px;
+        margin: 0 auto;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      .bar {
+        display: flex;
+        gap: 4px;
+        padding: 4px;
+        background: var(--secondary, rgba(128, 128, 128, 0.14));
+        border: 1px solid var(--border, rgba(128, 128, 128, 0.28));
+        border-radius: var(--radius, 8px);
+      }
+      .tab {
+        flex: 1;
+        border: 0;
+        background: transparent;
+        color: var(--muted-foreground, #9ea399);
+        font: inherit;
+        font-size: 12px;
+        font-weight: 600;
+        padding: 7px 6px;
+        border-radius: calc(var(--radius, 8px) - 3px);
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      .tab.active {
+        background: var(--primary, #f2b441);
+        color: var(--primary-foreground, #14181d);
+      }
+      .sim-bar {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .sim-btn {
+        flex: 1;
+        border: 1px solid var(--border, rgba(128, 128, 128, 0.35));
+        background: var(--secondary, rgba(128, 128, 128, 0.14));
+        color: var(--foreground, #ece3cf);
+        font: inherit;
+        font-size: 11px;
+        font-weight: 600;
+        padding: 5px 8px;
+        border-radius: var(--radius, 6px);
+        cursor: pointer;
+      }
+      .sim-btn.on {
+        border-color: #e2552d;
+        background: rgba(226, 85, 45, 0.2);
+        color: #ffb9a5;
+      }
+      .mono {
+        font-family: var(
+          --font-mono,
+          ui-monospace,
+          SFMono-Regular,
+          Menlo,
+          Monaco,
+          Consolas,
+          monospace
+        );
+        font-variant-numeric: tabular-nums;
+      }
+
+      /* Phone shell — authentic 424px industrial enamel board */
+      .phone {
+        width: 100%;
+        background: #12161b;
+        color: #ece3cf;
+        border: 2px solid #353f4a;
+        border-radius: 16px;
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+
+      /* Shared game frame top chrome */
+      .order-strip {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 5px 10px;
+        background: #1a2028;
+        border-bottom: 1px solid #2b3440;
+        font-size: 10px;
+      }
+      .order-name {
+        font-weight: 700;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+        color: #ece3cf;
+      }
+      .order-step {
+        color: #9ea399;
+        margin-left: 5px;
+      }
+      .pips {
+        display: flex;
+        gap: 3px;
+      }
+      .pip {
+        width: 10px;
+        height: 5px;
+        border-radius: 1px;
+        background: #2c3540;
+      }
+      .pip.done {
+        background: #6fd66a;
+      }
+      .pip.now {
+        background: #f2b441;
+      }
+
+      .stock-bar {
+        display: grid;
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        gap: 3px;
+        padding: 5px 8px;
+        background: #151a20;
+        border-bottom: 1px solid #2b3440;
+      }
+      .st {
+        background: #1b222a;
+        border: 1px solid #2a333e;
+        border-radius: 3px;
+        padding: 3px 4px;
+        min-width: 0;
+      }
+      .st.full {
+        border-color: #e2552d;
+      }
+      .st-top {
+        display: flex;
+        justify-content: space-between;
+        gap: 2px;
+        font-size: 8px;
+        color: #9ea399;
+      }
+      .st-val {
+        font-size: 10px;
+        font-weight: 700;
+        color: #ece3cf;
+        line-height: 1.25;
+      }
+      .st.full .st-val {
+        color: #ff8e70;
+      }
+      .st-track {
+        height: 3px;
+        background: #0c0f13;
+        margin-top: 2px;
+        border-radius: 1px;
+        overflow: hidden;
+      }
+      .st-track i {
+        display: block;
+        height: 100%;
+      }
+
+      .ctrl-bar {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        padding: 5px 8px;
+        background: #181e25;
+        border-bottom: 1px solid #2b3440;
+      }
+      .fchip {
+        background: #202730;
+        border: 1px solid #303a47;
+        border-radius: 4px;
+        padding: 4px 7px;
+        font-size: 10px;
+        color: #c9c3b4;
+        white-space: nowrap;
+      }
+      .fchip b {
+        color: #ece3cf;
+      }
+      .hire-btn {
+        margin-left: auto;
+        background: #243629;
+        border: 1px solid #498752;
+        color: #d9ffd2;
+        border-radius: 4px;
+        padding: 4px 9px;
+        font-size: 11px;
+        font-weight: 700;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      .hire-btn:disabled {
+        background: #1c222a;
+        border-color: #2c3540;
+        color: #6f7772;
+        cursor: default;
+      }
+
+      /* Main site viewport — fixed non-scrolling height like the phone board */
+      .site {
+        height: 618px;
+        display: flex;
+        flex-direction: column;
+        padding: 8px;
+        gap: 8px;
+        background: #12161b;
+        overflow: hidden;
+      }
+      .layout {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        height: 100%;
+      }
+      .layout[hidden] {
+        display: none;
+      }
+
+      /* Scene boxes */
+      .scene-box {
+        position: relative;
+        flex: none;
+        border: 1px solid #353f4a;
+        border-radius: 5px;
+        overflow: hidden;
+        background: #2a1612;
+      }
+      .scene-box canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+        image-rendering: pixelated;
+      }
+
+      /* Shared widgets inside Refinery layouts */
+      .badge {
+        display: inline-block;
+        padding: 1px 5px;
+        border-radius: 3px;
+        font-size: 9px;
+        font-weight: 700;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+        background: #3d1c15;
+        border: 1px solid #e2552d;
+        color: #ffb9a5;
+      }
+      .buf-grid {
+        display: grid;
+        gap: 6px;
+      }
+      .buf-grid.c1 {
+        grid-template-columns: 1fr;
+      }
+      .buf-grid.c2 {
+        grid-template-columns: 1fr 1fr;
+      }
+      .buf {
+        background: #101419;
+        border: 1px solid #2b3440;
+        border-radius: 3px;
+        padding: 4px 6px;
+        min-width: 0;
+      }
+      .buf.empty {
+        border-color: #c84824;
+      }
+      .buf-top {
+        display: flex;
+        justify-content: space-between;
+        gap: 4px;
+        font-size: 10px;
+        color: #9ea399;
+      }
+      .buf.empty .buf-top {
+        color: #ff8e70;
+        font-weight: 700;
+      }
+      .buf-track {
+        height: 5px;
+        background: #1d232b;
+        margin-top: 3px;
+        border-radius: 2px;
+        overflow: hidden;
+      }
+      .buf-track i {
+        display: block;
+        height: 100%;
+      }
+
+      .step-grp {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+      }
+      .step {
+        width: 40px;
+        height: 40px;
+        border-radius: 5px;
+        border: 1px solid #3c4856;
+        background: #242c36;
+        color: #ece3cf;
+        font-size: 20px;
+        font-weight: 700;
+        line-height: 1;
+        cursor: pointer;
+      }
+      .step:disabled {
+        opacity: 0.32;
+        cursor: default;
+      }
+      .wcount {
+        min-width: 32px;
+        text-align: center;
+        font-size: 13px;
+        font-weight: 700;
+        line-height: 1.1;
+      }
+      .wcount small {
+        display: block;
+        font-size: 9px;
+        font-weight: 400;
+        color: #9ea399;
+      }
+
+      .buy {
+        flex: 1;
+        min-height: 40px;
+        padding: 5px 8px;
+        border-radius: 5px;
+        border: 1px solid #498752;
+        background: #213426;
+        color: #d9ffd2;
+        text-align: left;
+        cursor: pointer;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+      }
+      .buy.two {
+        border-color: #3f8491;
+        background: #15282d;
+        color: #ccf5f5;
+      }
+      .buy:disabled {
+        border-color: #2c3540;
+        background: #1b2128;
+        color: #6f7772;
+        cursor: default;
+      }
+      .buy b {
+        font-size: 12px;
+        line-height: 1.2;
+      }
+      .buy small {
+        font-size: 10px;
+        opacity: 0.85;
+        line-height: 1.2;
+      }
+
+      /* Expand footer */
+      .expand-row {
+        flex: none;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 7px 10px;
+        background: #192028;
+        border: 1px solid #303a47;
+        border-radius: 5px;
+      }
+      .expand-info {
+        flex: 1;
+        min-width: 0;
+      }
+      .expand-info b {
+        display: block;
+        font-size: 12px;
+        color: #ece3cf;
+      }
+      .expand-info small {
+        display: block;
+        font-size: 10px;
+        color: #9ea399;
+      }
+      .expand-info small.warn {
+        color: #ff8e70;
+        font-weight: 700;
+      }
+      .expand-btn {
+        flex: none;
+        min-height: 40px;
+        padding: 6px 12px;
+        border-radius: 5px;
+        border: 1px solid #498752;
+        background: #213426;
+        color: #d9ffd2;
+        font-size: 11px;
+        font-weight: 700;
+        cursor: pointer;
+        text-align: center;
+      }
+      .expand-btn small {
+        display: block;
+        font-weight: 400;
+        font-size: 9px;
+        opacity: 0.85;
+      }
+      .expand-btn:disabled {
+        border-color: #2c3540;
+        background: #1b2128;
+        color: #6f7772;
+        cursor: default;
+      }
+
+      /* ===== LAYOUT A: Floor & Uniform Full-Width Rows ===== */
+      .a-scene {
+        height: 108px;
+      }
+      .a-rows {
+        flex: 1;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 7px;
+      }
+      .a-card {
+        flex: 1;
+        background: #1a2028;
+        border: 1px solid #2f3946;
+        border-radius: 5px;
+        padding: 7px 9px;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        gap: 5px;
+      }
+      .a-card.standing {
+        border-color: #8f3820;
+      }
+      .a-head {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 6px;
+      }
+      .a-title {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        min-width: 0;
+      }
+      .a-name {
+        font-size: 12px;
+        font-weight: 800;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+      }
+      .a-recipe {
+        font-size: 10px;
+        color: #d8a94a;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .a-rate {
+        font-size: 12px;
+        font-weight: 700;
+        white-space: nowrap;
+      }
+      .a-rate small {
+        font-weight: 400;
+        color: #9ea399;
+        font-size: 10px;
+      }
+      .a-sub {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        font-size: 10px;
+        color: #9ea399;
+      }
+      .a-actions {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      /* ===== LAYOUT B: Workbench & Bay Switcher ===== */
+      .b-scene {
+        height: 186px;
+        cursor: pointer;
+      }
+      .b-tabs {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 6px;
+        flex: none;
+      }
+      .b-tab {
+        min-height: 50px;
+        background: #1a2028;
+        border: 1px solid #2f3946;
+        border-radius: 5px;
+        padding: 6px 7px;
+        text-align: left;
+        cursor: pointer;
+        color: #ece3cf;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        gap: 2px;
+      }
+      .b-tab.active {
+        background: #232c37;
+        border-color: #f2b441;
+        box-shadow: inset 0 0 0 1px #f2b441;
+      }
+      .b-tab-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 4px;
+      }
+      .b-tab-name {
+        font-size: 11px;
+        font-weight: 800;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+      }
+      .led {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        flex: none;
+      }
+      .led.run {
+        background: #6fd66a;
+        box-shadow: 0 0 6px #6fd66a;
+      }
+      .led.warn {
+        background: #f2b441;
+      }
+      .led.err {
+        background: #e2552d;
+        box-shadow: 0 0 6px #e2552d;
+      }
+      .b-tab-rate {
+        font-size: 11px;
+        color: #c9c3b4;
+      }
+      .b-deck {
+        flex: 1;
+        background: #1a2028;
+        border: 1px solid #354150;
+        border-radius: 5px;
+        padding: 10px;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      .b-deck-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 6px;
+      }
+      .b-deck-title {
+        font-size: 14px;
+        font-weight: 800;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+      }
+      .b-recipe-box {
+        background: #11161c;
+        border: 1px solid #2b3440;
+        border-radius: 4px;
+        padding: 6px 8px;
+        font-size: 11px;
+        color: #f2b441;
+        font-weight: 600;
+      }
+      .b-yard {
+        flex: none;
+        background: #192028;
+        border: 1px solid #303a47;
+        border-radius: 5px;
+        padding: 7px 8px;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .b-bays {
+        display: grid;
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        gap: 5px;
+      }
+      .b-bay {
+        background: #11151a;
+        border: 1px solid #2b3440;
+        border-radius: 3px;
+        padding: 4px;
+        text-align: center;
+      }
+      .b-bay.full {
+        border-color: #e2552d;
+      }
+      .b-bay-n {
+        font-size: 9px;
+        color: #9ea399;
+      }
+      .b-bay-v {
+        font-size: 10px;
+        font-weight: 700;
+      }
+      .b-bay.full .b-bay-v {
+        color: #ff8e70;
+      }
+      .b-bay-bar {
+        height: 14px;
+        background: #1d232b;
+        border-radius: 2px;
+        margin-top: 3px;
+        display: flex;
+        align-items: flex-end;
+        overflow: hidden;
+      }
+      .b-bay-bar i {
+        display: block;
+        width: 100%;
+      }
+
+      /* ===== LAYOUT C: Direct-Staff Strips + Accordion Buy ===== */
+      .c-scene {
+        height: 156px;
+      }
+      .c-list {
+        flex: 1;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 7px;
+      }
+      .c-strip {
+        background: #1a2028;
+        border: 1px solid #2f3946;
+        border-radius: 5px;
+        padding: 7px 8px;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .c-strip.open {
+        border-color: #4f5f72;
+        background: #1f2731;
+      }
+      .c-strip.standing {
+        border-color: #8f3820;
+      }
+      .c-main {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .c-left {
+        flex: 1;
+        min-width: 0;
+        cursor: pointer;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+      .c-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+      }
+      .c-name {
+        font-size: 12px;
+        font-weight: 800;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        display: flex;
+        align-items: center;
+        gap: 5px;
+      }
+      .c-chev {
+        font-size: 10px;
+        color: #9ea399;
+      }
+      .c-mini-bufs {
+        display: flex;
+        gap: 5px;
+      }
+      .c-mbuf {
+        flex: 1;
+        min-width: 0;
+      }
+      .c-mbuf-t {
+        display: flex;
+        justify-content: space-between;
+        font-size: 9px;
+        color: #9ea399;
+      }
+      .c-mbuf.empty .c-mbuf-t {
+        color: #ff8e70;
+        font-weight: 700;
+      }
+      .c-mbuf-bar {
+        height: 4px;
+        background: #0e1217;
+        border-radius: 2px;
+        margin-top: 2px;
+        overflow: hidden;
+      }
+      .c-mbuf-bar i {
+        display: block;
+        height: 100%;
+      }
+      .c-drawer {
+        border-top: 1px solid #2e3845;
+        padding-top: 6px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      .c-drawer-meta {
+        flex: 1;
+        min-width: 0;
+        font-size: 10px;
+        color: #c9c3b4;
+        line-height: 1.35;
+      }
+      .c-drawer-meta b {
+        display: block;
+        color: #f2b441;
+        font-size: 10px;
+      }
+
+      /* Bottom 4-tab site bar */
+      .site-bar {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        background: #181e25;
+        border-top: 1px solid #2b3440;
+      }
+      .stab {
+        padding: 9px 4px;
+        text-align: center;
+        font-size: 11px;
+        font-weight: 700;
+        color: #7d868c;
+        border-top: 2px solid transparent;
+      }
+      .stab.active {
+        color: #ece3cf;
+        border-top-color: #f2b441;
+        background: #1e2630;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <div class="bar" role="tablist" aria-label="Refinery prototype layout">
+        <button class="tab active" data-tab="a" role="tab" aria-selected="true">
+          A · Uniform rows
+        </button>
+        <button class="tab" data-tab="b" role="tab" aria-selected="false">
+          B · Workbench
+        </button>
+        <button class="tab" data-tab="c" role="tab" aria-selected="false">
+          C · Quick-staff
+        </button>
+      </div>
+      <div class="sim-bar">
+        <button class="sim-btn" id="btn-starve">Starve input</button>
+        <button class="sim-btn" id="btn-full">Fill brick bay</button>
+        <button class="sim-btn" id="btn-reset">Reset</button>
+      </div>
+
+      <div class="phone">
+        <div class="order-strip">
+          <div>
+            <span class="order-name">The Research Lab</span
+            ><span class="order-step">Structure · delivering</span>
+          </div>
+          <div class="pips">
+            <i class="pip done"></i><i class="pip now"></i><i class="pip"></i>
+          </div>
+        </div>
+        <div class="stock-bar" id="stock-bar"></div>
+        <div class="ctrl-bar">
+          <div class="fchip">
+            Workers <b id="c-free">2 free</b> / <span id="c-hired">12</span>
+          </div>
+          <div class="fchip">
+            Transport <b class="mono" id="c-tr">1.4K/s</b>
+          </div>
+          <button class="hire-btn" id="btn-hire">+Hire 118</button>
+        </div>
+
+        <div class="site">
+          <!-- LAYOUT A -->
+          <div class="layout" id="layout-a">
+            <div class="scene-box a-scene">
+              <canvas id="cvs-a" width="212" height="58"></canvas>
+            </div>
+            <div class="a-rows" id="a-rows"></div>
+            <div class="expand-row" id="a-expand"></div>
+          </div>
+
+          <!-- LAYOUT B -->
+          <div class="layout" id="layout-b" hidden>
+            <div class="scene-box b-scene">
+              <canvas id="cvs-b" width="212" height="96"></canvas>
+            </div>
+            <div class="b-tabs" id="b-tabs"></div>
+            <div class="b-deck" id="b-deck"></div>
+            <div class="b-yard" id="b-yard"></div>
+          </div>
+
+          <!-- LAYOUT C -->
+          <div class="layout" id="layout-c" hidden>
+            <div class="scene-box c-scene">
+              <canvas id="cvs-c" width="212" height="82"></canvas>
+            </div>
+            <div class="c-list" id="c-list"></div>
+            <div class="b-yard" id="c-yard"></div>
+          </div>
+        </div>
+
+        <div class="site-bar">
+          <div class="stab">Mine</div>
+          <div class="stab active">Refinery</div>
+          <div class="stab">Factory</div>
+          <div class="stab">City</div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      "use strict";
+      const GOODS = [
+        {
+          id: "stones",
+          name: "Stone",
+          short: "Stone",
+          cap0: 6000000,
+          color: "#c9c1a6",
+        },
+        {
+          id: "brick",
+          name: "Brick",
+          short: "Brick",
+          cap0: 1000000,
+          color: "#d97757",
+        },
+        {
+          id: "cutStone",
+          name: "Cut stone",
+          short: "Cut",
+          cap0: 250000,
+          color: "#a8b4c2",
+        },
+        {
+          id: "glass",
+          name: "Glass",
+          short: "Glass",
+          cap0: 150000,
+          color: "#6ee7e7",
+        },
+        {
+          id: "parts",
+          name: "Parts",
+          short: "Parts",
+          cap0: 100000,
+          color: "#f2b441",
+        },
+      ];
+      const G = Object.fromEntries(GOODS.map((g) => [g.id, g]));
+
+      const MAKERS = [
+        {
+          id: "kilns",
+          name: "Kilns",
+          one: "kiln",
+          plural: "kilns",
+          output: "brick",
+          rate: 12,
+          workersPer: 1,
+          recipe: "2 topsoil rock → 1 brick",
+          inputs: [
+            {
+              id: "topsoil",
+              label: "Topsoil rock",
+              perCycle: 2,
+              cap: 1440,
+              color: "#9a7347",
+            },
+          ],
+          cost: [{ good: "stones", base: 4500, growth: 1.22 }],
+        },
+        {
+          id: "saws",
+          name: "Saws",
+          one: "saw",
+          plural: "saws",
+          output: "cutStone",
+          rate: 20,
+          workersPer: 1,
+          recipe: "3 granite rock → 1 cut stone",
+          inputs: [
+            {
+              id: "granite",
+              label: "Granite rock",
+              perCycle: 3,
+              cap: 1440,
+              color: "#8d99a8",
+            },
+          ],
+          cost: [{ good: "brick", base: 9000, growth: 1.22 }],
+        },
+        {
+          id: "glassworks",
+          name: "Glassworks",
+          one: "furnace",
+          plural: "furnaces",
+          output: "glass",
+          rate: 12,
+          workersPer: 2,
+          recipe: "3 crystal rock + 2 stone → 1 glass",
+          inputs: [
+            {
+              id: "crystal",
+              label: "Crystal rock",
+              perCycle: 3,
+              cap: 1440,
+              color: "#6ee7e7",
+            },
+            {
+              id: "stones",
+              label: "Stone",
+              perCycle: 2,
+              cap: 1440,
+              color: "#c9c1a6",
+            },
+          ],
+          cost: [
+            { good: "brick", base: 30000, growth: 1.2 },
+            { good: "cutStone", base: 20000, growth: 1.2 },
+          ],
+        },
+      ];
+      const M = Object.fromEntries(MAKERS.map((m) => [m.id, m]));
+
+      function freshState() {
+        return {
+          hired: 12,
+          free: 2,
+          jobs: { kilns: 4, saws: 2, glassworks: 4 },
+          count: { kilns: 4, saws: 2, glassworks: 2 },
+          buf: {
+            kilns: { topsoil: 1020 },
+            saws: { granite: 840 },
+            glassworks: { crystal: 780, stones: 960 },
+          },
+          stock: {
+            stones: 420000,
+            brick: 185000,
+            cutStone: 42000,
+            glass: 8400,
+            parts: 1200,
+          },
+          yardLevel: 0,
+          starved: false,
+          now: { kilns: 48, saws: 40, glassworks: 24 },
+          standing: { kilns: false, saws: false, glassworks: false },
+          selectedB: "glassworks",
+          openC: "glassworks",
+        };
+      }
+      let s = freshState();
+      let activeTab = "a";
+
+      const fmt = (n) =>
+        n >= 1e6
+          ? (n / 1e6).toFixed(n >= 1e7 ? 0 : 1) + "M"
+          : n >= 1e3
+            ? (n / 1e3).toFixed(n >= 1e4 ? 0 : 1) + "K"
+            : String(Math.round(n));
+      const cap1 = (w) => w.charAt(0).toUpperCase() + w.slice(1);
+      const caps = () =>
+        Object.fromEntries(
+          GOODS.map((g) => [g.id, g.cap0 * Math.pow(3, s.yardLevel)]),
+        );
+      const staffed = (id) =>
+        Math.min(s.count[id], Math.floor(s.jobs[id] / M[id].workersPer));
+      const makerPrice = (id) =>
+        M[id].cost.map((c) => ({
+          good: c.good,
+          amount: Math.round(c.base * Math.pow(c.growth, s.count[id])),
+        }));
+      const expandCost = () => 120000 * Math.pow(3, s.yardLevel);
+      const hireCost = () => Math.round(60 * Math.pow(1.058, s.hired));
+      const canPay = (lines) => lines.every((l) => s.stock[l.good] >= l.amount);
+      const pay = (lines) => {
+        if (!canPay(lines)) return false;
+        for (const l of lines) s.stock[l.good] -= l.amount;
+        return true;
+      };
+      const priceText = (lines) =>
+        lines
+          .map((l) => `${fmt(l.amount)} ${G[l.good].name.toLowerCase()}`)
+          .join(" + ");
+
+      function forecastText() {
+        const cap = caps();
+        let minSec = Infinity;
+        for (const mk of MAKERS) {
+          const out = mk.output;
+          if (s.stock[out] >= cap[out] - 1)
+            return { text: `${G[out].name} full now.`, warn: true };
+          if (s.now[mk.id] > 0) {
+            minSec = Math.min(minSec, (cap[out] - s.stock[out]) / s.now[mk.id]);
+          }
+        }
+        if (!Number.isFinite(minSec))
+          return { text: "No active output.", warn: false };
+        if (minSec >= 12 * 3600)
+          return { text: "Holds 12 h unattended.", warn: false };
+        const hrs = Math.floor(minSec / 3600);
+        const mins = Math.floor((minSec % 3600) / 60);
+        return {
+          text: `Full after ${hrs > 0 ? hrs + " h " : ""}${mins} min unattended.`,
+          warn: hrs < 2,
+        };
+      }
+
+      /* Live tick (0.5s) */
+      function tick() {
+        const cap = caps();
+        const dt = 0.5;
+        if (!s.starved) {
+          for (const mk of MAKERS) {
+            for (const inp of mk.inputs) {
+              const inflow =
+                inp.id === "stones"
+                  ? Math.min(s.stock.stones, 110 * dt)
+                  : 160 * dt;
+              const add = Math.min(inp.cap - s.buf[mk.id][inp.id], inflow);
+              s.buf[mk.id][inp.id] += add;
+              if (inp.id === "stones") s.stock.stones -= add;
+            }
+          }
+          s.stock.stones = Math.min(cap.stones, s.stock.stones + 120 * dt);
+        }
+        for (const mk of MAKERS) {
+          const run = staffed(mk.id);
+          let hasInputs = run > 0;
+          for (const inp of mk.inputs) {
+            if (s.buf[mk.id][inp.id] < run * mk.rate * inp.perCycle * dt)
+              hasInputs = false;
+          }
+          const room = cap[mk.output] - s.stock[mk.output];
+          if (!hasInputs) {
+            s.now[mk.id] = 0;
+            s.standing[mk.id] = run > 0 ? "input" : false;
+            continue;
+          }
+          if (room < run * mk.rate * dt) {
+            s.now[mk.id] = 0;
+            s.standing[mk.id] = "full";
+            continue;
+          }
+          for (const inp of mk.inputs) {
+            s.buf[mk.id][inp.id] = Math.max(
+              0,
+              s.buf[mk.id][inp.id] - run * mk.rate * inp.perCycle * dt,
+            );
+          }
+          s.stock[mk.output] = Math.min(
+            cap[mk.output],
+            s.stock[mk.output] + run * mk.rate * dt,
+          );
+          s.now[mk.id] = run * mk.rate;
+          s.standing[mk.id] = false;
+        }
+        render();
+      }
+
+      /* Actions */
+      function moveWorker(id, d) {
+        if (d > 0 && s.free > 0) {
+          s.free--;
+          s.jobs[id]++;
+        }
+        if (d < 0 && s.jobs[id] > 0) {
+          s.jobs[id]--;
+          s.free++;
+        }
+        render();
+      }
+      function buyMaker(id) {
+        if (pay(makerPrice(id))) {
+          s.count[id]++;
+          render();
+        }
+      }
+      function doExpand() {
+        if (s.yardLevel < 2 && pay([{ good: "brick", amount: expandCost() }])) {
+          s.yardLevel++;
+          render();
+        }
+      }
+      function doHire() {
+        if (pay([{ good: "stones", amount: hireCost() }])) {
+          s.hired++;
+          s.free++;
+          render();
+        }
+      }
+
+      /* Controls binding */
+      document.querySelectorAll(".tab").forEach((b) => {
+        b.onclick = () => {
+          activeTab = b.dataset.tab;
+          document.querySelectorAll(".tab").forEach((t) => {
+            const on = t.dataset.tab === activeTab;
+            t.classList.toggle("active", on);
+            t.setAttribute("aria-selected", String(on));
+          });
+          for (const k of ["a", "b", "c"]) {
+            document.getElementById("layout-" + k).hidden = k !== activeTab;
+          }
+          render();
+        };
+      });
+      document.getElementById("btn-starve").onclick = () => {
+        s.starved = !s.starved;
+        if (s.starved) {
+          s.buf.kilns.topsoil = 60;
+          s.buf.saws.granite = 90;
+          s.buf.glassworks.crystal = 0;
+        }
+        render();
+      };
+      document.getElementById("btn-full").onclick = () => {
+        const cap = caps();
+        s.stock.brick = s.stock.brick >= cap.brick - 1 ? 185000 : cap.brick;
+        render();
+      };
+      document.getElementById("btn-reset").onclick = () => {
+        s = freshState();
+        render();
+      };
+      document.getElementById("btn-hire").onclick = doHire;
+
+      document.querySelector(".site").addEventListener("click", (e) => {
+        const w = e.target.closest("[data-w]");
+        if (w) {
+          moveWorker(w.dataset.m, Number(w.dataset.w));
+          return;
+        }
+        const buy = e.target.closest("[data-buy]");
+        if (buy) {
+          buyMaker(buy.dataset.buy);
+          return;
+        }
+        const exp = e.target.closest("[data-expand]");
+        if (exp) {
+          doExpand();
+          return;
+        }
+        const bt = e.target.closest("[data-btab]");
+        if (bt) {
+          s.selectedB = bt.dataset.btab;
+          render();
+          return;
+        }
+        const ct = e.target.closest("[data-ctog]");
+        if (ct) {
+          s.openC = s.openC === ct.dataset.ctog ? null : ct.dataset.ctog;
+          render();
+          return;
+        }
+      });
+
+      document.getElementById("cvs-b").addEventListener("pointerdown", (e) => {
+        const r = e.currentTarget.getBoundingClientRect();
+        const fx = (e.clientX - r.left) / r.width;
+        s.selectedB = fx < 1 / 3 ? "kilns" : fx < 2 / 3 ? "saws" : "glassworks";
+        render();
+      });
+
+      /* Shared HTML helpers */
+      function standingBadge(mk) {
+        if (s.standing[mk.id] === "full")
+          return `<span class="badge">yard full</span>`;
+        if (s.standing[mk.id] === "input")
+          return `<span class="badge">standing</span>`;
+        return "";
+      }
+      function bufHtml(mk) {
+        const cls = mk.inputs.length > 1 ? "c2" : "c1";
+        return (
+          `<div class="buf-grid ${cls}">` +
+          mk.inputs
+            .map((inp) => {
+              const held = s.buf[mk.id][inp.id];
+              const empty = held < inp.perCycle;
+              const pct = Math.min(100, (held / inp.cap) * 100);
+              return `<div class="buf${empty ? " empty" : ""}">
+            <div class="buf-top"><span>${inp.label}</span><span class="mono">${fmt(held)} / ${fmt(inp.cap)}</span></div>
+            <div class="buf-track"><i style="width:${pct}%;background:${empty ? "#e2552d" : inp.color}"></i></div>
+          </div>`;
+            })
+            .join("") +
+          `</div>`
+        );
+      }
+      function stepperHtml(mk) {
+        return `<div class="step-grp">
+          <button class="step" data-m="${mk.id}" data-w="-1" ${s.jobs[mk.id] <= 0 ? "disabled" : ""}>−</button>
+          <span class="wcount mono">${s.jobs[mk.id]}<small>workers</small></span>
+          <button class="step" data-m="${mk.id}" data-w="1" ${s.free <= 0 ? "disabled" : ""}>+</button>
+        </div>`;
+      }
+      function buyHtml(mk) {
+        const p = makerPrice(mk.id);
+        return `<button class="buy${mk.cost.length > 1 ? " two" : ""}" data-buy="${mk.id}" ${canPay(p) ? "" : "disabled"}>
+          <b>+${cap1(mk.one)} · ${mk.rate}/s</b>
+          <small>${priceText(p)} · ${mk.workersPer} to run</small>
+        </button>`;
+      }
+      function yardBlockHtml() {
+        const cap = caps();
+        const fc = forecastText();
+        const canExp =
+          s.yardLevel < 2 && canPay([{ good: "brick", amount: expandCost() }]);
+        const bays = GOODS.map((g) => {
+          const held = s.stock[g.id],
+            full = held >= cap[g.id] - 1;
+          const pct = Math.max(4, Math.min(100, (held / cap[g.id]) * 100));
+          return `<div class="b-bay${full ? " full" : ""}">
+            <div class="b-bay-n">${g.short}</div>
+            <div class="b-bay-v mono">${fmt(held)}</div>
+            <div class="b-bay-bar"><i style="height:${pct}%;background:${full ? "#e2552d" : g.color}"></i></div>
+          </div>`;
+        }).join("");
+        return `<div class="b-bays">${bays}</div>
+          <div style="display:flex;align-items:center;gap:8px">
+            <div class="expand-info"><b>Stockyard Lv ${s.yardLevel + 1}</b>
+              <small class="${fc.warn ? "warn" : ""}">${fc.text}</small></div>
+            <button class="expand-btn" data-expand="1" ${canExp ? "" : "disabled"}>
+              ${s.yardLevel < 2 ? `Expand ×3<small>${fmt(expandCost())} brick</small>` : "Maxed"}
+            </button>
+          </div>`;
+      }
+
+      function render() {
+        const cap = caps();
+        document.getElementById("btn-starve").classList.toggle("on", s.starved);
+        document.getElementById("btn-starve").textContent = s.starved
+          ? "Resume input"
+          : "Starve input";
+        document
+          .getElementById("btn-full")
+          .classList.toggle("on", s.stock.brick >= cap.brick - 1);
+        document.getElementById("btn-full").textContent =
+          s.stock.brick >= cap.brick - 1 ? "Clear brick bay" : "Fill brick bay";
+
+        document.getElementById("c-free").textContent = `${s.free} free`;
+        document.getElementById("c-hired").textContent = String(s.hired);
+        document.getElementById("c-tr").textContent = s.starved
+          ? "0/s"
+          : "1.4K/s";
+        const hireBtn = document.getElementById("btn-hire");
+        hireBtn.textContent = `+Hire ${fmt(hireCost())}`;
+        hireBtn.disabled = !canPay([{ good: "stones", amount: hireCost() }]);
+
+        document.getElementById("stock-bar").innerHTML = GOODS.map((g) => {
+          const held = s.stock[g.id],
+            full = held >= cap[g.id] - 1;
+          const pct = Math.min(100, (held / cap[g.id]) * 100);
+          return `<div class="st${full ? " full" : ""}">
+            <div class="st-top"><span>${g.short}</span><span>${fmt(cap[g.id])}</span></div>
+            <div class="st-val mono">${fmt(held)}</div>
+            <div class="st-track"><i style="width:${pct}%;background:${full ? "#e2552d" : g.color}"></i></div>
+          </div>`;
+        }).join("");
+
+        /* Layout A */
+        if (activeTab === "a") {
+          document.getElementById("a-rows").innerHTML = MAKERS.map((mk) => {
+            const run = staffed(mk.id),
+              maxRate = run * mk.rate,
+              needW = s.count[mk.id] * mk.workersPer;
+            const outName = G[mk.output].name.toLowerCase();
+            return `<div class="a-card${s.standing[mk.id] ? " standing" : ""}">
+              <div class="a-head">
+                <div class="a-title">
+                  <span class="a-name" style="color:${G[mk.output].color}">${mk.name}</span>
+                  ${standingBadge(mk)}
+                </div>
+                <div class="a-rate mono">${fmt(s.now[mk.id])}<small> of ${fmt(maxRate)} ${outName}/s</small></div>
+              </div>
+              <div class="a-sub">
+                <span class="a-recipe">${mk.recipe}</span>
+                <span>${s.count[mk.id]} ${mk.plural} · ${s.jobs[mk.id]}/${needW} staffed</span>
+              </div>
+              ${bufHtml(mk)}
+              <div class="a-actions">${stepperHtml(mk)}${buyHtml(mk)}</div>
+            </div>`;
+          }).join("");
+          const fc = forecastText();
+          const canExp =
+            s.yardLevel < 2 &&
+            canPay([{ good: "brick", amount: expandCost() }]);
+          document.getElementById("a-expand").innerHTML = `
+            <div class="expand-info">
+              <b>Expand the stockyard · Lv ${s.yardLevel + 1}</b>
+              <small class="${fc.warn ? "warn" : ""}">${fc.text} Capacity ×3.</small>
+            </div>
+            <button class="expand-btn" data-expand="1" ${canExp ? "" : "disabled"}>
+              ${s.yardLevel < 2 ? `${fmt(expandCost())} brick<small>×3 all bays</small>` : "At max"}
+            </button>`;
+        }
+
+        /* Layout B */
+        if (activeTab === "b") {
+          document.getElementById("b-tabs").innerHTML = MAKERS.map((mk) => {
+            const led = s.standing[mk.id]
+              ? "err"
+              : s.jobs[mk.id] < s.count[mk.id] * mk.workersPer
+                ? "warn"
+                : "run";
+            return `<button class="b-tab${s.selectedB === mk.id ? " active" : ""}" data-btab="${mk.id}">
+              <div class="b-tab-top">
+                <span class="b-tab-name" style="color:${G[mk.output].color}">${mk.name}</span>
+                <i class="led ${led}"></i>
+              </div>
+              <div class="b-tab-rate mono">${fmt(s.now[mk.id])}/${fmt(staffed(mk.id) * mk.rate)} /s</div>
+            </button>`;
+          }).join("");
+          const mk = M[s.selectedB];
+          const run = staffed(mk.id),
+            needW = s.count[mk.id] * mk.workersPer;
+          const outName = G[mk.output].name.toLowerCase();
+          document.getElementById("b-deck").innerHTML = `
+            <div class="b-deck-head">
+              <div style="display:flex;align-items:center;gap:6px">
+                <span class="b-deck-title" style="color:${G[mk.output].color}">${mk.name}</span>
+                ${standingBadge(mk)}
+              </div>
+              <div class="a-rate mono">${fmt(s.now[mk.id])}<small> of ${fmt(run * mk.rate)} ${outName}/s</small></div>
+            </div>
+            <div class="b-recipe-box">Recipe: ${mk.recipe}</div>
+            <div class="a-sub">
+              <span>${s.count[mk.id]} ${mk.plural} owned · ${run} running</span>
+              <span>${s.jobs[mk.id]} of ${needW} workers</span>
+            </div>
+            ${bufHtml(mk)}
+            <div class="a-actions">${stepperHtml(mk)}${buyHtml(mk)}</div>`;
+          document.getElementById("b-yard").innerHTML = yardBlockHtml();
+        }
+
+        /* Layout C */
+        if (activeTab === "c") {
+          document.getElementById("c-list").innerHTML = MAKERS.map((mk) => {
+            const isOpen = s.openC === mk.id;
+            const run = staffed(mk.id),
+              needW = s.count[mk.id] * mk.workersPer;
+            const outName = G[mk.output].name.toLowerCase();
+            const mbufs = mk.inputs
+              .map((inp) => {
+                const held = s.buf[mk.id][inp.id],
+                  empty = held < inp.perCycle;
+                const pct = Math.min(100, (held / inp.cap) * 100);
+                return `<div class="c-mbuf${empty ? " empty" : ""}">
+                <div class="c-mbuf-t"><span>${inp.label.replace(" rock", "")}</span><span class="mono">${fmt(held)}</span></div>
+                <div class="c-mbuf-bar"><i style="width:${pct}%;background:${empty ? "#e2552d" : inp.color}"></i></div>
+              </div>`;
+              })
+              .join("");
+            return `<div class="c-strip${isOpen ? " open" : ""}${s.standing[mk.id] ? " standing" : ""}">
+              <div class="c-main">
+                <div class="c-left" data-ctog="${mk.id}">
+                  <div class="c-top">
+                    <span class="c-name" style="color:${G[mk.output].color}">${mk.name} ${standingBadge(mk)}</span>
+                    <span class="mono" style="font-size:11px;font-weight:700">${fmt(s.now[mk.id])}<span style="color:#9ea399;font-weight:400">/${fmt(run * mk.rate)}</span> <span class="c-chev">${isOpen ? "▾" : "▸"}</span></span>
+                  </div>
+                  <div class="c-mini-bufs">${mbufs}</div>
+                </div>
+                ${stepperHtml(mk)}
+              </div>
+              ${
+                isOpen
+                  ? `<div class="c-drawer">
+                <div class="c-drawer-meta">
+                  <b>${mk.recipe}</b>
+                  ${s.count[mk.id]} ${mk.plural} · ${s.jobs[mk.id]}/${needW} workers · ${outName}/s
+                </div>
+                ${buyHtml(mk)}
+              </div>`
+                  : ""
+              }
+            </div>`;
+          }).join("");
+          document.getElementById("c-yard").innerHTML = yardBlockHtml();
+        }
+      }
+
+      /* Pixel-style Refinery Hall canvas — ALL 3 makers actually drawn & animated! */
+      function drawWall(ctx, W, H, t, highlightId) {
+        ctx.fillStyle = "#2a1612";
+        ctx.fillRect(0, 0, W, H);
+        for (let row = 0; row * 5 < H; row++) {
+          const off = row % 2 === 0 ? 0 : 5;
+          for (let x = -off; x < W; x += 10) {
+            const h = (x * 37 + row * 17) & 7;
+            ctx.fillStyle = h < 2 ? "#46211a" : h < 6 ? "#5a2c22" : "#6a3528";
+            ctx.fillRect(x + 1, row * 5 + 1, 9, 4);
+          }
+        }
+        /* Floor beam */
+        ctx.fillStyle = "#232830";
+        ctx.fillRect(0, H - 6, W, 6);
+        ctx.fillStyle = "#3f4956";
+        ctx.fillRect(0, H - 6, W, 1);
+
+        const cols = [
+          { mk: MAKERS[0], cx: 36, color: "#d97757", rock: "#9a7347" },
+          { mk: MAKERS[1], cx: 106, color: "#a8b4c2", rock: "#8d99a8" },
+          { mk: MAKERS[2], cx: 176, color: "#6ee7e7", rock: "#6ee7e7" },
+        ];
+        const tall = H >= 80;
+        const hopTop = tall ? 14 : 6;
+        const hopBot = tall ? 32 : 18;
+        const machY = tall ? 38 : 22;
+        const machH = tall ? 36 : 24;
+
+        for (const col of cols) {
+          const { mk, cx } = col;
+          const running = s.now[mk.id] > 0.1;
+          const inp0 = mk.inputs[0];
+          const fill = Math.min(1, s.buf[mk.id][inp0.id] / inp0.cap);
+
+          /* Highlight bracket in Layout B */
+          if (highlightId === mk.id) {
+            ctx.strokeStyle = "#f2b441";
+            ctx.lineWidth = 1;
+            ctx.strokeRect(cx - 31.5, 2.5, 63, H - 10);
+          }
+
+          /* Feed pipe + falling raw rock */
+          ctx.fillStyle = "#2b2e35";
+          ctx.fillRect(cx - 2, 0, 4, hopTop);
+          if (!s.starved) {
+            for (let k = 0; k < 2; k++) {
+              const py = (t * 24 + k * 7) % hopTop;
+              ctx.fillStyle = col.rock;
+              ctx.fillRect(cx - 1, Math.floor(py), 2, 2);
+            }
+          }
+
+          /* Hopper funnel + fill level */
+          ctx.fillStyle = "#3a3e46";
+          ctx.beginPath();
+          ctx.moveTo(cx - 18, hopTop);
+          ctx.lineTo(cx + 18, hopTop);
+          ctx.lineTo(cx + 9, hopBot);
+          ctx.lineTo(cx - 9, hopBot);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = "#8a929c";
+          ctx.fillRect(cx - 19, hopTop - 1, 38, 2);
+          const fh = Math.round((hopBot - hopTop - 2) * fill);
+          if (fh > 0) {
+            ctx.fillStyle = col.rock;
+            ctx.fillRect(cx - 10, hopBot - fh - 1, 20, fh);
+          }
+
+          /* Machine body */
+          const mx = cx - 22;
+          ctx.fillStyle = running ? "#272f39" : "#1a1f26";
+          ctx.fillRect(mx, machY, 44, machH);
+          ctx.strokeStyle = running ? col.color : "#3c4552";
+          ctx.strokeRect(mx + 0.5, machY + 0.5, 43, machH - 1);
+
+          if (mk.id === "kilns") {
+            /* Brick kiln arch + fire glow */
+            ctx.fillStyle = running ? "#f29d35" : "#251a17";
+            ctx.fillRect(cx - 9, machY + machH - 13, 18, 12);
+            if (running) {
+              const fl = Math.floor(t * 9) % 2;
+              ctx.fillStyle = fl ? "#ffe28a" : "#ff6f2c";
+              ctx.fillRect(cx - 6, machY + machH - 10, 12, 8);
+              for (let k = 0; k < 3; k++) {
+                const sy = machY - 2 - ((t * 10 + k * 6) % 14);
+                ctx.fillStyle = "#9ea399";
+                ctx.fillRect(cx + 10 + (k % 2), Math.floor(sy), 2, 2);
+              }
+            }
+          } else if (mk.id === "saws") {
+            /* Circular saw blade + sparks */
+            const r = tall ? 10 : 7;
+            const sy = machY + Math.floor(machH / 2) + 1;
+            ctx.fillStyle = running ? "#c8d4e0" : "#555f6b";
+            ctx.beginPath();
+            ctx.arc(cx, sy, r, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = "#20262e";
+            ctx.beginPath();
+            ctx.arc(cx, sy, 3, 0, Math.PI * 2);
+            ctx.fill();
+            if (running) {
+              const ang = t * 10;
+              ctx.strokeStyle = "#ffffff";
+              ctx.beginPath();
+              ctx.moveTo(cx + Math.cos(ang) * r, sy + Math.sin(ang) * r);
+              ctx.lineTo(cx - Math.cos(ang) * r, sy - Math.sin(ang) * r);
+              ctx.stroke();
+              for (let k = 0; k < 3; k++) {
+                const p = (t * 2.5 + k * 0.33) % 1;
+                ctx.fillStyle = "#ffe599";
+                ctx.fillRect(
+                  Math.floor(cx - 6 - p * 12),
+                  Math.floor(sy - p * 7),
+                  2,
+                  1,
+                );
+              }
+            }
+          } else {
+            /* Glassworks crucible furnace + cyan melt glow */
+            ctx.fillStyle = running ? "#246675" : "#1c282c";
+            ctx.fillRect(cx - 12, machY + 5, 24, machH - 10);
+            if (running) {
+              const fl = Math.floor(t * 7) % 2;
+              ctx.fillStyle = fl ? "#8cf5f5" : "#44c2d4";
+              ctx.fillRect(cx - 8, machY + 8, 16, machH - 16);
+            }
+          }
+
+          /* Falling refined output */
+          if (running && tall) {
+            for (let k = 0; k < 3; k++) {
+              const oy =
+                machY +
+                machH +
+                ((t * 22 + k * 6) % Math.max(4, H - 6 - (machY + machH)));
+              ctx.fillStyle = col.color;
+              ctx.fillRect(cx - 2 + (k % 2) * 4, Math.floor(oy), 3, 3);
+            }
+          }
+
+          /* Subtle label in tall scene */
+          if (tall) {
+            ctx.fillStyle = running ? col.color : "#8c959e";
+            ctx.font = "bold 7px ui-sans-serif, sans-serif";
+            ctx.textAlign = "center";
+            ctx.fillText(mk.name.toUpperCase(), cx, H - 10);
+            ctx.textAlign = "left";
+          }
+        }
+      }
+
+      function animLoop(ts) {
+        const t = ts / 1000;
+        const cvs = document.getElementById("cvs-" + activeTab);
+        if (cvs) {
+          drawWall(
+            cvs.getContext("2d"),
+            cvs.width,
+            cvs.height,
+            t,
+            activeTab === "b" ? s.selectedB : null,
+          );
+        }
+        requestAnimationFrame(animLoop);
+      }
+
+      render();
+      setInterval(tick, 500);
+      requestAnimationFrame(animLoop);
+    </script>
+  </body>
+</html>
