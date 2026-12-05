@@ -2,6 +2,8 @@ import minerUrl from "./assets/board/miner-18f.png";
 import foundryUrl from "./assets/city/foundry.png";
 import wagonUrl from "./assets/city/horse-wagon.png";
 import towerUrl from "./assets/city/light-tower.png";
+import railDepotUrl from "./assets/city/rail-depot.png";
+import trainUrl from "./assets/city/train.png";
 import truckUrl from "./assets/city/truck.png";
 import warehouseUrl from "./assets/city/warehouse.png";
 import type { BuildingId } from "./city";
@@ -65,16 +67,36 @@ const PLOT_SPANS_FOUR: readonly {
   { x: 161, w: 49 },
 ];
 
+/** Five plots (Slice 2 Part 3, #785): Light Tower, Warehouse, Foundry, Research Lab, Rail Depot. */
+const PLOT_SPANS_FIVE: readonly {
+  readonly x: number;
+  readonly w: number;
+}[] = [
+  { x: 0, w: 42 },
+  { x: 42, w: 41 },
+  { x: 83, w: 41 },
+  { x: 124, w: 46 },
+  { x: 170, w: 42 },
+];
+
 export function plotSpans(
   count: number,
 ): readonly { readonly x: number; readonly w: number }[] {
+  if (count >= 5) {
+    return PLOT_SPANS_FIVE;
+  }
   return count >= 4 ? PLOT_SPANS_FOUR : PLOT_SPANS;
 }
 
 const BUILDING_INSETS: readonly number[] = [6, 5, 4];
 const BUILDING_INSETS_FOUR: readonly number[] = [10, 3, 3, 2];
+/** Exact left edges for all five buildings (`30 + 46 + 45 + 46 + 40 = 207` inside `SCENE_W = 212`). */
+const BUILDING_X_FIVE: readonly number[] = [0, 31, 78, 124, 171];
 
 export function buildingX(plot: number, count = 3): number {
+  if (count >= 5) {
+    return BUILDING_X_FIVE[plot] ?? 0;
+  }
   const spans = plotSpans(count);
   const insets = count >= 4 ? BUILDING_INSETS_FOUR : BUILDING_INSETS;
   return (spans[plot]?.x ?? 0) + (insets[plot] ?? 6);
@@ -88,6 +110,7 @@ const SITE_YARDS: readonly {
   { builders: 62, heap: 44 },
   { builders: 62, heap: 44 },
   { builders: 62, heap: 44 },
+  { builders: 62, heap: 44 },
 ];
 
 export function siteYard(plot: number): {
@@ -97,23 +120,25 @@ export function siteYard(plot: number): {
   return SITE_YARDS[plot] ?? SITE_YARDS[0] ?? { builders: 0, heap: 0 };
 }
 
-/** The buildings drawn: Light Tower, Warehouse, Foundry, and Research Lab (#779). */
+/** The buildings drawn: Light Tower, Warehouse, Foundry, Research Lab (#779), and Rail Depot (#783, #785). */
 const BUILDING_URLS = {
   lightTower: towerUrl,
   warehouse: warehouseUrl,
   foundry: foundryUrl,
   researchLab: PART2_ART.researchLab,
-} as const satisfies Partial<Record<BuildingId, string>>;
+  railDepot: railDepotUrl,
+} as const satisfies Record<BuildingId, string>;
 
 function drawnBuilding(id: BuildingId): id is keyof typeof BUILDING_URLS {
   return id in BUILDING_URLS;
 }
 
-/** The vehicles drawn on the city road until Train art lands (#784). */
+/** The vehicles drawn on the city road (#754, #784, #785). */
 const VEHICLE_URLS = {
   horseWagon: wagonUrl,
   truck: truckUrl,
-} as const satisfies Partial<Record<VehicleId, string>>;
+  train: trainUrl,
+} as const satisfies Record<VehicleId, string>;
 
 function drawnVehicle(id: VehicleId): id is keyof typeof VEHICLE_URLS {
   return id in VEHICLE_URLS;
@@ -260,12 +285,11 @@ function drawBuilding(
  * Both pictures face right.
  */
 const BEDS: Readonly<
-  Partial<
-    Record<VehicleId, { readonly bed: number; readonly heapRows: number }>
-  >
+  Record<VehicleId, { readonly bed: number; readonly heapRows: number }>
 > = {
   horseWagon: { bed: 26, heapRows: 9 },
   truck: { bed: 24, heapRows: 9 },
+  train: { bed: 18, heapRows: 9 },
 };
 
 /**

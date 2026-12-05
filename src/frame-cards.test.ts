@@ -16,7 +16,12 @@ import {
 import { mountFrameScreen } from "./frame-screen";
 import { shaftPrice } from "./mine-levels";
 import { levels } from "./part-three.harness";
-import { PART_THREE_OFF, PART_TWO_OFF, PLAY_FACTORS } from "./part-switch";
+import {
+  PART_THREE_OFF,
+  PART_TWO_OFF,
+  PLAY_FACTORS,
+  SLICE_2_PART_3_OFF,
+} from "./part-switch";
 import { createMemoryStorage } from "./test-fixtures";
 import { createMountain, type Mountain } from "./mountain";
 import { createProgressStore } from "./progress-store";
@@ -916,5 +921,50 @@ describe("the cards' words", () => {
     const crystal = CRYSTAL_REACHED.paragraphs.join(" ");
     expect(crystal).toContain("stockyard as stone");
     expect(crystal).not.toMatch(/bypass|spill/i);
+  });
+
+  it("shows Research Lab built card and Rail Depot Slice 2 end card under Slice 2 Part 3 (#785)", () => {
+    holdFactors({ ...PLAY_FACTORS, [SLICE_2_PART_3_OFF]: 0 });
+    const { card, press, progress } = mount({
+      saved: {
+        ...crew(NO_PROJECT),
+        operational: ["lightTower", "warehouse", "foundry"],
+      },
+      at: 1_000,
+    });
+    progress.applyMutation((mountain) => ({
+      ...mountain,
+      operational: ["lightTower", "warehouse", "foundry", "researchLab"],
+    }));
+    expect(card()).toMatchObject({
+      shown: true,
+      kind: "built",
+      title: "The Research Lab: operational",
+      lines: ["Opens Research."],
+    });
+    press();
+    expect(card().shown).toBe(false);
+
+    progress.applyMutation((mountain) => ({
+      ...mountain,
+      operational: [
+        "lightTower",
+        "warehouse",
+        "foundry",
+        "researchLab",
+        "railDepot",
+      ],
+    }));
+    expect(card()).toMatchObject({
+      shown: true,
+      kind: "end",
+      title: "The Rail Depot: operational",
+      lines: [
+        "The city is planning its next building. It comes in a later update.",
+      ],
+    });
+    expect(card().key?.textContent).toBe("Continue");
+    press();
+    expect(card().shown).toBe(false);
   });
 });

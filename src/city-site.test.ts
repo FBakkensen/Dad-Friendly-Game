@@ -5,7 +5,12 @@ import { projectCard, transportPlate } from "./city-view";
 import { holdFactors } from "./economy/factors";
 import { mountFrameScreen } from "./frame-screen";
 import { EMPTY_STOCK } from "./stock";
-import { PART_THREE_OFF, PART_TWO_OFF } from "./part-switch";
+import {
+  PART_THREE_OFF,
+  PART_TWO_OFF,
+  PLAY_FACTORS,
+  SLICE_2_PART_3_OFF,
+} from "./part-switch";
 import { createMemoryStorage } from "./test-fixtures";
 import type { Mountain } from "./mountain";
 import { createProgressStore } from "./progress-store";
@@ -337,5 +342,46 @@ describe("the city", () => {
     expect(root.querySelector(".city")?.textContent).not.toMatch(
       /\bhands?\b|by hand|bottleneck|limit|waiting/i,
     );
+  });
+
+  it("renders 5 skyline tags and five-plots class only when Slice 2 Part 3 is on (#785)", () => {
+    holdFactors(PLAY_FACTORS);
+    const part2 = mount((m) => ({
+      ...m,
+      operational: ["lightTower", "warehouse", "foundry", "researchLab"],
+    }));
+    expect(part2.root.querySelectorAll(".city-tag")).toHaveLength(4);
+    expect(
+      part2.root.querySelector(".city")?.classList.contains("five-plots"),
+    ).toBe(false);
+
+    unmount.abort();
+    unmount = new AbortController();
+    holdFactors({ ...PLAY_FACTORS, [SLICE_2_PART_3_OFF]: 0 });
+    const part3 = mount((m) => ({
+      ...m,
+      operational: [
+        "lightTower",
+        "warehouse",
+        "foundry",
+        "researchLab",
+        "railDepot",
+      ],
+    }));
+    expect(part3.root.querySelectorAll(".city-tag")).toHaveLength(5);
+    expect(
+      part3.root.querySelector(".city")?.classList.contains("five-plots"),
+    ).toBe(true);
+    expect(
+      [...part3.root.querySelectorAll(".city-tag b")].map(
+        (el) => el.textContent,
+      ),
+    ).toEqual([
+      "Light Tower",
+      "Warehouse",
+      "Foundry",
+      "Research Lab",
+      "Rail Depot",
+    ]);
   });
 });

@@ -590,4 +590,57 @@ describe("what a building opens, in part 2 (#671)", () => {
       expect(max?.priceParts).toHaveLength(2);
     });
   });
+
+  it("adds Rail Depot as the 5th skyline plot, foundation completion line, and post-roof planning card under Part 3 (#785)", () => {
+    const fourDone: Mountain = {
+      ...start(),
+      operational: ["lightTower", "warehouse", "foundry", "researchLab"],
+    };
+    slice2Part2(() => {
+      expect(plots(fourDone)).toHaveLength(4);
+      expect(projectCard(fourDone).kind).toBe("planning");
+    });
+    slice2Part3(() => {
+      const five = plots(fourDone);
+      expect(five).toHaveLength(5);
+      expect(five.map((p) => p.name)).toEqual([
+        "Light Tower",
+        "Warehouse",
+        "Foundry",
+        "Research Lab",
+        "Rail Depot",
+      ]);
+      const card = projectCard(fourDone);
+      expect(card.kind).toBe("project");
+      if (card.kind === "project") {
+        expect(card.name).toBe("The Rail Depot");
+        expect(card.bars.map((b) => b.good)).toEqual([
+          "cutStone",
+          "glass",
+          "parts",
+        ]);
+        expect(card.completion).toBe(
+          "On foundation: Opens trains in Transport.",
+        );
+      }
+      const allDone: Mountain = {
+        ...fourDone,
+        operational: [
+          "lightTower",
+          "warehouse",
+          "foundry",
+          "researchLab",
+          "railDepot",
+        ],
+      };
+      const planning = projectCard(allDone);
+      expect(planning.kind).toBe("planning");
+      if (planning.kind === "planning") {
+        expect(planning.name).toBe("The Rail Depot");
+        expect(planning.line).toBe(
+          "The Rail Depot is operational · the city is planning its next building",
+        );
+      }
+    });
+  });
 });

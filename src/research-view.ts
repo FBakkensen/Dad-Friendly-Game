@@ -3,6 +3,7 @@ import { GOOD_NAMES, GOOD_WORDS } from "./frame-view";
 import type { KeyPricePart } from "./mine-site";
 import type { Mountain } from "./mountain";
 import type { Lamp } from "./next-view";
+import { slice2Part3On } from "./part-switch";
 import {
   RESEARCH_PROJECTS,
   researchById,
@@ -148,14 +149,21 @@ function progressGoods(
   });
 }
 
+function projectSummary(id: ResearchId, fallback: string): string {
+  return id === "heavyCouplings" && slice2Part3On()
+    ? "Wagons, trucks and trains carry 40% more."
+    : fallback;
+}
+
 function projectCardView(mountain: Mountain, id: ResearchId): ResearchCardView {
   const project = researchById(id);
+  const summary = projectSummary(id, project.summary);
   if (researchDone(mountain, id)) {
     return {
       status: "done",
       id,
       name: project.name,
-      summary: project.summary,
+      summary,
     };
   }
   const active = mountain.research.active;
@@ -166,7 +174,7 @@ function projectCardView(mountain: Mountain, id: ResearchId): ResearchCardView {
         status: "ready",
         id,
         name: project.name,
-        summary: project.summary,
+        summary,
         goods,
         actionLabel: `Install ${project.name}`,
       };
@@ -175,7 +183,7 @@ function projectCardView(mountain: Mountain, id: ResearchId): ResearchCardView {
       status: "delivering",
       id,
       name: project.name,
-      summary: project.summary,
+      summary,
       goods,
       actionLabel: `Cancel ${project.name} and refund arrived goods`,
     };
@@ -191,7 +199,7 @@ function projectCardView(mountain: Mountain, id: ResearchId): ResearchCardView {
     status: "available",
     id,
     name: project.name,
-    summary: project.summary,
+    summary,
     price,
     canStart: active === undefined,
     actionLabel: `Start ${project.name}. Requires ${costWords}.`,

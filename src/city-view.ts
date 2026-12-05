@@ -13,7 +13,11 @@ import {
   type StepIndex,
 } from "./city";
 import { etaShort, formatCompact } from "./format";
-import { opensWords, powerWords } from "./frame-cards-words";
+import {
+  foundationOpensWords,
+  opensWords,
+  powerWords,
+} from "./frame-cards-words";
 import {
   GOOD_WORDS,
   STEP_NAMES,
@@ -225,9 +229,10 @@ export type Plot = {
   readonly risen: number;
 };
 
-/** The skyline has three plots in Part 1 and four (adding The Research Lab) in Slice 2 Part 2 (#779). */
+/** The skyline has 3 plots in Part 1, 4 in Part 2 (#779), and 5 with Rail Depot in Part 3 (#785). */
 const PLOTS_PART_1 = 3;
 const PLOTS_PART_2 = 4;
+const PLOTS_PART_3 = 5;
 
 /** Compact plot tag names when 4 buildings share the skyline so no tag clips at 424px. */
 function plotLabel(name: string, compact: boolean): string {
@@ -247,7 +252,11 @@ export function plots(mountain: Mountain): readonly Plot[] {
   const project = mountain.project;
   const step = project.kind === "unordered" ? 0 : project.site.step;
   const part2 = slice2Part2On();
-  const count = part2 ? PLOTS_PART_2 : PLOTS_PART_1;
+  const count = slice2Part3On()
+    ? PLOTS_PART_3
+    : part2
+      ? PLOTS_PART_2
+      : PLOTS_PART_1;
   return Array.from({ length: count }, (_, at): Plot => {
     const building = BUILDINGS[at];
     if (building !== undefined && mountain.operational.includes(building.id)) {
@@ -429,6 +438,10 @@ export type ProjectCard =
 
 /** The power a building gives, as the card says it, and what it opens. */
 function completion(id: BuildingId): string {
+  const foundation = foundationOpensWords(id);
+  if (foundation !== "") {
+    return `On foundation: ${foundation}`;
+  }
   const words = powerWords(id);
   const opened = opensWords(id);
   if (words.length === 0 && opened === "") {

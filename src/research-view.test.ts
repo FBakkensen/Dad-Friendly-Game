@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { nextView, siteLamp } from "./next-view";
-import { levels, slice2Part1, slice2Part2 } from "./part-three.harness";
+import {
+  levels,
+  slice2Part1,
+  slice2Part2,
+  slice2Part3,
+} from "./part-three.harness";
 import {
   cancelResearch,
   installResearch,
@@ -138,6 +143,22 @@ describe("research-view (#779)", () => {
       expect(sheet.cards.find((c) => c.id === "workBoots")?.status).toBe(
         "done",
       );
+    });
+  });
+
+  it("mentions trains in Heavy couplings summary only when Slice 2 Part 3 is on (#785)", () => {
+    const m = withResearchLab();
+    slice2Part2(() => {
+      const card = researchSheetView(m).cards.find(
+        (c) => c.id === "heavyCouplings",
+      );
+      expect(card?.summary).toBe("Wagons and trucks carry 40% more.");
+    });
+    slice2Part3(() => {
+      const card = researchSheetView(m).cards.find(
+        (c) => c.id === "heavyCouplings",
+      );
+      expect(card?.summary).toBe("Wagons, trucks and trains carry 40% more.");
     });
   });
 });

@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { PLOT_SPANS, buildingX, roadVehicles, siteYard } from "./city-scene";
+import {
+  PLOT_SPANS,
+  buildingX,
+  plotSpans,
+  roadVehicles,
+  siteYard,
+} from "./city-scene";
 import { createMountain } from "./mountain";
 import { SCENE_W } from "./scene-paint";
 import { drivenFleet } from "./transport";
@@ -102,5 +108,45 @@ describe("the vehicles on the road (#754)", () => {
       jobs: { ...begin.jobs, driving: 3 },
     });
     expect(roadVehicles(driven, 3)).toEqual(["truck", "truck", "horseWagon"]);
+  });
+
+  it("draws trains first on the City road ahead of trucks and wagons (#784, #785)", () => {
+    expect(roadVehicles({ horseWagon: 2, truck: 1, train: 2 }, 3)).toEqual([
+      "train",
+      "train",
+      "truck",
+    ]);
+  });
+});
+
+describe("the Rail Depot on the fifth plot (#783, #785)", () => {
+  const WIDTHS = [30, 46, 45, 46, 40] as const;
+
+  it("fits all five buildings non-overlapping inside SCENE_W and gives plot 5 a site yard", () => {
+    const spans = plotSpans(5);
+    expect(spans).toHaveLength(5);
+    for (let i = 0; i < 5; i += 1) {
+      const span = spans[i];
+      const width = WIDTHS[i];
+      expect(span).toBeDefined();
+      expect(width).toBeDefined();
+      if (span === undefined || width === undefined) {
+        continue;
+      }
+      expect(span.w).toBeGreaterThanOrEqual(40);
+      expect(span.x + span.w).toBeLessThanOrEqual(SCENE_W);
+      if (i > 0) {
+        const prev = spans[i - 1];
+        expect(span.x).toBeGreaterThanOrEqual((prev?.x ?? 0) + (prev?.w ?? 0));
+      }
+      const x = buildingX(i, 5);
+      expect(x).toBeGreaterThanOrEqual(0);
+      expect(x + width).toBeLessThanOrEqual(SCENE_W);
+      if (i > 0) {
+        const prevWidth = WIDTHS[i - 1] ?? 0;
+        expect(x).toBeGreaterThanOrEqual(buildingX(i - 1, 5) + prevWidth);
+      }
+    }
+    expect(siteYard(4)).toEqual({ builders: 62, heap: 44 });
   });
 });

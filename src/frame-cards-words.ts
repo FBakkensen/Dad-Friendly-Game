@@ -1,5 +1,10 @@
 import { buildingById, type BuildingId } from "./city";
-import { partThreeOn, partTwoOn, slice2Part2On } from "./part-switch";
+import {
+  partThreeOn,
+  partTwoOn,
+  slice2Part2On,
+  slice2Part3On,
+} from "./part-switch";
 import { makerTakes } from "./makers";
 import { AWAY_PAY_RATE } from "./rates";
 import { percent } from "./screen-words";
@@ -58,6 +63,16 @@ export function opensWords(id: BuildingId): string {
     return "Opens Research.";
   }
   return "";
+}
+
+/**
+ * What a building's foundation step opens before its roof goes on (#782, #785):
+ * The Rail Depot opens Trains in Transport once its foundation is built.
+ */
+export function foundationOpensWords(id: BuildingId): string {
+  return id === "railDepot" && slice2Part3On()
+    ? "Opens trains in Transport."
+    : "";
 }
 
 const sentence = (words: string): string =>

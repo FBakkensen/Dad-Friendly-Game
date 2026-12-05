@@ -131,7 +131,7 @@ function paintPlate(
     const key = offered.find((each) => each.id === id);
     hide(target.root, key === undefined);
     if (key !== undefined) {
-      paintMachineKey(target, key, key.good);
+      paintMachineKey(target, key, key.priceParts ?? key.good);
     }
   }
   const hint = vehicleHint(mountain);
@@ -503,6 +503,7 @@ export function createCitySite(
         paintPlate(plate, mountain, amount);
       }
       const shownPlots = plots(mountain);
+      mark(root, "five-plots", shownPlots.length >= 5);
       const spans = plotSpans(shownPlots.length);
       syncTags(tags, shownPlots.length);
       tags.tags.forEach((tag, at) => {
