@@ -88,13 +88,13 @@ Expected: FAIL on missing `feeds`, missing `levelFeedsNote`, old `"Pithead rock"
 
 - [ ] **Step 4: Run targeted tests to verify GREEN**
 
-Run: `npx vitest run src/mine-view.test.ts src/mine-site.test.ts src/mine-level-view.test.ts src/mine-levels-site.test.ts src/transport-view.test.ts`
+Run: `npx vitest run src/mine-view.test.ts src/mine-site.test.ts src/mine-level-view.test.ts src/transport-view.test.ts`
 Expected: PASS.
 
 - [ ] **Step 5: Commit Task 1**
 
 ```bash
-git add src/mine-view.ts src/mine-site.ts src/mine-level-view.ts src/mine-levels-site.ts src/mine-row.ts src/mine.css src/mine-view.test.ts src/mine-site.test.ts src/mine-level-view.test.ts src/mine-levels-site.test.ts
+git add src/mine-view.ts src/mine-site.ts src/mine-level-view.ts src/mine-levels-site.ts src/mine-row.ts src/mine.css src/mine-view.test.ts src/mine-site.test.ts src/mine-level-view.test.ts
 git commit -m "Mine clarity: connect Topsoil and deeper rock to Stone and makers (#823)"
 ```
 
@@ -154,12 +154,12 @@ Expected: FAIL on `"Stone"` vs `"1 rock → 1 stone"`, `"Pithead ..."` vs `"Tops
 
 Run (with Node 24.21.0 on PATH):
 
-- `npx vitest run src/transport-view.test.ts src/transport-sheet.test.ts src/frame-cards.test.ts src/mine-view.test.ts src/mine-site.test.ts src/mine-level-view.test.ts src/mine-levels-site.test.ts src/token-check.test.ts`
+- `npx vitest run src/transport-view.test.ts src/transport-sheet.test.ts src/frame-cards.test.ts src/mine-view.test.ts src/mine-site.test.ts src/mine-level-view.test.ts src/token-check.test.ts`
 - `npm run gate -- fast`
 - `VISUAL_ONLY='slice frame start|transport|pithead|two levels|part 2' npm run visual`
-- `npm run play -- --save start`
-- `npm run play -- --save refinery --tap '.frame-transport'`
-- `npm run play -- --save part2 --tap '.frame-site[data-site="mine"]'`
+- `npm run play -- --save start 'tap:.frame-card-key' 'tap:.frame-site[data-site="mine"]' 'tap:.frame-transport'`
+- `npm run play -- --save refinery 'tap:.frame-site[data-site="mine"]' 'tap:.frame-transport'`
+- `npm run play -- --save part2 'tap:.frame-site[data-site="mine"]' 'tap:.frame-transport'`
   Inspect phone screenshots and `log.txt` for zero page errors and crisp visual alignment.
 
 - [ ] **Step 5: Commit Task 2**
