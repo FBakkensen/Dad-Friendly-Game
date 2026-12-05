@@ -31,10 +31,11 @@ import {
 import { NO_FREE_WORKER } from "./workforce-view";
 
 /**
- * Global Transport sheet (#768; spec, "What he sees"): sibling to the
+ * Global Transport sheet (#768, #785; spec, "What he sees"): sibling to the
  * Workforce sheet over the frame, opened from the top controls strip.
- * Shows drivers (− / +), running fleet summary, buy keys (+Wagon, +Truck),
- * the Part 1 even-share rule line, and the open single-good physical runs.
+ * Shows drivers (− / +), running fleet summary, buy keys (+Wagon, +Truck, and
+ * +Train once Rail Depot foundation is set), the Part 1/Part 3 rule line, and
+ * the open single-good physical runs (with per-run − / + steppers in Part 3).
  * The game runs on behind it.
  */
 

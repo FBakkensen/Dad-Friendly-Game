@@ -280,9 +280,9 @@ function drawBuilding(
 }
 
 /**
- * Where each vehicle's picture carries its goods (#754): the columns of its
- * bed from the left, and the top rows over it that are its heap of stones.
- * Both pictures face right.
+ * Where each vehicle's picture carries its goods (#754, #784): the columns of
+ * its bed from the left, and the top rows over it that are its heap of stones.
+ * All three vehicle pictures face right.
  */
 const BEDS: Readonly<
   Record<VehicleId, { readonly bed: number; readonly heapRows: number }>

@@ -249,8 +249,8 @@ describe("frame screen", () => {
         },
       }));
       expect(
-        root.querySelector<HTMLElement>(".frame-order")?.dataset["reqs"],
-      ).toBe("3");
+        root.querySelector<HTMLElement>(".frame-order")?.dataset["compact"],
+      ).toBe("1");
       expect(root.querySelector(".frame-order-line")?.textContent).toBe(
         "Cut 8.9M/18M · Glass 3.9M/8M · Parts 7.9M/16M",
       );

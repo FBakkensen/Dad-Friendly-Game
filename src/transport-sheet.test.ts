@@ -17,6 +17,7 @@ import { createProgressStore } from "./progress-store";
 import { EMPTY_STOCK } from "./stock";
 import { createTransportSheet } from "./transport-sheet";
 import { NO_UNASSIGNED_VEHICLE } from "./transport-view";
+import { NO_FREE_WORKER } from "./workforce-view";
 
 function stateOf(
   mountain: Mountain,
@@ -269,6 +270,7 @@ describe("global Transport sheet & Frame integration (#768)", () => {
       // Clicking + when 0 unassigned vehicles flashes NO_UNASSIGNED_VEHICLE without breaking NO_FREE_WORKER.
       curMountain = {
         ...m,
+        owned: { ...m.owned, helper: m.owned.helper + 2 },
         assignedRuns: { pitTopsoilToKilns: 4 },
       };
       curAmount = "one";
@@ -279,6 +281,29 @@ describe("global Transport sheet & Frame integration (#768)", () => {
       const note = sheet.root.querySelector<HTMLElement>(".frame-sheet-note");
       expect(note?.hidden).toBe(false);
       expect(note?.textContent).toBe(NO_UNASSIGNED_VEHICLE);
+
+      // Re-painting while canPlace is true and unassigned is still 0 keeps NO_UNASSIGNED_VEHICLE visible.
+      sheet.paint(curMountain);
+      expect(note?.hidden).toBe(false);
+      expect(note?.textContent).toBe(NO_UNASSIGNED_VEHICLE);
+
+      // With 0 free workers, clicking driver + flashes NO_FREE_WORKER.
+      const totalAssigned = Object.values(curMountain.jobs).reduce(
+        (sum, n) => sum + n,
+        0,
+      );
+      curMountain = {
+        ...curMountain,
+        owned: { ...curMountain.owned, helper: totalAssigned },
+      };
+      sheet.paint(curMountain);
+      const driverMore = sheet.root.querySelector<HTMLButtonElement>(
+        '.transport-controls .frame-step[data-way="place"]',
+      );
+      expect(driverMore).not.toBeNull();
+      driverMore?.click();
+      expect(note?.hidden).toBe(false);
+      expect(note?.textContent).toBe(NO_FREE_WORKER);
     });
   });
 });

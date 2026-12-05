@@ -443,6 +443,10 @@ function runShareText(
   return formatVehShare(sharedVeh);
 }
 
+function unassignedPoolStatus(mountain: Mountain): TransportRunStatus {
+  return unassignedVehicles(mountain) > 0 ? "noDrivers" : "noVehicles";
+}
+
 function runStatus(
   mountain: Mountain,
   snap: RunSnapshot,
@@ -478,7 +482,7 @@ function runStatus(
     return "srcEmpty";
   }
   if (budgets !== undefined && dedSlots === 0 && budgets.sharedStaffed <= 0) {
-    return "noVehicles";
+    return unassignedPoolStatus(mountain);
   }
   return rate > 0 ? "active" : "srcEmpty";
 }

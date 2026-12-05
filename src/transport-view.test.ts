@@ -628,6 +628,8 @@ describe("transport-view (#768)", () => {
       expect(stoneUnassigned?.assign?.canMore).toBe(false);
 
       // Dedicated slot without enough drivers shows "0/1 ded" and "no driver".
+      // Unassigned runs when unassigned vehicles exist (2 unassigned, 0 shared drivers)
+      // also show "no driver", never "no vehicle".
       const shortDrivers: Mountain = {
         ...part3Mine,
         jobs: { ...part3Mine.jobs, driving: 1 },
@@ -641,14 +643,58 @@ describe("transport-view (#768)", () => {
       expect(unstaffedDed?.status).toBe("noDrivers");
       expect(unstaffedDed?.statusText).toBe("no driver");
 
+      const oneDedShortDrivers: Mountain = {
+        ...part3Mine,
+        jobs: { ...part3Mine.jobs, driving: 1 },
+        assignedRuns: { pitTopsoilToKilns: 1 },
+      };
+      const oneDedView = transportSheetView(oneDedShortDrivers, "one");
+      const unassignedShort = oneDedView.runs.find(
+        (r) => r.id === "pitToStockyardStones",
+      );
+      expect(unassignedShort?.status).toBe("noDrivers");
+      expect(unassignedShort?.statusText).toBe("no driver");
+
       // Top-strip chip: all vehicles staffed + active dedicated run -> green (affordable wagon);
-      // dedicated run standing idle (empty crystal pithead) -> amber even when wagon is affordable.
+      // dedicated run standing idle (srcEmpty, destFull, or onHold) -> amber even when wagon is affordable.
       expect(transportChip(part3Mine).lamp).toBe("green");
       const idleDedicated: Mountain = {
         ...part3Mine,
         pithead: { ...part3Mine.pithead, crystal: 0 },
       };
       expect(transportChip(idleDedicated).lamp).toBe("amber");
+      const destFullDedicated: Mountain = {
+        ...part3Mine,
+        jobs: { ...part3Mine.jobs, glassworks: 0 },
+        makerBuffers: {
+          ...part3Mine.makerBuffers,
+          glassworks: { crystalRock: 1_000_000 },
+        },
+      };
+      expect(transportChip(destFullDedicated).lamp).toBe("amber");
+      const onHoldDedicated: Mountain = {
+        ...part3Mine,
+        project: {
+          kind: "onHold",
+          site: {
+            building: "railDepot",
+            step: 0,
+            arrived: { ...EMPTY_STOCK },
+            onSite: { ...EMPTY_STOCK },
+          },
+        },
+        assignedRuns: { "stockToCity:cutStone": 1 },
+      };
+      expect(transportChip(onHoldDedicated).lamp).toBe("amber");
+    });
+
+    // Part 3 off: idle assignedRuns are ignored by the top-strip chip.
+    slice2Part2(() => {
+      const idleDedicated: Mountain = {
+        ...part3Mine,
+        pithead: { ...part3Mine.pithead, crystal: 0 },
+      };
+      expect(transportChip(idleDedicated).lamp).toBe("green");
     });
   });
 });

@@ -1583,7 +1583,7 @@ async function transportSheetFacts(page) {
       .filter((b) => b.w < 47.5 || b.h < 47.5);
     const cut = [
       ...sheet.querySelectorAll(
-        ".frame-sheet-title, .transport-drivers, .transport-rate, .transport-fleet, .transport-rule, .transport-key, .transport-hint, .transport-run-route, .transport-run-good, .transport-run-badge, .transport-run-rate, .transport-run-source, .transport-run-dest, .transport-run-share",
+        ".frame-sheet-title, .transport-drivers, .transport-rate, .transport-fleet, .transport-rule, .transport-key, .transport-hint, .transport-run-route, .transport-run-good, .transport-run-badge, .transport-run-rate, .transport-run-source, .transport-run-dest, .transport-run-share, .transport-run-ded-label, .transport-run-ded",
       ),
     ]
       .filter(shown)

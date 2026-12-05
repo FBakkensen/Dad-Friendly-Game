@@ -234,7 +234,7 @@ const PLOTS_PART_1 = 3;
 const PLOTS_PART_2 = 4;
 const PLOTS_PART_3 = 5;
 
-/** Compact plot tag names when 4 buildings share the skyline so no tag clips at 424px. */
+/** Compact plot tag names when 4 or 5 buildings share the skyline so no tag clips at 424px. */
 function plotLabel(name: string, compact: boolean): string {
   return compact ? name.replace(/^The /, "") : name;
 }

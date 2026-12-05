@@ -751,7 +751,7 @@
   font-size: var(--board-type-14);
 }
 
-.frame.slice2-part1 .frame-order[data-reqs="3"] .frame-order-line {
+.frame.slice2-part1 .frame-order[data-compact="1"] .frame-order-line {
   font-size: var(--frame-type-12);
 }
 

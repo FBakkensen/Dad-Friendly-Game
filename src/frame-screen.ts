@@ -19,6 +19,7 @@ import {
   stockpiles,
   workersView,
   type Pip,
+  type Requirement,
   type Stockpile,
 } from "./frame-view";
 import type { Mountain } from "./mountain";
@@ -107,15 +108,7 @@ function paintPips(pips: readonly HTMLElement[], states: readonly Pip[]): void {
   }
 }
 
-function orderRequiresLine(
-  requires: readonly {
-    readonly good: string;
-    readonly name: string;
-    readonly built: number;
-    readonly requires: number;
-    readonly line: string;
-  }[],
-): string {
+function orderRequiresLine(requires: readonly Requirement[]): string {
   if (requires.length < 3) {
     return `Requires ${requires.map((need) => need.line).join(" · ")}`;
   }
@@ -134,13 +127,17 @@ function paintOrder(parts: OrderParts, mountain: Mountain): void {
   setAttr(parts.root, "data-order", strip.kind);
   hide(parts.top, strip.kind === "planning");
   if (strip.kind === "planning") {
-    setAttr(parts.root, "data-reqs", undefined);
+    setAttr(parts.root, "data-compact", undefined);
     write(parts.name, "");
     write(parts.step, "");
     write(parts.line, strip.line);
     return;
   }
-  setAttr(parts.root, "data-reqs", String(strip.requires.length));
+  setAttr(
+    parts.root,
+    "data-compact",
+    strip.requires.length >= 3 ? "1" : undefined,
+  );
   write(parts.name, strip.name);
   write(parts.step, strip.step);
   write(parts.line, orderRequiresLine(strip.requires));
