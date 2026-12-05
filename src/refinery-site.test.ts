@@ -95,30 +95,50 @@ describe("the refinery with the saws", () => {
     expect(progress.getSnapshot().mountain.makers.kiln).toBe(1);
   });
 
-  it("sets the two plates side by side, and one plate as today", () => {
+  it("renders a bounded hall without floating overlays or duplicate stockyard bays (#824)", () => {
     const two = mount(sunk());
-    expect(two.root.querySelector(".refinery")?.classList.contains("two")).toBe(
-      true,
-    );
+    expect(two.root.querySelector(".refinery-hall canvas")).not.toBeNull();
+    expect(two.root.querySelectorAll(".refinery-in")).toHaveLength(0);
+    expect(two.root.querySelectorAll(".refinery-bypass")).toHaveLength(0);
+    expect(two.root.querySelectorAll(".refinery-bay")).toHaveLength(0);
+    expect(two.root.querySelector(".refinery-yard-canvas")).toBeNull();
+    expect(two.root.querySelectorAll(".refinery-plate")).toHaveLength(2);
     unmount.abort();
     unmount = new AbortController();
     holdFactors({ [PART_TWO_OFF]: 0 });
     const one = mount(sunk());
     expect(one.root.querySelectorAll(".refinery-plate")).toHaveLength(1);
     expect(plateNames(one.root)).toEqual(["Kilns"]);
-    expect(one.root.querySelector(".refinery")?.classList.contains("two")).toBe(
-      false,
-    );
-    expect(
-      one.root.querySelector<HTMLElement>(".refinery-in-granite")?.hidden,
-    ).toBe(true);
   });
 
-  it("names the Granite's rock over its hopper", () => {
-    const { root } = mount(sunk());
-    const granite = root.querySelector<HTMLElement>(".refinery-in-granite");
-    expect(granite?.hidden).toBe(false);
-    expect(granite?.querySelector("b")?.textContent).toBe("Granite");
+  it("renders visual input buffers on every owned maker and reveals them on first buy (#824)", () => {
+    const { root, button } = mount(
+      levels({ kilns: 0, saws: 1, stock: { stones: 50_000 } }),
+    );
+    const kilnPlate = root.querySelector('.refinery-plate[data-maker="kiln"]');
+    const sawPlate = root.querySelector('.refinery-plate[data-maker="saw"]');
+    const kilnBufWrap = kilnPlate?.querySelector<HTMLElement>(".maker-buffers");
+    const sawBufWrap = sawPlate?.querySelector<HTMLElement>(".maker-buffers");
+    expect(kilnBufWrap?.hidden).toBe(true);
+    expect(sawBufWrap?.hidden).toBe(false);
+    expect(sawPlate?.querySelectorAll(".maker-buf")).toHaveLength(1);
+    expect(sawPlate?.querySelector(".maker-buf-label")?.textContent).toBe(
+      "Granite rock",
+    );
+    button(".refinery-kiln-key").click();
+    expect(kilnBufWrap?.hidden).toBe(false);
+    expect(kilnPlate?.querySelectorAll(".maker-buf")).toHaveLength(1);
+    expect(kilnPlate?.querySelector(".maker-buf-label")?.textContent).toBe(
+      "Topsoil rock",
+    );
+  });
+
+  it("shows the no-free-worker note inside the hall when + has no free worker (#824)", () => {
+    const { root, button } = mount(levels({ kilns: 1, saws: 1 }));
+    const note = root.querySelector<HTMLElement>(".refinery-hall .mine-note");
+    expect(note?.hidden).toBe(true);
+    button('.refinery .frame-step[data-job="kilns"][data-way="place"]').click();
+    expect(note?.hidden).toBe(false);
   });
 
   it("builds the saws' plate when the Granite opens under it", () => {
@@ -146,11 +166,7 @@ describe("the refinery with the saws", () => {
     expect(mountain().jobs.kilns).toBe(2);
   });
 
-  it("shows the cut stone stockpile in the top row and its bay in the stockyard", () => {
-    const shown = (root: HTMLElement, selector: string): string[] =>
-      [...root.querySelectorAll<HTMLElement>(selector)]
-        .filter((each) => each.closest("[hidden]") === null)
-        .map((each) => each.textContent);
+  it("shows open stockpiles in the top row and hides the compact expand footer at max stockyard (#824)", () => {
     const goods = (root: HTMLElement): string[] =>
       [...root.querySelectorAll<HTMLElement>(".frame-top .frame-pile")]
         .filter((each) => !each.hidden)
@@ -162,16 +178,18 @@ describe("the refinery with the saws", () => {
       priceIcon("cutStone"),
     );
     expect(cut?.querySelector(".frame-pile-room")?.textContent).toBe("of 250K");
-    const bays = shown(open.root, ".refinery-bay");
-    expect(bays).toHaveLength(3);
-    expect(bays[0]).toMatch(/^Brick .+ of 1M$/);
-    expect(bays[1]).toBe("Stone 0 of 6M");
-    expect(bays[2]).toBe("Cut stone 0 of 250K");
+    expect(open.root.querySelector<HTMLElement>(".refinery-yard")?.hidden).toBe(
+      false,
+    );
+    expect(open.root.querySelectorAll(".refinery-bay")).toHaveLength(0);
+    open.progress.applyMutation((m) => ({ ...m, stockyard: 18 }));
+    expect(open.root.querySelector<HTMLElement>(".refinery-yard")?.hidden).toBe(
+      true,
+    );
     unmount.abort();
     unmount = new AbortController();
     // The shaft not yet sunk: stone and brick, as today.
     const shut = mount(levels({ kilns: 1, sunk: false }));
     expect(goods(shut.root)).toEqual(["stones", "brick"]);
-    expect(shown(shut.root, ".refinery-bay")).toHaveLength(2);
   });
 });

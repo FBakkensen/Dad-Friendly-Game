@@ -365,7 +365,7 @@ const PILE_AFTER: Readonly<Record<Stage, "face" | "shaft" | undefined>> = {
 };
 
 /** The piles' words (#703), approved by Flemming on 15 Nov 2026 (no "face"). */
-export const PILE_LABELS: Readonly<Record<PileId | MakerId, string>> = {
+const PILE_LABELS: Readonly<Record<PileId | MakerId, string>> = {
   face: "Drilled rock",
   shaft: "Rock at the shaft",
   // Part 2: on the kilns' plate in the refinery (#671).

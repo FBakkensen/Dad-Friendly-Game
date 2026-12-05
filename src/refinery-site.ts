@@ -2,24 +2,16 @@ import brickUrl from "./assets/board/res-brick.png";
 import { el, hide, icon, mark, setAttr, write } from "./board-dom";
 import type { FrameState } from "./frame-state";
 import { listenSteps, paintSteps, stepper } from "./job-steps";
-import type { MakerId } from "./makers";
-import { MINE_LEVEL_IDS, type MineLevelId } from "./mine-levels";
-
-const REFINERY_LEVELS = MINE_LEVEL_IDS;
-type RefineryLevelId = MineLevelId;
-import type { LevelHopper } from "./mine-view";
+import { makerInputs, type MakerId } from "./makers";
 import { buildKeyFace, paintMachineKey, type KeyParts } from "./mine-site";
 import type { Mountain } from "./mountain";
 import {
   drawRefinery,
-  drawYard,
   loadRefinerySprites,
   paintWall,
-  paintYardGround,
   type RefineryLayout,
 } from "./refinery-scene";
 import {
-  BYPASS_RECIPE,
   nightForecast,
   refineryView,
   type InputBufferView,
@@ -28,21 +20,17 @@ import {
   type StockyardView,
 } from "./refinery-view";
 import { runScene } from "./scene-paint";
-import { STOCKPILE_GOODS } from "./stockyard";
 import type { BuyAmount } from "./tiers";
 import { NO_FREE_WORKER } from "./workforce-view";
 import "./refinery.css";
 
 /**
- * The refinery on slice 1's frame (#671; spec, The refinery): the flow on
- * its canvas with the Topsoil's rock and the bypass named over it, the
- * kilns' plate with its workers between − and + and the key for one more,
- * and the stockyard at the foot with its bays and "Expand the stockyard".
- * It paints the pure view (refinery-view) and changes the game only through
- * `progress.dispatch`. There is no hire key here: hiring is in the frame.
- *
- * Part 3 (#754): with the saws open their plate sits beside the kilns', and
- * the Granite's rock is named over its own hopper on the right.
+ * The Refinery site (#824, Layout A — Uniform rows): a bounded Refinery hall
+ * canvas showing all open makers at top, stacked uniform full-width maker rows
+ * (header + rate, explicit recipe, machines/staffing, visual input buffers,
+ * fat −/+ worker steppers beside the buy key), and a compact Stockyard expand
+ * + unattended-night forecast footer (the top frame bar already shows all 5
+ * stockpiles). Purely paints `refineryView` and dispatches via `state.progress`.
  */
 
 export type RefinerySite = {
@@ -50,7 +38,7 @@ export type RefinerySite = {
   readonly paint: (mountain: Mountain, shown: boolean, now?: number) => void;
 };
 
-/** Reusable DOM parts for a single input buffer bar (Refinery Glassworks and Factory lines, #779). */
+/** Reusable DOM parts for a single input buffer bar (Refinery makers and Factory lines, #779, #824). */
 export type BufferParts = {
   readonly root: HTMLElement;
   readonly label: HTMLElement;
@@ -90,7 +78,7 @@ type PlateParts = {
   readonly can: HTMLElement;
   readonly machines: HTMLElement;
   readonly idle: HTMLElement;
-  readonly pile: HTMLElement;
+  readonly buffersWrap: HTMLElement;
   readonly buffers: readonly BufferParts[];
   readonly count: HTMLElement;
   readonly unit: HTMLElement;
@@ -111,46 +99,60 @@ function buildKey(state: FrameState, id: MakerId): KeyParts {
   });
 }
 
-/** A maker's plate, for its maker: its name, its unit and its job do not change. */
+function initialBuffers(plate: MakerPlate): readonly InputBufferView[] {
+  if (plate.buffers !== undefined) {
+    return plate.buffers;
+  }
+  return makerInputs(plate.id).map((spec) => ({
+    id: spec.id,
+    label: "",
+    held: 0,
+    room: 0,
+    text: "",
+    fill: 0,
+    empty: false,
+  }));
+}
+
+/** One uniform full-width maker row (#824). */
 function buildPlate(state: FrameState, plate: MakerPlate): PlateParts {
   const root = el("div", "refinery-plate");
   root.dataset["maker"] = plate.id;
-  const recipeBar = el("div", "refinery-recipe-bar");
-  const recipe = el("p", "refinery-recipe");
+
+  const head = el("div", "refinery-plate-head");
+  const title = el("span", "refinery-plate-title");
   const standing = el("span", "maker-standing", "standing");
   standing.hidden = true;
-  recipeBar.append(recipe, standing);
-  const row = el("div", "refinery-row");
-  const info = el("div", "refinery-info");
-  const head = el("span", "mine-stage-head");
+  title.append(el("span", "mine-stage-name", plate.name), standing);
   const now = el("b", "board-num");
   const can = el("i", "board-num");
   const rate = el("span", "mine-stage-rate");
   rate.append(now, " of ", can, ` ${plate.unit}`);
-  head.append(el("span", "mine-stage-name", plate.name), rate);
+  head.append(title, rate);
+
+  const recipe = el("p", "refinery-recipe");
   const runs = el("span", "refinery-machines");
   const machines = el("span", "");
   const idle = el("span", "refinery-idle");
   runs.append(machines, idle);
-  const pile = el("span", "mine-stage-pile");
-  info.append(head, runs, pile);
+
+  const buffers = initialBuffers(plate).map(buildBufferPart);
+  const buffersWrap = el("div", "maker-buffers");
+  buffersWrap.dataset["count"] = String(buffers.length);
+  buffersWrap.append(...buffers.map((each) => each.root));
+  hide(buffersWrap, plate.buffers === undefined);
+
+  const actions = el("div", "refinery-actions");
   const minus = stepper("−", plate.job, "free");
   const plus = stepper("+", plate.job, "place");
   const count = el("b", "board-num");
   const unit = el("small", "");
   const workers = el("span", "mine-stage-count");
   workers.append(count, unit);
-  row.append(info, minus, workers, plus);
-  const buffers = (plate.buffers ?? []).map(buildBufferPart);
   const key = buildKey(state, plate.id);
-  if (buffers.length > 0) {
-    const bufRow = el("div", "maker-buffers");
-    bufRow.dataset["count"] = String(buffers.length);
-    bufRow.append(...buffers.map((each) => each.root));
-    root.append(recipeBar, row, bufRow, key.root);
-  } else {
-    root.append(recipeBar, row, key.root);
-  }
+  actions.append(minus, workers, plus, key.root);
+
+  root.append(head, recipe, runs, buffersWrap, actions);
   return {
     root,
     recipe,
@@ -159,7 +161,7 @@ function buildPlate(state: FrameState, plate: MakerPlate): PlateParts {
     can,
     machines,
     idle,
-    pile,
+    buffersWrap,
     buffers,
     count,
     unit,
@@ -181,8 +183,7 @@ function paintPlate(
   write(parts.machines, plate.machines);
   hide(parts.idle, plate.idle === undefined);
   write(parts.idle, plate.idle === undefined ? "" : ` ${plate.idle}`);
-  hide(parts.pile, plate.pile === undefined);
-  write(parts.pile, plate.pile ?? "");
+  hide(parts.buffersWrap, plate.buffers === undefined);
   if (plate.buffers !== undefined) {
     for (const [index, buf] of plate.buffers.entries()) {
       const target = parts.buffers[index];
@@ -197,11 +198,7 @@ function paintPlate(
   paintMachineKey(parts.key, plate.key, plate.key.priceParts ?? plate.key.good);
 }
 
-/**
- * The makers' plates, one for each open maker (side by side with the site's
- * `.two`). They are built again when the makers change, as the Granite
- * opens, as the workforce sheet builds its groups again.
- */
+/** Uniform vertical stack of open maker plates, rebuilt only when the open maker list changes. */
 function buildPlates(state: FrameState): {
   readonly root: HTMLElement;
   readonly paint: (plates: readonly MakerPlate[], amount: BuyAmount) => void;
@@ -237,22 +234,15 @@ function buildPlates(state: FrameState): {
 
 type YardParts = {
   readonly root: HTMLElement;
-  readonly canvas: HTMLCanvasElement;
-  readonly bays: readonly HTMLElement[];
   readonly expand: HTMLButtonElement;
   readonly gives: HTMLElement;
   readonly price: HTMLElement;
 };
 
+/** Compact Stockyard expand footer (#824): Expand key + night forecast (stockpiles live in top bar). */
 function buildYard(state: FrameState): YardParts {
   const root = el("div", "refinery-yard");
   root.setAttribute("aria-label", "The stockyard");
-  const canvas = el("canvas", "refinery-yard-canvas");
-  canvas.setAttribute("aria-hidden", "true");
-  const labels = el("div", "refinery-bays");
-  // Brick, stone, cut stone, glass, and parts: a bay with no stockpile is hidden.
-  const bays = STOCKPILE_GOODS.map(() => el("span", "refinery-bay"));
-  labels.append(...bays);
   const expand = el("button", "refinery-expand");
   expand.type = "button";
   const words = el("span", "refinery-expand-words");
@@ -267,8 +257,8 @@ function buildYard(state: FrameState): YardParts {
       void state.progress.dispatch({ kind: "expandStockyard" });
     }
   });
-  root.append(canvas, labels, expand);
-  return { root, canvas, bays, expand, gives, price };
+  root.append(expand);
+  return { root, expand, gives, price };
 }
 
 function paintYard(
@@ -276,14 +266,8 @@ function paintYard(
   yard: StockyardView,
   forecast: string,
 ): void {
-  for (const [index, label] of parts.bays.entries()) {
-    const bay = yard.bays[index];
-    hide(label, bay === undefined);
-    write(label, bay?.text ?? "");
-    mark(label, "full", bay?.full === true);
-    setAttr(label, "data-good", bay?.good);
-  }
   const expand = yard.expand;
+  hide(parts.root, expand === undefined);
   hide(parts.expand, expand === undefined);
   if (expand !== undefined) {
     write(parts.gives, `${forecast} ${expand.gives}`);
@@ -297,49 +281,6 @@ function paintYard(
   }
 }
 
-/** A level's name and its rate over its hopper. */
-type InParts = {
-  readonly root: HTMLElement;
-  readonly name: HTMLElement;
-  readonly rate: HTMLElement;
-};
-
-function buildIn(level: MineLevelId): InParts {
-  const root = el("p", `refinery-in refinery-in-${level}`);
-  const name = el("b", "");
-  const rate = el("span", "board-num");
-  root.append(name, " ", rate);
-  return { root, name, rate };
-}
-
-/** A level's rock over its hopper, or nothing while the level is shut. */
-function paintIn(parts: InParts, hopper: LevelHopper | undefined): void {
-  hide(parts.root, hopper === undefined);
-  write(parts.name, hopper?.name ?? "");
-  write(parts.rate, hopper?.rate ?? "");
-}
-
-/** The overlay over the canvas: each level's rock coming up, and the bypass. */
-function buildOverlay(): {
-  readonly root: HTMLElement;
-  readonly ins: Readonly<Record<RefineryLevelId, InParts>>;
-  readonly bypass: HTMLElement;
-} {
-  const root = el("div", "refinery-over");
-  const ins = Object.fromEntries(
-    REFINERY_LEVELS.map((level) => [level, buildIn(level)]),
-  ) as Record<RefineryLevelId, InParts>;
-  const chute = el("p", "refinery-bypass");
-  const bypass = el("span", "board-num");
-  chute.append(
-    el("span", "", "to stone"),
-    bypass,
-    el("span", "", BYPASS_RECIPE),
-  );
-  root.append(...REFINERY_LEVELS.map((level) => ins[level].root), chute);
-  return { root, ins, bypass };
-}
-
 /** How often the night forecast is played again: it is a whole night on a copy. */
 const FORECAST_MS = 1000;
 
@@ -349,7 +290,6 @@ type Forecast = {
   readonly words: string;
 };
 
-/** What the forecast turns on at once: the stockyard's level, the makers and who runs them. */
 const forecastKey = (mountain: Mountain): string =>
   [
     mountain.stockyard,
@@ -361,10 +301,6 @@ const forecastKey = (mountain: Mountain): string =>
     mountain.jobs.glassworks,
   ].join(":");
 
-/**
- * The forecast again once a second, or at once when a buy or a move changed
- * what it turns on; not at all while no expand key shows it.
- */
 function nextForecast(
   last: Forecast,
   mountain: Mountain,
@@ -385,17 +321,21 @@ export function createRefinerySite(
 ): RefinerySite {
   const root = el("section", "refinery");
   root.setAttribute("aria-label", "The refinery");
+
+  const hall = el("div", "refinery-hall");
   const canvas = el("canvas", "refinery-canvas");
   canvas.setAttribute("aria-hidden", "true");
-  const over = buildOverlay();
-  const panel = el("div", "refinery-panel");
   const note = el("p", "mine-note", NO_FREE_WORKER);
   note.hidden = true;
+  hall.append(canvas, note);
+
+  const panel = el("div", "refinery-panel");
   const plates = buildPlates(state);
   const yard = buildYard(state);
-  panel.append(note, plates.root, yard.root);
+  panel.append(plates.root, yard.root);
   listenSteps(plates.root, state, note);
-  root.append(canvas, over.root, panel);
+  root.append(hall, panel);
+
   let view: RefineryView = refineryView(state.mountain());
   let visible = false;
   let forecast: Forecast = { at: -Infinity, key: "", words: "" };
@@ -406,6 +346,7 @@ export function createRefinerySite(
       : view.scene.saws !== undefined
         ? 2
         : 1;
+
   runScene(
     canvas,
     {
@@ -420,20 +361,7 @@ export function createRefinerySite(
     },
     signal,
   );
-  runScene(
-    yard.canvas,
-    {
-      shown: () => visible,
-      ground: (c, height) => {
-        paintYardGround(c, height, view.scene.bays.length);
-      },
-      layout: () => view.scene.bays.length,
-      draw: (c) => {
-        drawYard(c, sprites, view.scene.bays);
-      },
-    },
-    signal,
-  );
+
   return {
     root,
     paint: (mountain, shown, now) => {
@@ -450,16 +378,6 @@ export function createRefinerySite(
         now ?? Date.now(),
         view.stockyard.expand !== undefined,
       );
-      const hasGlassworks = view.scene.glassworks !== undefined;
-      mark(root, "two", view.scene.saws !== undefined && !hasGlassworks);
-      mark(root, "three", hasGlassworks);
-      for (const level of REFINERY_LEVELS) {
-        paintIn(
-          over.ins[level],
-          view.hoppers.find((hopper) => hopper.level === level),
-        );
-      }
-      write(over.bypass, view.bypass.rate);
       if (view.plates.some((plate) => plate.canPlace)) {
         hide(note, true);
       }

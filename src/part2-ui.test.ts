@@ -184,12 +184,20 @@ describe("Slice 2 Part 2 UI gating & screens (#779)", () => {
           root.querySelector(".mine-strip")?.classList.contains("four"),
         ).toBe(true);
 
-        // Refinery shows 3 plates including Glassworks with 2 input buffers and 2-good buy key.
+        // Refinery shows 3 uniform plates with visual buffers on every maker and 2-good Glassworks key.
         root
           .querySelector<HTMLButtonElement>('.frame-site[data-site="refinery"]')
           ?.click();
         const plates = root.querySelectorAll(".refinery-plate");
         expect(plates).toHaveLength(3);
+        expect(
+          root.querySelectorAll(
+            '.refinery-plate[data-maker="kiln"] .maker-buf',
+          ),
+        ).toHaveLength(1);
+        expect(
+          root.querySelectorAll('.refinery-plate[data-maker="saw"] .maker-buf'),
+        ).toHaveLength(1);
         const gwPlate = root.querySelector(
           '.refinery-plate[data-maker="glassworks"]',
         );

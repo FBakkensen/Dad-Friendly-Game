@@ -14,7 +14,6 @@ import { crewTimer } from "./rates";
 import type { Mountain } from "./mountain";
 import { PART_TWO_OFF } from "./part-switch";
 import {
-  BYPASS_RECIPE,
   makerRecipeLine,
   nightForecast,
   refineryView,
@@ -95,16 +94,26 @@ const working = (saws = 0): Mountain =>
   });
 
 describe("the kilns' plate (#671)", () => {
-  it("reads like a stage's row: recipe, what they make of what they can, who runs, the pile", () => {
+  it("reads like a stage's row: explicit recipe, what they make of what they can, who runs, uniform input buffer", () => {
     partTwo(() => {
       const plate = kilns(lit({ kilns: 1, kilnPile: 120 })).plate;
-      expect(plate.recipe).toBe("Recipe: 2 rock → 1 brick");
+      expect(plate.recipe).toBe("Recipe: 2 topsoil rock → 1 brick");
       expect(plate.name).toBe("Kilns");
       expect([plate.now, plate.can]).toEqual(["12", "12"]);
       expect(plate.unit).toBe("brick/s");
       expect(plate.machines).toBe("1 kiln: 1 of 1 worker");
       expect(plate.idle).toBeUndefined();
-      expect(plate.pile).toBe("Rock at the kilns: 120 of 300");
+      expect(plate.buffers).toEqual([
+        {
+          id: "topsoilRock",
+          label: "Topsoil rock",
+          held: 120,
+          room: 300,
+          text: "120 of 300",
+          fill: 0.4,
+          empty: false,
+        },
+      ]);
       expect(plate.workers).toBe(1);
     });
   });
@@ -120,14 +129,14 @@ describe("the kilns' plate (#671)", () => {
     });
   });
 
-  it("has no kilns yet, makes nothing, and every rock bypasses to stone", () => {
+  it("has no kilns yet, makes nothing, hides buffers until owned, and every rock bypasses to stone", () => {
     partTwo(() => {
       const refinery = kilns(lit());
       expect(refinery.plate.machines).toBe("No kilns yet");
       expect([refinery.plate.now, refinery.plate.can]).toEqual(["0", "0"]);
-      expect(refinery.plate.pile).toBeUndefined();
+      expect(refinery.plate.buffers).toBeUndefined();
       expect(refinery.bypass.rate).toBe(refinery.hopper.rate);
-      expect(refinery.bypass.recipe).toBe(BYPASS_RECIPE);
+      expect(refinery.bypass.recipe).toBe("1 rock → 1 stone");
     });
   });
 
@@ -159,7 +168,7 @@ describe("the kilns' plate (#671)", () => {
   it("shows the recipe a lab sweep sets", () => {
     withFactors({ [PART_TWO_OFF]: 0, "recipe.kiln": 1.5 }, () => {
       expect(kilns(lit({ kilns: 1 })).plate.recipe).toBe(
-        "Recipe: 3 rock → 1 brick",
+        "Recipe: 3 topsoil rock → 1 brick",
       );
     });
   });
@@ -186,10 +195,11 @@ describe("a plate for each open maker (#754)", () => {
       const refinery = view(levels({ saws: 2 }));
       expect(refinery.plates.map((p) => p.name)).toEqual(["Kilns", "Saws"]);
       const saws = refinery.plates[1];
-      expect(saws?.recipe).toBe("Recipe: 3 rock → 1 cut stone");
+      expect(saws?.recipe).toBe("Recipe: 3 granite rock → 1 cut stone");
       expect(saws?.unit).toBe("cut stone/s");
       expect(saws?.machines).toBe("2 saws: 2 of 2 workers");
-      expect(saws?.pile).toMatch(/^Rock at the saws: /);
+      expect(saws?.buffers?.[0]?.label).toBe("Granite rock");
+      expect(saws?.buffers?.[0]?.id).toBe("graniteRock");
       expect(saws?.job).toBe("saws");
       expect(saws?.key.face).toBe("+Saw · 30/s");
       expect(saws?.key.good).toBe("brick");
@@ -255,7 +265,7 @@ describe("a plate for each open maker (#754)", () => {
       expect(refinery.scene.saws).toBeUndefined();
       const [plate] = refinery.plates;
       expect(plate?.name).toBe("Kilns");
-      expect(plate?.recipe).toBe("Recipe: 2 rock → 1 brick");
+      expect(plate?.recipe).toBe("Recipe: 2 topsoil rock → 1 brick");
       expect(plate?.unit).toBe("brick/s");
       expect(plate?.machines).toBe("No kilns yet");
       expect(plate?.job).toBe("kilns");
@@ -273,7 +283,7 @@ describe("a plate for each open maker (#754)", () => {
       const mountain = working();
       const refinery = view(mountain);
       const saws = refinery.plates[1];
-      expect(saws?.pile).toBeUndefined();
+      expect(saws?.buffers).toBeUndefined();
       expect(saws?.machines).toBe("No saws yet");
       // Each level lifts its own (a hoist each, one for both in turn), and
       // with no kiln and no saw every rock of both reaches the chute.
@@ -523,12 +533,28 @@ describe("how long a night lasts now (#671)", () => {
       const [kilnPlate, sawPlate] = refinery.plates;
       const kilnRoom = makerInputRoom(state, "kiln");
       const sawRoom = makerInputRoom(state, "saw");
-      expect(kilnPlate?.pile).toBe(
-        `Rock at the kilns: 42 of ${formatCompact(kilnRoom)}`,
-      );
-      expect(sawPlate?.pile).toBe(
-        `Rock at the saws: 88 of ${formatCompact(sawRoom)}`,
-      );
+      expect(kilnPlate?.buffers).toEqual([
+        {
+          id: "topsoilRock",
+          label: "Topsoil rock",
+          held: 42,
+          room: kilnRoom,
+          text: `42 of ${formatCompact(kilnRoom)}`,
+          fill: 42 / kilnRoom,
+          empty: false,
+        },
+      ]);
+      expect(sawPlate?.buffers).toEqual([
+        {
+          id: "graniteRock",
+          label: "Granite rock",
+          held: 88,
+          room: sawRoom,
+          text: `88 of ${formatCompact(sawRoom)}`,
+          fill: 88 / sawRoom,
+          empty: false,
+        },
+      ]);
       expect(refinery.bypass.rate).not.toBe("0/s");
     });
   });
@@ -581,6 +607,11 @@ describe("how long a night lasts now (#671)", () => {
       const gw = on.plates[2];
       expect(gw?.recipe).toBe("Recipe: 3 crystal rock + 2 stone → 1 glass");
       expect(gw?.buffers?.map((b) => b.id)).toEqual(["crystalRock", "stones"]);
+      const unownedGw = view({
+        ...withCrystal,
+        makers: { ...withCrystal.makers, glassworks: 0 },
+      }).plates[2];
+      expect(unownedGw?.buffers).toBeUndefined();
       // Starved (no drivers feeding empty stones buffer) marks Glassworks standing.
       const starved = view({
         ...withCrystal,

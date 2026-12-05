@@ -2,126 +2,78 @@ import kilnDimUrl from "./assets/board/mach-kiln-dim.png";
 import kilnUrl from "./assets/board/mach-kiln.png";
 import sawDimUrl from "./assets/board/mach-saw-dim.png";
 import sawUrl from "./assets/board/mach-saw.png";
-import brickUrl from "./assets/board/res-brick.png";
-import cutStoneUrl from "./assets/board/res-cut-stone.png";
-import partsUrl from "./assets/board/res-parts.png";
 import { PART2_ART } from "./part2-art";
-import type { Bay, RefineryScene } from "./refinery-view";
-import {
-  SCENE_W,
-  frame,
-  glow,
-  hash,
-  heap,
-  line,
-  loadImages,
-  rect,
-} from "./scene-paint";
+import type { RefineryScene } from "./refinery-view";
+import { SCENE_W, glow, hash, loadImages, rect } from "./scene-paint";
 
 /**
- * The refinery's scene (#671; spec, The refinery): a flow from top to
- * bottom on a brick wall, in art px (one art px is two board px). The
- * Topsoil's rock falls into its hopper, which is as full as the kilns' own
- * pile, and from it into the kilns; what finds no room there runs down the
- * middle chute to stone. The stockyard's bays are their own strip at the
- * site's foot (`drawYard`). The state is seen, not said: the kiln's fire
- * burns and brick falls while it makes, rock runs down the chute while it
- * bypasses, and a kiln with nobody on it stands dark. The wall, the hopper
- * and the chute are drawn in code; the kiln and the brick are the game's
- * own sprites (#668, #669).
- *
- * Part 3 (#754): with the saws open the Granite's hopper and the saw stand
- * on the right, as the Topsoil's and the kiln do on the left, and the
- * bypass chute runs down the middle between them, taking what neither
- * maker's pile has room for (the prototype's seventeenth version). With the
- * kilns alone the drawing is as before.
+ * The bounded Refinery hall scene (#824): a brick wall with an iron floor
+ * beam holding all open makers side by side (1: Kilns; 2: Kilns + Saws;
+ * 3: Kilns + Saws + Glassworks). Each open station has a feed pipe, a
+ * hopper filled to its input buffer, a falling rock stream into its real
+ * PixelLab sprite (lit while staffed, dim while unstaffed), and running
+ * effects (kiln fire glow & smoke, saw sparks, cyan glassworks glow).
  */
 
-/** A hopper's top and its mouth, in art px. */
 type Hopper = {
+  readonly cx: number;
   readonly left: number;
   readonly right: number;
   readonly top: number;
   readonly mouth: number;
 };
 
-/** The Topsoil's hopper, over the kilns. */
-const HOPPER: Hopper = { left: 22, right: 78, top: 18, mouth: 40 };
-/** The Granite's hopper, over the saws: the Topsoil's mirrored. */
-const GRANITE_HOPPER: Hopper = { left: 134, right: 190, top: 18, mouth: 40 };
-/** The bypass chute's column: at the side with the kilns alone, between the hoppers with the saws. */
-type Chute = { readonly left: number; readonly right: number };
-const CHUTE: Chute = { left: 132, right: 146 };
-const MIDDLE_CHUTE: Chute = { left: 99, right: 113 };
-/** Where the kiln stands: under the hopper's mouth. */
-const KILN = { x: 18, y: 44 };
-/** Where the saw stands: under the Granite's hopper's mouth. */
-const SAW = { x: 130, y: 44 };
-
-/** Three-maker layout (#779): Topsoil, Granite, and Crystal hoppers across the wall. */
-const THREE_TOPSOIL_HOPPER: Hopper = { left: 8, right: 54, top: 18, mouth: 38 };
-const THREE_GRANITE_HOPPER: Hopper = {
-  left: 76,
-  right: 122,
-  top: 18,
-  mouth: 38,
-};
-const THREE_CRYSTAL_HOPPER: Hopper = {
-  left: 158,
-  right: 204,
-  top: 18,
-  mouth: 38,
-};
-const THREE_CHUTE: Chute = { left: 132, right: 146 };
-const CRYSTAL_FURNACE = { x: 165, y: 38 };
-
-/** The rock of each level, as it falls and lies in its hopper. */
-const TOPSOIL_ROCK = ["#7a5a3a", "#5b3b22", "#8a6a44"] as const;
-const GRANITE_ROCK = ["#74808f", "#566170", "#8d99a8"] as const;
-const CRYSTAL_ROCK = ["#5ea8b8", "#2d6d7d", "#8cd8e6"] as const;
 type Rock = readonly [string, string, string];
 
-type Sprites = Readonly<
-  Record<
-    | "kiln"
-    | "kilnDim"
-    | "saw"
-    | "sawDim"
-    | "glassworks"
-    | "brick"
-    | "cutStone"
-    | "glass"
-    | "parts",
-    HTMLImageElement
-  >
+const TOPSOIL_ROCK: Rock = ["#7a5a3a", "#5b3b22", "#8a6a44"];
+const GRANITE_ROCK: Rock = ["#74808f", "#566170", "#8d99a8"];
+const CRYSTAL_ROCK: Rock = ["#5ea8b8", "#2d6d7d", "#8cd8e6"];
+
+const WALL = { brick: "#5a2c22", dark: "#46211a", light: "#6a3528" };
+const MORTAR = "#2a1612";
+const FLOOR_H = 3;
+const HOPPER_TOP = 3;
+const HOPPER_MOUTH = 11;
+const FEED_GAP = 3;
+const SPRITE_SIZE = 32;
+
+export type RefinerySprites = Readonly<
+  Record<"kiln" | "kilnDim" | "saw" | "sawDim" | "glassworks", HTMLImageElement>
 >;
 
-export function loadRefinerySprites(): Sprites {
+/** Number of maker columns in the refinery hall: 1 (kilns), 2 (+saws), 3 (+glassworks). */
+export type RefineryLayout = 1 | 2 | 3;
+
+export function loadRefinerySprites(): RefinerySprites {
   return loadImages({
     kiln: kilnUrl,
     kilnDim: kilnDimUrl,
     saw: sawUrl,
     sawDim: sawDimUrl,
     glassworks: PART2_ART.glassworks,
-    brick: brickUrl,
-    cutStone: cutStoneUrl,
-    glass: PART2_ART.glass,
-    parts: partsUrl,
   });
 }
 
-/** Number of maker columns on the refinery wall: 1 (kilns), 2 (kilns+saws), 3 (+glassworks). */
-export type RefineryLayout = 1 | 2 | 3;
+function hopperAt(cx: number): Hopper {
+  return {
+    cx,
+    left: cx - 16,
+    right: cx + 16,
+    top: HOPPER_TOP,
+    mouth: HOPPER_MOUTH,
+  };
+}
 
-/** The chute the bypass runs down for a layout. */
-const chuteOf = (layout: RefineryLayout): Chute =>
-  layout === 1 ? CHUTE : layout === 2 ? MIDDLE_CHUTE : THREE_CHUTE;
-
-/** A hopper's feed: the column its rock comes down. */
-const feedX = (hopper: Hopper): number => (hopper.left + hopper.right) / 2;
-
-const WALL = { brick: "#5a2c22", dark: "#46211a", light: "#6a3528" };
-const MORTAR = "#2a1612";
+/** Column centers in art px (SCENE_W = 212) for 1, 2, or 3 open makers. */
+function stationCenters(mode: RefineryLayout): readonly number[] {
+  if (mode === 1) {
+    return [106];
+  }
+  if (mode === 2) {
+    return [56, 156];
+  }
+  return [36, 106, 176];
+}
 
 function paintBricks(c: CanvasRenderingContext2D, height: number): void {
   rect(c, 0, 0, SCENE_W, height, MORTAR);
@@ -135,82 +87,37 @@ function paintBricks(c: CanvasRenderingContext2D, height: number): void {
   }
 }
 
-function paintStandardHoppers(
-  c: CanvasRenderingContext2D,
-  chute: Chute,
-  withGranite: boolean,
-): void {
-  line(
-    c,
-    [HOPPER.right - 2, HOPPER.top + 6],
-    [chute.left, HOPPER.top + 14],
-    "#4a4f58",
-    2,
-  );
-  paintHopper(c, HOPPER);
-  if (withGranite) {
-    line(
-      c,
-      [chute.right - 2, GRANITE_HOPPER.top + 14],
-      [GRANITE_HOPPER.left, GRANITE_HOPPER.top + 6],
-      "#4a4f58",
-      2,
-    );
-    paintHopper(c, GRANITE_HOPPER);
-  }
-}
-
-/**
- * The refinery's wall: brick in running bond, never quite even, with one,
- * two, or three hoppers and the bypass chute.
- */
-export function paintWall(
-  c: CanvasRenderingContext2D,
-  height: number,
-  layout: boolean | RefineryLayout = false,
-): void {
-  const mode: RefineryLayout =
-    typeof layout === "boolean" ? (layout ? 2 : 1) : layout;
-  paintBricks(c, height);
-  const chute = chuteOf(mode);
-  paintChute(c, height, chute);
-  if (mode === 3) {
-    paintHopper(c, THREE_TOPSOIL_HOPPER);
-    paintHopper(c, THREE_GRANITE_HOPPER);
-    paintHopper(c, THREE_CRYSTAL_HOPPER);
-    return;
-  }
-  paintStandardHoppers(c, chute, mode === 2);
-}
-
-/** The bypass chute, from beside the hoppers down to the stockyard. */
-function paintChute(
-  c: CanvasRenderingContext2D,
-  height: number,
-  { left, right }: Chute,
-): void {
-  rect(c, left, HOPPER.top + 6, right - left, height, "#1b1d22");
-  rect(c, left, HOPPER.top + 6, 2, height, "#4a4f58");
-  rect(c, right - 2, HOPPER.top + 6, 2, height, "#4a4f58");
-  for (let y = HOPPER.top + 10; y < height; y += 12) {
-    rect(c, left + 2, y, right - left - 4, 1, "#2b2e35");
-  }
-}
-
-/** A hopper: a funnel of plate, with the feed coming down into it. */
 function paintHopper(c: CanvasRenderingContext2D, hopper: Hopper): void {
-  const { left, right, top, mouth } = hopper;
-  rect(c, feedX(hopper) - 2, 0, 4, top, "#2b2e35");
+  const { cx, left, right, top, mouth } = hopper;
+  rect(c, cx - 2, 0, 4, top, "#2b2e35");
   for (let y = top; y < mouth; y += 1) {
-    const inset = Math.round(((y - top) / (mouth - top)) * 18);
+    const inset = Math.round(((y - top) / (mouth - top)) * 8);
     rect(c, left + inset, y, right - left - 2 * inset, 1, "#3a3e46");
     rect(c, left + inset, y, 2, 1, "#8a929c");
     rect(c, right - inset - 2, y, 2, 1, "#5d646e");
   }
-  rect(c, left - 2, top - 2, right - left + 4, 2, "#a3abb5");
+  rect(c, left - 1, top - 1, right - left + 2, 2, "#a3abb5");
 }
 
-/** Rock in a hopper, as full as its maker's pile. */
+function paintFloorBeam(c: CanvasRenderingContext2D, height: number): void {
+  const y = Math.max(0, height - FLOOR_H);
+  rect(c, 0, y, SCENE_W, FLOOR_H, "#1f252d");
+  rect(c, 0, y, SCENE_W, 1, "#4a5563");
+}
+
+/** Static refinery hall wall: running-bond brick, floor beam, and one hopper per open maker. */
+export function paintWall(
+  c: CanvasRenderingContext2D,
+  height: number,
+  layout: RefineryLayout = 1,
+): void {
+  paintBricks(c, height);
+  paintFloorBeam(c, height);
+  for (const cx of stationCenters(layout)) {
+    paintHopper(c, hopperAt(cx));
+  }
+}
+
 function drawHopperRock(
   c: CanvasRenderingContext2D,
   hopper: Hopper,
@@ -218,9 +125,9 @@ function drawHopperRock(
   rock: Rock,
 ): void {
   const { left, right, top, mouth } = hopper;
-  const depth = Math.round((mouth - top - 2) * Math.min(1, fill));
+  const depth = Math.round((mouth - top - 1) * Math.min(1, Math.max(0, fill)));
   for (let y = mouth - depth; y < mouth; y += 1) {
-    const inset = Math.round(((y - top) / (mouth - top)) * 18) + 2;
+    const inset = Math.round(((y - top) / (mouth - top)) * 8) + 2;
     for (let x = left + inset; x < right - inset; x += 1) {
       const r = hash(x, y, 61);
       rect(c, x, y, 1, 1, r < 0.3 ? rock[0] : r < 0.7 ? rock[1] : rock[2]);
@@ -228,7 +135,6 @@ function drawHopperRock(
   }
 }
 
-/** Bits that fall, a column of them moving down with the clock. */
 function falling(
   c: CanvasRenderingContext2D,
   x: number,
@@ -239,77 +145,132 @@ function falling(
   seed: number,
 ): void {
   const span = Math.max(1, to - from);
-  for (let k = 0; k < 4; k += 1) {
-    const y = from + ((t * 26 + k * (span / 4)) % span);
-    const dx = Math.round(hash(k, seed, 62) * 6) - 3;
+  for (let k = 0; k < 3; k += 1) {
+    const y = from + ((t * 20 + k * (span / 3)) % span);
+    const dx = Math.round(hash(k, seed, 62) * 4) - 2;
     rect(c, x + dx, y, 2, 2, colour);
   }
 }
 
-/** A sprite at twice its size: the kiln and the saw are the scene's big machines. */
-function twice(
+/** Sprite size and top y resting cleanly on the floor beam below the hopper mouth. */
+function spriteBox(height: number): {
+  readonly y: number;
+  readonly size: number;
+} {
+  const floorY = height - FLOOR_H;
+  const maxFit = Math.max(16, floorY - (HOPPER_MOUTH + FEED_GAP));
+  const size = Math.min(SPRITE_SIZE, maxFit);
+  return { y: floorY - size, size };
+}
+
+function drawSprite(
   c: CanvasRenderingContext2D,
   img: HTMLImageElement,
   x: number,
   y: number,
+  size: number,
+  dim = false,
 ): void {
-  if (img.complete && img.naturalWidth > 0) {
-    c.drawImage(img, x, y, img.naturalWidth * 2, img.naturalHeight * 2);
+  if (!img.complete || img.naturalWidth <= 0) {
+    return;
   }
+  c.save();
+  if (dim) {
+    c.globalAlpha = 0.45;
+  }
+  c.drawImage(img, x, y, size, size);
+  c.restore();
 }
 
-/**
- * Makers in a row, the first in front: up to `most` drawn, each lit while it
- * runs and dim while it does not. `step` is how far each one behind stands
- * to the side.
- */
-function drawMakers(
+function drawStationRow(
   c: CanvasRenderingContext2D,
   sprites: { readonly lit: HTMLImageElement; readonly dim: HTMLImageElement },
-  at: { readonly x: number; readonly y: number },
-  row: { readonly owned: number; readonly running: number },
-  shape: { readonly most: number; readonly step: number },
+  cx: number,
+  box: { readonly y: number; readonly size: number },
+  owned: number,
+  running: number,
+  maxShown: number,
 ): void {
-  const shown = Math.min(shape.most, Math.max(1, row.owned));
+  const shown = Math.min(maxShown, Math.max(1, owned));
+  const step = Math.round(box.size * 0.44);
+  const startX = cx - box.size / 2 - ((shown - 1) * step) / 2;
   for (let k = shown - 1; k >= 0; k -= 1) {
-    const lit = row.owned > 0 && k < row.running;
-    twice(
+    const lit = owned > 0 && k < running;
+    drawSprite(
       c,
       lit ? sprites.lit : sprites.dim,
-      at.x + k * shape.step,
-      at.y - k * 4,
+      startX + k * step,
+      box.y,
+      box.size,
     );
   }
 }
 
-/**
- * The kilns: up to three drawn, lit while one runs, dim while none does.
- * Beside the saws, two, the second standing out to the wall's side.
- */
-function drawKilns(
+function drawFeed(
   c: CanvasRenderingContext2D,
-  sprites: Sprites,
+  hopper: Hopper,
+  fill: number,
+  lifting: boolean,
+  rock: Rock,
+  targetY: number,
+  t: number,
+  seed: number,
+): void {
+  drawHopperRock(c, hopper, fill, rock);
+  if (lifting) {
+    falling(c, hopper.cx - 1, 0, hopper.top, t, rock[2], seed);
+  }
+  if (fill > 0 && targetY > hopper.mouth) {
+    falling(c, hopper.cx - 1, hopper.mouth, targetY, t, rock[1], seed + 10);
+  }
+}
+
+function drawKilnStation(
+  c: CanvasRenderingContext2D,
+  sprites: RefinerySprites,
   scene: RefineryScene,
+  cx: number,
+  mode: RefineryLayout,
   t: number,
 ): void {
+  const box = spriteBox(c.canvas.height);
+  drawFeed(
+    c,
+    hopperAt(cx),
+    scene.hopper,
+    scene.lifting,
+    TOPSOIL_ROCK,
+    box.y,
+    t,
+    1,
+  );
   if (scene.making) {
     const flicker = Math.floor(t * 8) % 3;
-    glow(c, KILN.x + 32, KILN.y + 44, 22 + flicker, "#7a3a1e", 63 + flicker);
+    glow(
+      c,
+      cx,
+      box.y + Math.round(box.size * 0.62),
+      14 + flicker,
+      "#7a3a1e",
+      63 + flicker,
+    );
   }
-  drawMakers(
+  drawStationRow(
     c,
     { lit: sprites.kiln, dim: sprites.kilnDim },
-    KILN,
-    { owned: scene.kilns, running: scene.running },
-    scene.saws === undefined ? { most: 3, step: 22 } : { most: 2, step: -8 },
+    cx,
+    box,
+    scene.kilns,
+    scene.running,
+    mode === 1 ? 3 : mode === 2 ? 2 : 1,
   );
   if (scene.making) {
     for (let k = 0; k < 3; k += 1) {
-      const rise = (t * 6 + k * 7) % 21;
+      const rise = (t * 6 + k * 5) % 12;
       rect(
         c,
-        KILN.x + 26 + Math.round(Math.sin(t + k) * 2),
-        KILN.y - 2 - rise,
+        cx + 8 + Math.round(Math.sin(t + k) * 2),
+        Math.max(1, box.y - rise),
         2,
         2,
         "#8a8f98",
@@ -318,23 +279,33 @@ function drawKilns(
   }
 }
 
-/**
- * The saws (#754): up to two drawn under the Granite's hopper, the second
- * standing out to the wall's side, lit while one runs. While they make, dust
- * flies off the blade and cut stone falls to the stockyard.
- */
-function drawSaws(
+function drawSawStation(
   c: CanvasRenderingContext2D,
-  sprites: Sprites,
+  sprites: RefinerySprites,
   saws: NonNullable<RefineryScene["saws"]>,
+  cx: number,
+  mode: RefineryLayout,
   t: number,
 ): void {
-  drawMakers(
+  const box = spriteBox(c.canvas.height);
+  drawFeed(
+    c,
+    hopperAt(cx),
+    saws.hopper,
+    saws.lifting,
+    GRANITE_ROCK,
+    box.y,
+    t,
+    2,
+  );
+  drawStationRow(
     c,
     { lit: sprites.saw, dim: sprites.sawDim },
-    SAW,
-    { owned: saws.saws, running: saws.running },
-    { most: 2, step: 8 },
+    cx,
+    box,
+    saws.saws,
+    saws.running,
+    mode === 2 ? 2 : 1,
   );
   if (!saws.making) {
     return;
@@ -343,227 +314,71 @@ function drawSaws(
     const a = (t * 2 + k / 4) % 1;
     rect(
       c,
-      SAW.x + 26 - a * 14,
-      SAW.y + 30 - Math.sin(a * 3) * 8,
+      cx - 2 - a * 10,
+      box.y + Math.round(box.size * 0.5) - Math.sin(a * 3) * 6,
       1,
       1,
       "#dfe6ec",
     );
   }
-  falling(c, SAW.x + 31, SAW.y + 64, c.canvas.height, t, "#dfe6ec", 4);
 }
 
-/** The Granite's side: its rock coming up into its hopper, and the saws under it. */
-function drawGraniteSide(
+function drawGlassworksStation(
   c: CanvasRenderingContext2D,
-  sprites: Sprites,
-  saws: NonNullable<RefineryScene["saws"]>,
-  t: number,
-): void {
-  drawHopperRock(c, GRANITE_HOPPER, saws.hopper, GRANITE_ROCK);
-  if (saws.lifting) {
-    const x = feedX(GRANITE_HOPPER) - 1;
-    falling(c, x, 0, GRANITE_HOPPER.top, t, GRANITE_ROCK[2], 5);
-  }
-  drawSaws(c, sprites, saws, t);
-}
-
-/** The Crystal Caves Glassworks side (#779): crystal hopper + furnace icon. */
-function drawGlassworksSide(
-  c: CanvasRenderingContext2D,
-  sprites: Sprites,
+  sprites: RefinerySprites,
   glassworks: NonNullable<RefineryScene["glassworks"]>,
+  cx: number,
   t: number,
 ): void {
-  drawHopperRock(c, THREE_CRYSTAL_HOPPER, glassworks.hopper, CRYSTAL_ROCK);
-  if (glassworks.lifting) {
-    falling(
-      c,
-      feedX(THREE_CRYSTAL_HOPPER) - 1,
-      0,
-      THREE_CRYSTAL_HOPPER.top,
-      t,
-      CRYSTAL_ROCK[2],
-      6,
-    );
-  }
+  const box = spriteBox(c.canvas.height);
+  drawFeed(
+    c,
+    hopperAt(cx),
+    glassworks.hopper,
+    glassworks.lifting,
+    CRYSTAL_ROCK,
+    box.y,
+    t,
+    3,
+  );
   if (glassworks.making) {
     const flicker = Math.floor(t * 8) % 3;
     glow(
       c,
-      CRYSTAL_FURNACE.x + 24,
-      CRYSTAL_FURNACE.y + 24,
-      18 + flicker,
+      cx,
+      box.y + Math.round(box.size * 0.5),
+      14 + flicker,
       "#2e6d7d",
       66 + flicker,
     );
   }
   const running = glassworks.furnaces > 0 && glassworks.running > 0;
-  c.save();
-  if (!running) {
-    c.globalAlpha = 0.45;
-  }
-  const img = sprites.glassworks;
-  if (img.complete && img.naturalWidth > 0) {
-    c.drawImage(
-      img,
-      CRYSTAL_FURNACE.x,
-      CRYSTAL_FURNACE.y,
-      img.naturalWidth,
-      img.naturalHeight,
-    );
-  }
-  c.restore();
-  if (glassworks.making) {
-    falling(
-      c,
-      CRYSTAL_FURNACE.x + 28,
-      CRYSTAL_FURNACE.y + 46,
-      c.canvas.height,
-      t,
-      "#8cd8e6",
-      7,
-    );
-  }
+  drawSprite(
+    c,
+    sprites.glassworks,
+    cx - box.size / 2,
+    box.y,
+    box.size,
+    !running,
+  );
 }
 
-function drawThreeMakerWall(
-  c: CanvasRenderingContext2D,
-  sprites: Sprites,
-  scene: RefineryScene,
-  t: number,
-): void {
-  if (scene.saws !== undefined) {
-    drawHopperRock(c, THREE_GRANITE_HOPPER, scene.saws.hopper, GRANITE_ROCK);
-    if (scene.saws.lifting) {
-      falling(
-        c,
-        feedX(THREE_GRANITE_HOPPER) - 1,
-        0,
-        THREE_GRANITE_HOPPER.top,
-        t,
-        GRANITE_ROCK[2],
-        5,
-      );
-    }
-  }
-  if (scene.glassworks !== undefined) {
-    drawGlassworksSide(c, sprites, scene.glassworks, t);
-  }
-}
-
-/** One frame of the scene's moving parts, over the wall. */
+/** One animation frame of all open makers in the bounded Refinery hall. */
 export function drawRefinery(
   c: CanvasRenderingContext2D,
-  sprites: Sprites,
+  sprites: RefinerySprites,
   scene: RefineryScene,
   t: number,
 ): void {
   const mode: RefineryLayout =
     scene.glassworks !== undefined ? 3 : scene.saws !== undefined ? 2 : 1;
-  const topHopper = mode === 3 ? THREE_TOPSOIL_HOPPER : HOPPER;
-  drawHopperRock(c, topHopper, scene.hopper, TOPSOIL_ROCK);
-  if (scene.lifting) {
-    falling(c, feedX(topHopper) - 1, 0, topHopper.top, t, TOPSOIL_ROCK[2], 1);
+  const centers = stationCenters(mode);
+  const kilnX = centers[0] ?? 106;
+  drawKilnStation(c, sprites, scene, kilnX, mode, t);
+  if (scene.saws !== undefined && centers[1] !== undefined) {
+    drawSawStation(c, sprites, scene.saws, centers[1], mode, t);
   }
-  if (mode === 3) {
-    drawThreeMakerWall(c, sprites, scene, t);
-  } else {
-    drawKilns(c, sprites, scene, t);
-    if (scene.saws !== undefined) {
-      drawGraniteSide(c, sprites, scene.saws, t);
-    }
-  }
-  const height = c.canvas.height;
-  if (scene.making && mode !== 3) {
-    falling(c, KILN.x + 31, KILN.y + 64, height, t, "#b0502e", 2);
-  }
-  if (scene.bypassing) {
-    const chute = chuteOf(mode);
-    falling(c, chute.left + 6, topHopper.top + 14, height, t, "#8f9aa5", 3);
-  }
-}
-
-/** A bay's width in art px: half the strip for brick and stone, a third with cut stone (#754). */
-const baySpan = (count: number): number => SCENE_W / Math.max(2, count);
-
-/** The stockyard's strip: a bay for each of `count` stockpiles, as full as it is. */
-export function paintYardGround(
-  c: CanvasRenderingContext2D,
-  height: number,
-  count = 2,
-): void {
-  for (let y = 0; y < height; y += 1) {
-    for (let x = 0; x < SCENE_W; x += 1) {
-      const r = hash(x >> 1, y >> 1, 64);
-      rect(
-        c,
-        x,
-        y,
-        1,
-        1,
-        r < 0.3 ? "#3a2a1c" : r < 0.8 ? "#4a3624" : "#5b4430",
-      );
-    }
-  }
-  for (const x of postsX(count)) {
-    rect(c, x, 0, 3, height, "#7a5530");
-  }
-}
-
-/** The posts between the bays, in art px: one at each end and one between each two. */
-function postsX(count: number): readonly number[] {
-  const bays = Math.max(2, count);
-  const between = Array.from(
-    { length: bays - 1 },
-    (_, k) => (k + 1) * baySpan(bays) - 1,
-  );
-  return [0, ...between, SCENE_W - 3];
-}
-
-/** A stack of brick or cut stone, row on row, as high as the bay is full. */
-function stack(
-  c: CanvasRenderingContext2D,
-  sprite: HTMLImageElement,
-  x0: number,
-  w: number,
-  base: number,
-  fill: number,
-): void {
-  if (fill <= 0) {
-    return;
-  }
-  const rows = Math.max(1, Math.round(fill * 4));
-  for (let row = 0; row < rows; row += 1) {
-    const count = Math.max(1, Math.floor(w / 12) - row);
-    const off = x0 + (w - count * 12) / 2;
-    for (let k = 0; k < count; k += 1) {
-      frame(c, sprite, 1, 0, [off + k * 12, base - 8 - row * 6]);
-    }
-  }
-}
-
-/** One frame of the stockyard's bays. */
-export function drawYard(
-  c: CanvasRenderingContext2D,
-  sprites: Sprites,
-  bays: readonly Bay[],
-): void {
-  const base = c.canvas.height - 2;
-  const span = baySpan(bays.length);
-  for (const [index, bay] of bays.entries()) {
-    const x0 = index * span + 6;
-    const w = span - 12;
-    if (bay.good === "brick") {
-      stack(c, sprites.brick, x0, w, base, bay.fill);
-    } else if (bay.good === "cutStone") {
-      stack(c, sprites.cutStone, x0, w, base, bay.fill);
-    } else if (bay.good === "glass") {
-      stack(c, sprites.glass, x0, w, base, bay.fill);
-    } else if (bay.good === "parts") {
-      stack(c, sprites.parts, x0, w, base, bay.fill);
-    } else {
-      heap(c, x0, base, w, bay.fill, 65 + index);
-    }
+  if (scene.glassworks !== undefined && centers[2] !== undefined) {
+    drawGlassworksStation(c, sprites, scene.glassworks, centers[2], t);
   }
 }
