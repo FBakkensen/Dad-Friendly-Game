@@ -323,7 +323,7 @@ function drawVehicle(
   }
   const img = sprites[id];
   const dims = BEDS[id];
-  if (!img.complete || img.naturalWidth === 0 || dims === undefined) {
+  if (!img.complete || img.naturalWidth === 0) {
     return;
   }
   const { bed, heapRows } = dims;

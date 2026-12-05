@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { withFactors } from "../../src/economy/factors.ts";
-import { PLAY_FACTORS } from "../../src/part-switch.ts";
+import { PLAY_FACTORS, SLICE_2_PART_3_OFF } from "../../src/part-switch.ts";
 import { readSave } from "../../src/persist.ts";
 import { phoneBackupKey } from "../../src/phone-backup.ts";
 import * as f from "./fixtures.ts";
@@ -40,10 +40,13 @@ describe("slice 1's play saves (#659)", () => {
 
   it.each(SLICE_SAVES)(
     "%s is a version 11 save of the dev account that the game reads, as it plays",
-    (_name, build) => {
+    (name, build) => {
       const stored = build(FIXED) as { uid?: unknown; save?: unknown };
       expect(stored.uid).toBe(f.DEV_UID);
-      const read = withFactors(PLAY_FACTORS, () => readSave(stored.save));
+      const factors = /Part3|RailDepot/.test(name)
+        ? { ...PLAY_FACTORS, [SLICE_2_PART_3_OFF]: 0 }
+        : PLAY_FACTORS;
+      const read = withFactors(factors, () => readSave(stored.save));
       expect(read.kind).toBe("ok");
     },
   );

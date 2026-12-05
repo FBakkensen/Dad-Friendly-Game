@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createUnconfiguredAuth } from "./auth";
 import { placeOrder } from "./city";
 import { holdFactors } from "./economy/factors";
+import { PLAY_FACTORS, SLICE_2_PART_3_OFF } from "./part-switch";
+import { EMPTY_STOCK } from "./stock";
 import { mountFrameScreen } from "./frame-screen";
 import { PART_THREE_OFF, PART_TWO_OFF } from "./part-switch";
 import type { Mountain } from "./mountain";
@@ -223,6 +225,38 @@ describe("frame screen", () => {
     expect(
       root.querySelector<HTMLElement>(".frame-order")?.dataset["order"],
     ).toBe("planning");
+  });
+
+  it("formats 3-good building requirements compactly in the order strip without clipping (#785)", () => {
+    holdFactors({ ...PLAY_FACTORS, [SLICE_2_PART_3_OFF]: 0 });
+    try {
+      const { root } = mount((m) => ({
+        ...m,
+        operational: ["lightTower", "warehouse", "foundry", "researchLab"],
+        project: {
+          kind: "delivering",
+          site: {
+            building: "railDepot",
+            step: 1,
+            arrived: {
+              ...EMPTY_STOCK,
+              cutStone: 9_000_000,
+              glass: 4_000_000,
+              parts: 8_000_000,
+            },
+            onSite: { ...EMPTY_STOCK, cutStone: 240, glass: 180, parts: 320 },
+          },
+        },
+      }));
+      expect(
+        root.querySelector<HTMLElement>(".frame-order")?.dataset["reqs"],
+      ).toBe("3");
+      expect(root.querySelector(".frame-order-line")?.textContent).toBe(
+        "Cut 8.9M/18M · Glass 3.9M/8M · Parts 7.9M/16M",
+      );
+    } finally {
+      holdFactors({});
+    }
   });
 
   it("paints the work of each second", () => {

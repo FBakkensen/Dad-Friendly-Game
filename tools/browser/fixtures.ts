@@ -765,3 +765,136 @@ export function slice2Part2CrystalUnsunkSave(now: number): SeedSave {
     run: { rock: 45_000_000 },
   });
 }
+
+/**
+ * Slice 2 Part 3 (#785): all 3 mine levels, Research Lab operational, Rail Depot
+ * Structure delivering (Trains unlocked after Foundation), 5 staffed vehicles
+ * including 1 Train, 2 dedicated runs + 3 unassigned, and cut stone + glass
+ * to afford another Train.
+ */
+export function slice2Part3Save(now: number): SeedSave {
+  return sliceSave(now, {
+    owned: { helper: 46, cart: 4, drill: 3, hoist: 4 },
+    stock: {
+      stones: 2_000_000,
+      brick: 800_000,
+      cutStone: 3_000_000,
+      glass: 1_000_000,
+      parts: 500_000,
+    },
+    stockyard: 3,
+    jobs: {
+      drilling: 4,
+      haulage: 3,
+      hoisting: 6,
+      graniteDrilling: 3,
+      graniteHaulage: 2,
+      crystalDrilling: 3,
+      crystalHaulage: 2,
+      driving: 5,
+      building: 3,
+      kilns: 2,
+      saws: 2,
+      glassworks: 2,
+      partsPress: 2,
+      precisionAssembly: 3,
+    },
+    fleet: { horseWagon: 2, truck: 2, train: 1 },
+    assignedRuns: {
+      pitCrystalToGlassworks: 1,
+      "stockToCity:parts": 1,
+    },
+    marks: {
+      operational: ["lightTower", "warehouse", "foundry", "researchLab"],
+    },
+    makers: {
+      kiln: 2,
+      saw: 2,
+      glassworks: 1,
+      partsPress: 1,
+      precisionAssembly: 1,
+    },
+    piles: { face: 180, shaft: 140 },
+    mineLevels: {
+      granite: {
+        machines: { cart: 1, drill: 1 },
+        piles: { face: 160, shaft: 110 },
+      },
+      crystal: {
+        machines: { cart: 1, drill: 1 },
+        piles: { face: 120, shaft: 90 },
+      },
+    },
+    pithead: { topsoil: 240, granite: 180, crystal: 120 },
+    makerBuffers: {
+      kiln: { topsoilRock: 420 },
+      saw: { graniteRock: 310 },
+      glassworks: { crystalRock: 360, stones: 240 },
+      partsPress: { brick: 420, cutStone: 210 },
+      precisionAssembly: { brick: 260, cutStone: 180, glass: 120 },
+    },
+    factoryOutput: { parts: 140 },
+    research: {
+      done: ["workBoots"],
+      active: {
+        id: "heavyCouplings",
+        arrived: { parts: 180_000, glass: 3_500_000 },
+      },
+    },
+    project: {
+      building: "railDepot",
+      state: "delivering",
+      step: 1,
+      arrived: {
+        cutStone: 9_000_000,
+        glass: 4_000_000,
+        parts: 8_000_000,
+      },
+      onSite: {
+        cutStone: 240,
+        glass: 180,
+        parts: 320,
+      },
+    },
+    cages: { assigned: { topsoil: 1, granite: 1, crystal: 1 } },
+    run: { rock: 90_000_000 },
+  });
+}
+
+/**
+ * Slice 2 Part 3 (#785): The Rail Depot's roof a thousand parts short, closed
+ * twelve hours ago. The night delivers the parts and builds the roof in,
+ * opening the shift report followed by Slice 2's end card.
+ */
+export function sliceRailDepotRoofSave(now: number): SeedSave {
+  return sliceSave(now - 12 * HOUR, {
+    owned: { helper: 22 },
+    jobs: {
+      ...FIRST_EVENING_JOBS,
+      driving: 3,
+      kilns: 1,
+      saws: 1,
+      glassworks: 2,
+      partsPress: 2,
+    },
+    fleet: { horseWagon: 1, truck: 1, train: 1 },
+    stock: { parts: 1_000 },
+    stockyard: 3,
+    marks: {
+      operational: ["lightTower", "warehouse", "foundry", "researchLab"],
+    },
+    makers: { kiln: 1, saw: 1, glassworks: 1, partsPress: 1 },
+    mineLevels: { granite: {}, crystal: {} },
+    run: { rock: 120_000_000 },
+    project: {
+      building: "railDepot",
+      state: "delivering",
+      step: 2,
+      arrived: {
+        cutStone: 30_000_000,
+        glass: 14_000_000,
+        parts: 27_999_000,
+      },
+    },
+  });
+}

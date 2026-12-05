@@ -63,12 +63,7 @@ export type TransportChip = {
 
 /** Status of an open transport run. */
 type TransportRunStatus =
-  | "active"
-  | "noDrivers"
-  | "noVehicles"
-  | "onHold"
-  | "destFull"
-  | "srcEmpty";
+  "active" | "noDrivers" | "noVehicles" | "onHold" | "destFull" | "srcEmpty";
 
 /** Per-run manual vehicle dedication state (Slice 2 Part 3, #785; omitted when Part 3 is off). */
 export type TransportRunAssign = {
@@ -460,7 +455,8 @@ function runStatus(
   if (driven <= 0) {
     return "noDrivers";
   }
-  const dedSlots = budgets === undefined ? 0 : (mountain.assignedRuns[snap.id] ?? 0);
+  const dedSlots =
+    budgets === undefined ? 0 : (mountain.assignedRuns[snap.id] ?? 0);
   if (
     budgets !== undefined &&
     dedSlots > 0 &&
@@ -590,7 +586,14 @@ export function transportSheetView(
         destFull: status === "destFull",
         rate,
         rateText: `${formatSpeed(rate)}/s`,
-        shareText: runShareText(mountain, snap.id, rate, fleet, driven, budgets),
+        shareText: runShareText(
+          mountain,
+          snap.id,
+          rate,
+          fleet,
+          driven,
+          budgets,
+        ),
         status,
         statusText: STATUS_WORDS[status],
         ...(budgets !== undefined

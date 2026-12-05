@@ -7,7 +7,12 @@ import { mountFrameScreen } from "./frame-screen";
 import type { FrameState } from "./frame-state";
 import type { Mountain } from "./mountain";
 import type { BuyAmount } from "./tiers";
-import { levels, slice2Part1, slice2Part2, slice2Part3 } from "./part-three.harness";
+import {
+  levels,
+  slice2Part1,
+  slice2Part2,
+  slice2Part3,
+} from "./part-three.harness";
 import { createProgressStore } from "./progress-store";
 import { EMPTY_STOCK } from "./stock";
 import { createTransportSheet } from "./transport-sheet";
