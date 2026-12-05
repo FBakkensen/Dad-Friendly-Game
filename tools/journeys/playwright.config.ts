@@ -3,8 +3,8 @@
  * journeys (`*.journey.ts`), read against the game's own rules. `npm run journeys`, and the
  * full gate's `journeys` step. The visual check and `npm run play` stay on puppeteer-core.
  *
- * It runs the Chrome the other browser checks use (CHROME_PATH, else google-chrome), so it
- * downloads no browser, in the cloud container or on GitHub's runner.
+ * It runs the Chrome/Chromium the other browser checks use (CHROME_PATH, else installed
+ * Chrome/Chromium or Playwright cache), so it downloads no browser in containers or CI.
  */
 import { defineConfig } from "@playwright/test";
 import { chromeEnv, chromePath } from "../browser/harness.ts";

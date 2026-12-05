@@ -67,6 +67,20 @@ describe("resolveNodeBin", () => {
     ).toBe(nvmBin);
   });
 
+  it("returns undefined without throwing on non-numeric .nvmrc aliases", () => {
+    for (const wanted of ["lts/*", "lts/krypton", "node", "[invalid"]) {
+      expect(
+        resolveNodeBin({
+          wanted,
+          currentVersion: "v26.14.0",
+          env: { HOME: "/home/dad" },
+          exists: () => true,
+          listDir: () => ["24.21.0"],
+        }),
+      ).toBeUndefined();
+    }
+  });
+
   it("returns undefined when no matching Node binary is installed", () => {
     expect(
       resolveNodeBin({
@@ -90,7 +104,7 @@ describe("resolveJavaHome", () => {
         },
         exists: () => false,
         listDir: () => [],
-        probe: () => true,
+        javaVersion: () => 'openjdk version "21.0.13.1" 2026-11-17 LTS',
       }),
     ).toBe("/usr/lib/jvm/temurin-21");
   });
@@ -101,20 +115,32 @@ describe("resolveJavaHome", () => {
         env: { JAVA_HOME: "/usr/lib/jvm/java-21" },
         exists: () => false,
         listDir: () => [],
-        probe: () => false,
+        javaVersion: () => undefined,
       }),
     ).toBe("/usr/lib/jvm/java-21");
   });
 
-  it("returns undefined when java on PATH already works and no JAVA_HOME is set", () => {
+  it("returns undefined when java on PATH is already Java 21+ and no JAVA_HOME is set", () => {
     expect(
       resolveJavaHome({
         env: { HOME: "/home/dad" },
         exists: () => true,
         listDir: () => ["21"],
-        probe: () => true,
+        javaVersion: () => 'openjdk version "21.0.13.1" 2026-11-17 LTS',
       }),
     ).toBeUndefined();
+  });
+
+  it("falls back to mise Java 21 when java on PATH is older than 21", () => {
+    const javaHome = "/home/dad/.local/share/mise/installs/java/21";
+    expect(
+      resolveJavaHome({
+        env: { HOME: "/home/dad" },
+        exists: (p) => p === `${javaHome}/bin/java`,
+        listDir: () => ["21"],
+        javaVersion: () => 'openjdk version "17.0.12" 2024-07-16',
+      }),
+    ).toBe(javaHome);
   });
 
   it("finds mise Java 21 when the default java shim fails", () => {
@@ -124,23 +150,33 @@ describe("resolveJavaHome", () => {
         env: { HOME: "/home/dad" },
         exists: (p) => p === `${javaHome}/bin/java`,
         listDir: () => ["21", "21.0.13.1+2.0.LTS"],
-        probe: () => false,
+        javaVersion: () => undefined,
       }),
     ).toBe(javaHome);
   });
 
-  it("finds highest mise Java >= 21 when no major symlink exists", () => {
+  it("finds dotless GA and vendor-prefixed mise Java >= 21 installs", () => {
     const root = "/xdg/mise/installs/java";
-    const javaHome = `${root}/21.0.13.1+2.0.LTS`;
+    const gaHome = `${root}/21+35`;
     expect(
       resolveJavaHome({
         env: { XDG_DATA_HOME: "/xdg" },
-        exists: (p) =>
-          p === `${javaHome}/bin/java` || p === `${root}/17.0.9/bin/java`,
-        listDir: (dir) => (dir === root ? ["17.0.9", "21.0.13.1+2.0.LTS"] : []),
-        probe: () => false,
+        exists: (p) => p === `${gaHome}/bin/java`,
+        listDir: (dir) => (dir === root ? ["17.0.9", "21+35"] : []),
+        javaVersion: () => undefined,
       }),
-    ).toBe(javaHome);
+    ).toBe(gaHome);
+
+    const vendorHome = `${root}/temurin-21.0.5+11.0.LTS`;
+    expect(
+      resolveJavaHome({
+        env: { XDG_DATA_HOME: "/xdg" },
+        exists: (p) => p === `${vendorHome}/bin/java`,
+        listDir: (dir) =>
+          dir === root ? ["openjdk-17.0.2", "temurin-21.0.5+11.0.LTS"] : [],
+        javaVersion: () => undefined,
+      }),
+    ).toBe(vendorHome);
   });
 
   it("falls back to standard Linux JDK paths when mise has no Java", () => {
@@ -150,7 +186,7 @@ describe("resolveJavaHome", () => {
         env: { HOME: "/home/dad" },
         exists: (p) => p === `${jdk}/bin/java`,
         listDir: () => [],
-        probe: () => false,
+        javaVersion: () => undefined,
       }),
     ).toBe(jdk);
   });
@@ -161,7 +197,7 @@ describe("resolveJavaHome", () => {
         env: { HOME: "/home/dad" },
         exists: () => false,
         listDir: () => [],
-        probe: () => false,
+        javaVersion: () => undefined,
       }),
     ).toBeUndefined();
   });

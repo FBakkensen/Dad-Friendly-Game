@@ -49,16 +49,16 @@ describe("chromePath", () => {
   it("finds the newest Playwright cached Chromium when no system browser exists", () => {
     const cache = "/home/dad/.cache/ms-playwright";
     const files = new Set([
-      `${cache}/chromium-1234/chrome-linux64/chrome`,
-      `${cache}/chromium-1254/chrome-linux64/chrome`,
+      `${cache}/chromium-999/chrome-linux64/chrome`,
+      `${cache}/chromium-1200/chrome-linux64/chrome`,
     ]);
     const listDir = (dir: string): readonly string[] =>
       dir === cache
-        ? ["chromium-1234", "chromium-1254", "ffmpeg-1013", ".links"]
+        ? ["chromium-999", "chromium-1200", "ffmpeg-1013", ".links"]
         : [];
     expect(
       chromePath({ HOME: "/home/dad" }, (p) => files.has(p), listDir),
-    ).toBe(`${cache}/chromium-1254/chrome-linux64/chrome`);
+    ).toBe(`${cache}/chromium-1200/chrome-linux64/chrome`);
   });
 
   it("honors PLAYWRIGHT_BROWSERS_PATH and chrome-linux layout", () => {
@@ -86,7 +86,7 @@ describe("chromePath", () => {
 
 describe("chromeEnv", () => {
   const longTmp =
-    "/home/fbakkensen/.t3/userdata/antigravity-tmp/ac0a3dfd6ddd/run-LQzv4w";
+    "/home/dad/.t3/userdata/agent-tmp/abcdef012345/run-long-socket-path";
 
   it("replaces a long POSIX TMPDIR with /tmp so Chromium's SingletonSocket fits", () => {
     const env = chromeEnv(
@@ -97,6 +97,16 @@ describe("chromeEnv", () => {
     expect(env["TMPDIR"]).toBe("/tmp");
     expect(env["PATH"]).toBe("/usr/bin");
     expect("EMPTY" in env).toBe(false);
+  });
+
+  it("measures POSIX TMPDIR by UTF-8 byte length for non-ASCII home paths", () => {
+    // 40 UTF-16 code units, 54 UTF-8 bytes (> 48-byte limit).
+    const utf8Tmp = `/home/${"ø".repeat(14)}/tmp/work/run-12345`;
+    expect(utf8Tmp.length).toBeLessThanOrEqual(48);
+    expect(Buffer.byteLength(utf8Tmp)).toBeGreaterThan(48);
+    expect(
+      chromeEnv({ TMPDIR: utf8Tmp }, (p) => p === "/tmp", "linux")["TMPDIR"],
+    ).toBe("/tmp");
   });
 
   it("keeps a short TMPDIR unchanged", () => {

@@ -95,7 +95,7 @@ export function chromeEnv(
   if (
     platform !== "win32" &&
     tmp !== undefined &&
-    tmp.length > MAX_POSIX_TMPDIR &&
+    Buffer.byteLength(tmp) > MAX_POSIX_TMPDIR &&
     exists("/tmp")
   ) {
     out["TMPDIR"] = "/tmp";

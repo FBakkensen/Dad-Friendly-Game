@@ -8,7 +8,7 @@
  *   npm run gate -- signoff  after the push: the signoff status (signoff.mjs)
  * The step table and its rules are in src/gate.ts.
  */
-import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   closeSync,
@@ -62,15 +62,32 @@ process.chdir(fileURLToPath(new URL("..", import.meta.url)));
 // If started under a Node major other than `.nvmrc` (e.g. a non-interactive
 // shell inheriting mise's `latest` Node 26), transparently re-exec under the
 // installed `.nvmrc` Node so every gate step and reuse hash runs on it (#831).
+// Async `spawn` keeps the parent able to forward signals so child steps clean up.
 if (process.env.GATE_NODE_REEXEC !== "1" && existsSync(".nvmrc")) {
   const wanted = readFileSync(".nvmrc", "utf8").trim();
   const nodeBin = resolveNodeBin({ wanted, currentVersion: process.version });
   if (nodeBin !== undefined) {
-    const result = spawnSync(join(nodeBin, "node"), process.argv.slice(1), {
+    const child = spawn(join(nodeBin, "node"), process.argv.slice(1), {
       stdio: "inherit",
       env: { ...envWithBin(process.env, nodeBin), GATE_NODE_REEXEC: "1" },
     });
-    process.exit(result.status ?? 1);
+    for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
+      process.on(signal, () => {
+        child.kill(signal);
+      });
+    }
+    const status = await new Promise((resolve) => {
+      child.on("error", (error) => {
+        console.error(
+          `gate: failed to re-exec under ${nodeBin}: ${error.message}`,
+        );
+        resolve(127);
+      });
+      child.on("close", (code, signal) => {
+        resolve(code ?? (signal ? 128 + constants.signals[signal] : 1));
+      });
+    });
+    process.exit(status);
   }
 }
 

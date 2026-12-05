@@ -238,6 +238,7 @@ export const SIM_TRIGGERS: readonly string[] = [
   "src/gate.ts",
   "scripts/gate.mjs",
   "scripts/changed.mjs",
+  "tools/toolchain.ts",
 ];
 
 /** Relative specifiers a source file imports, re-exports, or loads lazily. */

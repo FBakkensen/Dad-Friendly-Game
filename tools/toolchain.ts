@@ -10,6 +10,7 @@ import { delimiter, join } from "node:path";
  * `PATH` or `mise x` overrides.
  */
 
+const MIN_JAVA_MAJOR = 21;
 const LINUX_JDK21_CANDIDATES = [
   "/usr/lib/jvm/java-21-openjdk",
   "/usr/lib/jvm/java-21-openjdk-amd64",
@@ -24,9 +25,10 @@ function safeListDir(dir: string): readonly string[] {
   }
 }
 
-function defaultJavaProbe(): boolean {
-  const result = spawnSync("java", ["-version"], { stdio: "ignore" });
-  return result.error === undefined && result.status === 0;
+function defaultJavaVersion(): string | undefined {
+  const result = spawnSync("java", ["-version"], { encoding: "utf8" });
+  if (result.error !== undefined || result.status !== 0) return undefined;
+  return `${result.stderr}${result.stdout}`;
 }
 
 function nonEmpty(value: string | undefined): string | undefined {
@@ -54,6 +56,19 @@ function compareDesc(a: string, b: string): number {
     if (diff !== 0) return diff;
   }
   return b.localeCompare(a);
+}
+
+/** Extracts the JDK major version from `java -version` output (e.g. `version "21.0.13.1"` -> 21). */
+function javaOutputMajor(output: string | undefined): number {
+  if (output === undefined) return 0;
+  const match = /version\s+"(\d+)/.exec(output);
+  return match === null ? 0 : Number(match[1]);
+}
+
+/** Extracts the JDK major from a mise install folder (e.g. `21+35` or `temurin-21.0.5+11.0.LTS` -> 21). */
+function javaDirMajor(name: string): number {
+  const match = /(?:^|-)(\d+)/.exec(name);
+  return match === null ? 0 : Number(match[1]);
 }
 
 function miseDataDir(env: NodeJS.ProcessEnv): string | undefined {
@@ -102,7 +117,8 @@ export interface ResolveNodeOptions {
 /**
  * Returns the `bin` directory of an installed Node whose major matches
  * `wanted` (`.nvmrc`) when `currentVersion` does not; returns `undefined`
- * when already matching or when no matching install is found.
+ * when already matching, when `wanted` is not a numeric version, or when no
+ * matching install is found.
  */
 export function resolveNodeBin({
   wanted,
@@ -113,7 +129,9 @@ export function resolveNodeBin({
 }: ResolveNodeOptions): string | undefined {
   const cleanWanted = wanted.trim().replace(/^v/, "");
   const major = majorOf(cleanWanted);
-  if (major === "" || majorOf(currentVersion) === major) return undefined;
+  if (!/^\d+$/.test(major) || majorOf(currentVersion) === major) {
+    return undefined;
+  }
 
   const mise = miseDataDir(env);
   if (mise !== undefined) {
@@ -128,11 +146,10 @@ export function resolveNodeBin({
     if (found !== undefined) return found;
   }
 
+  const nvmDir = nonEmpty(env["NVM_DIR"]);
   const home = nonEmpty(env["HOME"]);
   const nvmRoots = [
-    nonEmpty(env["NVM_DIR"]) !== undefined
-      ? join(env["NVM_DIR"] as string, "versions", "node")
-      : undefined,
+    nvmDir !== undefined ? join(nvmDir, "versions", "node") : undefined,
     "/opt/nvm/versions/node",
     home !== undefined ? join(home, ".nvm", "versions", "node") : undefined,
   ].filter((root): root is string => root !== undefined);
@@ -155,24 +172,25 @@ export interface ResolveJavaOptions {
   readonly env?: NodeJS.ProcessEnv;
   readonly exists?: (p: string) => boolean;
   readonly listDir?: (dir: string) => readonly string[];
-  readonly probe?: () => boolean;
+  readonly javaVersion?: () => string | undefined;
 }
 
 /**
  * Returns a Java 21+ `JAVA_HOME` when one is explicitly configured or needed
- * because `java` on `PATH` does not work (e.g. an unpinned `mise` shim).
- * Returns `undefined` when `java` on `PATH` already works or none is found.
+ * because `java` on `PATH` is missing, failing (e.g. an unpinned `mise` shim),
+ * or older than Java 21. Returns `undefined` when `java` on `PATH` is already
+ * Java 21+ or when no fallback JDK is found.
  */
 export function resolveJavaHome({
   env = process.env,
   exists = existsSync,
   listDir = safeListDir,
-  probe = defaultJavaProbe,
+  javaVersion = defaultJavaVersion,
 }: ResolveJavaOptions = {}): string | undefined {
   const explicit =
     nonEmpty(env["JAVA_HOME_21_X64"]) ?? nonEmpty(env["JAVA_HOME"]);
   if (explicit !== undefined) return explicit;
-  if (probe()) return undefined;
+  if (javaOutputMajor(javaVersion()) >= MIN_JAVA_MAJOR) return undefined;
 
   const mise = miseDataDir(env);
   if (mise !== undefined) {
@@ -180,7 +198,7 @@ export function resolveJavaHome({
     const direct21 = join(javaRoot, "21");
     if (exists(join(direct21, "bin", "java"))) return direct21;
     const versions = listDir(javaRoot)
-      .filter((name) => /^\d+/.test(name) && Number(majorOf(name)) >= 21)
+      .filter((name) => javaDirMajor(name) >= MIN_JAVA_MAJOR)
       .sort(compareDesc);
     for (const name of versions) {
       const candidate = join(javaRoot, name);

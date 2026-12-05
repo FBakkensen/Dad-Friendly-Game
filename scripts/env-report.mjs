@@ -29,7 +29,7 @@ const javaHome = resolveJavaHome();
 const java = javaHome ? join(javaHome, "bin", "java") : "java";
 const chromeGuess = chromePath();
 const chrome =
-  process.env.CHROME_PATH !== undefined || existsSync(chromeGuess)
+  Boolean(process.env.CHROME_PATH) || existsSync(chromeGuess)
     ? chromeGuess
     : undefined;
 const javaRun = spawnSync(java, ["-version"], { encoding: "utf8" });
