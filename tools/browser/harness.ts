@@ -1,7 +1,8 @@
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import puppeteer from "puppeteer-core";
 import type { Browser, BrowserContext, Page, Viewport } from "puppeteer-core";
+import { safeListDir } from "../toolchain.ts";
 
 const CHROME_DEFAULT = "/usr/bin/google-chrome";
 const CHROME_CANDIDATES = [
@@ -18,14 +19,6 @@ const CHROME_CANDIDATES = [
  * so any TMPDIR longer than 48 bytes risks "Socket path too long" (#831).
  */
 const MAX_POSIX_TMPDIR = 48;
-
-function safeListDir(dir: string): readonly string[] {
-  try {
-    return readdirSync(dir);
-  } catch {
-    return [];
-  }
-}
 
 function playwrightChrome(
   env: NodeJS.ProcessEnv,

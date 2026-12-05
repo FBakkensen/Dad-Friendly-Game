@@ -17,7 +17,8 @@ const LINUX_JDK21_CANDIDATES = [
   "/usr/lib/jvm/temurin-21-jdk-amd64",
 ];
 
-function safeListDir(dir: string): readonly string[] {
+/** Lists directory entries, returning `[]` if the directory does not exist or cannot be read. */
+export function safeListDir(dir: string): readonly string[] {
   try {
     return readdirSync(dir);
   } catch {
@@ -25,8 +26,8 @@ function safeListDir(dir: string): readonly string[] {
   }
 }
 
-function defaultJavaVersion(): string | undefined {
-  const result = spawnSync("java", ["-version"], { encoding: "utf8" });
+function defaultJavaVersion(bin: string): string | undefined {
+  const result = spawnSync(bin, ["-version"], { encoding: "utf8" });
   if (result.error !== undefined || result.status !== 0) return undefined;
   return `${result.stderr}${result.stdout}`;
 }
@@ -172,14 +173,14 @@ export interface ResolveJavaOptions {
   readonly env?: NodeJS.ProcessEnv;
   readonly exists?: (p: string) => boolean;
   readonly listDir?: (dir: string) => readonly string[];
-  readonly javaVersion?: () => string | undefined;
+  readonly javaVersion?: (bin: string) => string | undefined;
 }
 
 /**
- * Returns a Java 21+ `JAVA_HOME` when one is explicitly configured or needed
- * because `java` on `PATH` is missing, failing (e.g. an unpinned `mise` shim),
- * or older than Java 21. Returns `undefined` when `java` on `PATH` is already
- * Java 21+ or when no fallback JDK is found.
+ * Returns a Java 21+ `JAVA_HOME` when one is explicitly configured and passes
+ * the Java 21+ version check, or when `java` on `PATH` is missing, failing
+ * (e.g. an unpinned `mise` shim), or older than Java 21. Returns `undefined`
+ * when `java` on `PATH` is already Java 21+ or when no fallback JDK is found.
  */
 export function resolveJavaHome({
   env = process.env,
@@ -187,10 +188,16 @@ export function resolveJavaHome({
   listDir = safeListDir,
   javaVersion = defaultJavaVersion,
 }: ResolveJavaOptions = {}): string | undefined {
-  const explicit =
-    nonEmpty(env["JAVA_HOME_21_X64"]) ?? nonEmpty(env["JAVA_HOME"]);
-  if (explicit !== undefined) return explicit;
-  if (javaOutputMajor(javaVersion()) >= MIN_JAVA_MAJOR) return undefined;
+  for (const key of ["JAVA_HOME_21_X64", "JAVA_HOME"] as const) {
+    const dir = nonEmpty(env[key]);
+    if (
+      dir !== undefined &&
+      javaOutputMajor(javaVersion(join(dir, "bin", "java"))) >= MIN_JAVA_MAJOR
+    ) {
+      return dir;
+    }
+  }
+  if (javaOutputMajor(javaVersion("java")) >= MIN_JAVA_MAJOR) return undefined;
 
   const mise = miseDataDir(env);
   if (mise !== undefined) {

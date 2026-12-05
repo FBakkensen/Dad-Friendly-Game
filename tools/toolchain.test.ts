@@ -95,7 +95,10 @@ describe("resolveNodeBin", () => {
 });
 
 describe("resolveJavaHome", () => {
-  it("prefers JAVA_HOME_21_X64 over JAVA_HOME and system java", () => {
+  const jdk21 = 'openjdk version "21.0.13.1" 2026-11-17 LTS';
+  const jdk17 = 'openjdk version "17.0.12" 2024-07-16';
+
+  it("prefers JAVA_HOME_21_X64 over JAVA_HOME and system java when it is Java 21+", () => {
     expect(
       resolveJavaHome({
         env: {
@@ -104,20 +107,44 @@ describe("resolveJavaHome", () => {
         },
         exists: () => false,
         listDir: () => [],
-        javaVersion: () => 'openjdk version "21.0.13.1" 2026-11-17 LTS',
+        javaVersion: (bin) =>
+          bin === "/usr/lib/jvm/temurin-21/bin/java" ? jdk21 : jdk17,
       }),
     ).toBe("/usr/lib/jvm/temurin-21");
   });
 
-  it("uses JAVA_HOME when JAVA_HOME_21_X64 is unset", () => {
+  it("uses JAVA_HOME when JAVA_HOME_21_X64 is unset and JAVA_HOME is Java 21+", () => {
     expect(
       resolveJavaHome({
         env: { JAVA_HOME: "/usr/lib/jvm/java-21" },
         exists: () => false,
         listDir: () => [],
-        javaVersion: () => undefined,
+        javaVersion: (bin) =>
+          bin === "/usr/lib/jvm/java-21/bin/java" ? jdk21 : undefined,
       }),
     ).toBe("/usr/lib/jvm/java-21");
+  });
+
+  it("falls through when JAVA_HOME points to Java < 21", () => {
+    const mise21 = "/home/dad/.local/share/mise/installs/java/21";
+    expect(
+      resolveJavaHome({
+        env: { HOME: "/home/dad", JAVA_HOME: "/usr/lib/jvm/java-17" },
+        exists: (p) => p === `${mise21}/bin/java`,
+        listDir: () => ["21"],
+        javaVersion: (bin) =>
+          bin === "/usr/lib/jvm/java-17/bin/java" ? jdk17 : undefined,
+      }),
+    ).toBe(mise21);
+
+    expect(
+      resolveJavaHome({
+        env: { HOME: "/home/dad", JAVA_HOME: "/usr/lib/jvm/java-17" },
+        exists: () => false,
+        listDir: () => [],
+        javaVersion: (bin) => (bin === "java" ? jdk21 : jdk17),
+      }),
+    ).toBeUndefined();
   });
 
   it("returns undefined when java on PATH is already Java 21+ and no JAVA_HOME is set", () => {
@@ -126,7 +153,7 @@ describe("resolveJavaHome", () => {
         env: { HOME: "/home/dad" },
         exists: () => true,
         listDir: () => ["21"],
-        javaVersion: () => 'openjdk version "21.0.13.1" 2026-11-17 LTS',
+        javaVersion: () => jdk21,
       }),
     ).toBeUndefined();
   });
@@ -138,7 +165,7 @@ describe("resolveJavaHome", () => {
         env: { HOME: "/home/dad" },
         exists: (p) => p === `${javaHome}/bin/java`,
         listDir: () => ["21"],
-        javaVersion: () => 'openjdk version "17.0.12" 2024-07-16',
+        javaVersion: () => jdk17,
       }),
     ).toBe(javaHome);
   });
