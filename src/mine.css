@@ -471,6 +471,10 @@
   width: calc(var(--art) * 19);
 }
 
+.mine-level-rows .mine-stage-sum.wrap + .mine-stage-pile {
+  display: none;
+}
+
 .mine-piles {
   left: calc(var(--art) * 37);
   right: calc(var(--art) * 3);

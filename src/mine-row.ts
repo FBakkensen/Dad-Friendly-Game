@@ -139,17 +139,24 @@ export function paintRow(
   },
 ): void {
   setAttr(parts.lamp, "data-lamp", look.lamp ? "green" : "dark");
+  write(parts.now, row.now);
+  write(parts.can, row.can);
+  writeSum(parts.sum, row.sum);
+  const wrapped = parts.sum.classList.contains("wrap");
   const pile =
+    row.pile === undefined || !look.pile
+      ? wrapped
+        ? undefined
+        : look.note
+      : pileWords(row.pile);
+  const ariaExtra =
     row.pile === undefined || !look.pile ? look.note : pileWords(row.pile);
   const full = row.pile !== undefined && look.pile && row.pile.full === true;
   setAttr(
     parts.info,
     "aria-label",
-    `${parts.title}: ${row.now}/s of ${row.can}.${pile === undefined ? "" : ` ${pile}.`} Opens its list.`,
+    `${parts.title}: ${row.now}/s of ${row.can}.${ariaExtra === undefined ? "" : ` ${ariaExtra}.`} Opens its list.`,
   );
-  write(parts.now, row.now);
-  write(parts.can, row.can);
-  writeSum(parts.sum, row.sum);
   hide(parts.pile, pile === undefined);
   mark(parts.pile, "full", full);
   write(parts.pile, pile ?? "");

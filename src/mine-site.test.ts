@@ -16,11 +16,7 @@ import {
 import { NO_GRANITE_PILES, NO_LEVEL_MACHINES, shaftPrice } from "./mine-levels";
 import { DEEPER_STRATA, stageRows } from "./mine-view";
 import type { Mountain } from "./mountain";
-import {
-  PART_THREE_OFF,
-  PART_TWO_OFF,
-  PLAY_FACTORS,
-} from "./part-switch";
+import { PART_THREE_OFF, PART_TWO_OFF, PLAY_FACTORS } from "./part-switch";
 import { AS_BUILT, levels } from "./part-three.harness";
 import { createProgressStore } from "./progress-store";
 import { createMemoryStorage, CREWED_JOBS } from "./test-fixtures";
@@ -668,5 +664,50 @@ describe("the mine with two levels", () => {
     expect(crystalDrillPile?.hidden).toBe(false);
     expect(crystalDrillPile?.textContent).toBe("Rock → Stone · Glass");
     expect(topsoilHaulPile?.hidden).toBe(true);
+  });
+
+  it("hides the multi-level drilling destination note when the staffing sum wraps to two lines (#823)", () => {
+    holdFactors(PLAY_FACTORS);
+    const proto = HTMLElement.prototype;
+    const wide = Object.getOwnPropertyDescriptor(proto, "scrollWidth");
+    const narrow = Object.getOwnPropertyDescriptor(proto, "clientWidth");
+    Object.defineProperty(proto, "scrollWidth", {
+      configurable: true,
+      get: () => 1000,
+    });
+    Object.defineProperty(proto, "clientWidth", {
+      configurable: true,
+      get: () => 100,
+    });
+    try {
+      const wrapped = mount(() =>
+        levels({
+          sunk: true,
+          operational: ["lightTower", "warehouse"],
+          topsoil: 2,
+          granite: 2,
+          hoisting: 2,
+        }),
+      );
+      const drillSum = wrapped.root.querySelector<HTMLElement>(
+        '.mine-level-rows[data-level="topsoil"] .mine-stage[data-stage="face"] .mine-stage-sum',
+      );
+      const drillPile = wrapped.root.querySelector<HTMLElement>(
+        '.mine-level-rows[data-level="topsoil"] .mine-stage[data-stage="face"] .mine-stage-pile',
+      );
+      expect(drillSum?.classList.contains("wrap")).toBe(true);
+      expect(drillPile?.hidden).toBe(true);
+    } finally {
+      for (const [key, descriptor] of [
+        ["scrollWidth", wide],
+        ["clientWidth", narrow],
+      ] as const) {
+        if (descriptor === undefined) {
+          Reflect.deleteProperty(proto, key);
+        } else {
+          Object.defineProperty(proto, key, descriptor);
+        }
+      }
+    }
   });
 });
