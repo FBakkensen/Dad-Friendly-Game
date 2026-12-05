@@ -1,6 +1,11 @@
 import { delimiter } from "node:path";
 import { describe, expect, it } from "vitest";
-import { envWithBin, resolveJavaHome, resolveNodeBin } from "./toolchain.ts";
+import {
+  envWithBin,
+  javaEnv,
+  resolveJavaHome,
+  resolveNodeBin,
+} from "./toolchain.ts";
 
 describe("resolveNodeBin", () => {
   it("returns undefined when current Node major already matches .nvmrc", () => {
@@ -227,6 +232,45 @@ describe("resolveJavaHome", () => {
         javaVersion: () => undefined,
       }),
     ).toBeUndefined();
+  });
+});
+
+describe("javaEnv", () => {
+  const jdk21 = 'openjdk version "21.0.13.1" 2026-11-17 LTS';
+  const jdk17 = 'openjdk version "17.0.12" 2024-07-16';
+
+  it("drops a stale JAVA_HOME (< 21) when java on PATH is already Java 21+", () => {
+    const base: NodeJS.ProcessEnv = {
+      PATH: "/usr/bin",
+      JAVA_HOME: "/usr/lib/jvm/java-17",
+    };
+    const next = javaEnv({
+      env: base,
+      exists: () => false,
+      listDir: () => [],
+      javaVersion: (bin) => (bin === "java" ? jdk21 : jdk17),
+    });
+    expect(next["JAVA_HOME"]).toBeUndefined();
+    expect("JAVA_HOME" in next).toBe(false);
+    expect(next["PATH"]).toBe("/usr/bin");
+    expect(base["JAVA_HOME"]).toBe("/usr/lib/jvm/java-17");
+  });
+
+  it("sets JAVA_HOME and prepends bin to PATH when a fallback JDK 21 is resolved", () => {
+    const mise21 = "/home/dad/.local/share/mise/installs/java/21";
+    const next = javaEnv({
+      env: {
+        HOME: "/home/dad",
+        PATH: "/usr/bin",
+        JAVA_HOME: "/usr/lib/jvm/java-17",
+      },
+      exists: (p) => p === `${mise21}/bin/java`,
+      listDir: () => ["21"],
+      javaVersion: (bin) =>
+        bin === "/usr/lib/jvm/java-17/bin/java" ? jdk17 : undefined,
+    });
+    expect(next["JAVA_HOME"]).toBe(mise21);
+    expect(next["PATH"]).toBe(`${mise21}/bin${delimiter}/usr/bin`);
   });
 });
 

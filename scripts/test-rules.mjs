@@ -3,14 +3,9 @@
 // firebase-tools needs Java 21+; resolves JAVA_HOME_21_X64 (CI), JAVA_HOME,
 // working system java, or an installed mise/Linux Java 21 JDK (#831).
 import { spawnSync } from "node:child_process";
-import { join } from "node:path";
-import { envWithBin, resolveJavaHome } from "../tools/toolchain.ts";
+import { javaEnv } from "../tools/toolchain.ts";
 
-const javaHome = resolveJavaHome();
-const env =
-  javaHome !== undefined
-    ? envWithBin(process.env, join(javaHome, "bin"), javaHome)
-    : { ...process.env };
+const env = javaEnv();
 const result = spawnSync(
   "npx",
   [

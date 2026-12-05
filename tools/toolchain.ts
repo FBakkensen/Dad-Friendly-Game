@@ -216,6 +216,22 @@ export function resolveJavaHome({
   return LINUX_JDK21_CANDIDATES.find((dir) => exists(join(dir, "bin", "java")));
 }
 
+/**
+ * Builds the child env for tools that need Java 21+ (such as firebase-tools):
+ * sets `JAVA_HOME` and prepends its `bin` when a JDK 21+ home is resolved, or
+ * strips any stale `JAVA_HOME` (< 21) so the verified `java` on `PATH` is used.
+ */
+export function javaEnv(options: ResolveJavaOptions = {}): NodeJS.ProcessEnv {
+  const base = options.env ?? process.env;
+  const javaHome = resolveJavaHome(options);
+  if (javaHome !== undefined) {
+    return envWithBin(base, join(javaHome, "bin"), javaHome);
+  }
+  const next: NodeJS.ProcessEnv = { ...base };
+  delete next["JAVA_HOME"];
+  return next;
+}
+
 /** Returns a shallow copy of `env` with `binDir` prepended to `PATH` (and optional `JAVA_HOME`). */
 export function envWithBin(
   env: NodeJS.ProcessEnv,
