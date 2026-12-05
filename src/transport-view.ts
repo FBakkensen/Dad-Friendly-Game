@@ -4,7 +4,7 @@ import { FACTORY_LINES_FOR_GOOD, type FactoryInputGood } from "./factory";
 import { formatCompact } from "./format";
 import { GOOD_NAMES } from "./frame-view";
 import { makerBuffer, makerInputRoom, makerOpen } from "./makers";
-import { MINE_LEVEL_IDS, type MineLevelId } from "./mine-levels";
+import { MINE_LEVEL_IDS, graniteOpen, type MineLevelId } from "./mine-levels";
 import type { Mountain } from "./mountain";
 import { transportCount, type Lamp } from "./next-view";
 import { researchPrice, transportResearchMultiplier } from "./research";
@@ -60,9 +60,9 @@ export type TransportRunRow = {
   readonly id: RunId;
   /** "Mine → Stockyard", "Topsoil → Kilns", "Granite → Saws", "Stockyard → City". */
   readonly route: string;
-  /** "Stone", "Topsoil rock", "Granite rock", "Brick", "Cut stone". */
+  /** "1 rock → 1 stone", "Topsoil rock", "Granite rock", "Brick", "Cut stone". */
   readonly good: string;
-  /** "Pithead 90", "Stock 12K". */
+  /** "Topsoil pithead 90 rock", "All pitheads 200 rock", "Stock 12K". */
   readonly sourceText: string;
   /** "1.2K of 6M", "200 of 500", or "" before the stockyard opens. */
   readonly destText: string;
@@ -94,7 +94,7 @@ export type TransportSheetView = {
 const RUN_META: Readonly<
   Record<RunId, { readonly route: string; readonly good: string }>
 > = {
-  pitToStockyardStones: { route: "Mine → Stockyard", good: "Stone" },
+  pitToStockyardStones: { route: "Mine → Stockyard", good: "1 rock → 1 stone" },
   pitTopsoilToKilns: { route: "Topsoil → Kilns", good: "Topsoil rock" },
   pitGraniteToSaws: { route: "Granite → Saws", good: "Granite rock" },
   pitCrystalToGlassworks: {
@@ -323,13 +323,24 @@ function destInfo(
   return { text: "", fill: undefined };
 }
 
-function sourceLabel(snap: RunSnapshot): string {
-  const prefix = snap.id.startsWith("stockTo")
-    ? "Stock"
-    : snap.id === "factoryToStockyardParts"
-      ? "Factory"
-      : "Pithead";
-  return `${prefix} ${formatCompact(snap.source)}`;
+const PITHEAD_SOURCE_PREFIX: Readonly<Partial<Record<RunId, string>>> = {
+  pitTopsoilToKilns: "Topsoil pithead",
+  pitGraniteToSaws: "Granite pithead",
+  pitCrystalToGlassworks: "Crystal pithead",
+};
+
+function sourceLabel(mountain: Mountain, snap: RunSnapshot): string {
+  const held = formatCompact(snap.source);
+  if (snap.id === "pitToStockyardStones") {
+    const label = graniteOpen(mountain) ? "All pitheads" : "Topsoil pithead";
+    return `${label} ${held} rock`;
+  }
+  const pitPrefix = PITHEAD_SOURCE_PREFIX[snap.id];
+  if (pitPrefix !== undefined) {
+    return `${pitPrefix} ${held} rock`;
+  }
+  const prefix = snap.id.startsWith("stockTo") ? "Stock" : "Factory";
+  return `${prefix} ${held}`;
 }
 
 function formatVehShare(share: number): string {
@@ -439,7 +450,7 @@ export function transportSheetView(
         id: snap.id,
         route: meta.route,
         good: meta.good,
-        sourceText: sourceLabel(snap),
+        sourceText: sourceLabel(mountain, snap),
         destText: dest.text,
         destFill: dest.fill,
         destFull: status === "destFull",

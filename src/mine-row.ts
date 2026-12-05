@@ -135,7 +135,7 @@ export function paintRow(
     readonly amount: BuyAmount;
     readonly lamp: boolean;
     readonly pile: boolean;
-    readonly note?: string;
+    readonly note?: string | undefined;
   },
 ): void {
   setAttr(parts.lamp, "data-lamp", look.lamp ? "green" : "dark");

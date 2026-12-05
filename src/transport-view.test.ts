@@ -9,7 +9,7 @@ import { pileWords, stageRows } from "./mine-view";
 import { createMountain, type Mountain } from "./mountain";
 import { nextView, siteCounts, siteOpen } from "./next-view";
 import { levels, slice2Part1, slice2Part2 } from "./part-three.harness";
-import { NO_LEVEL_MACHINES } from "./mine-levels";
+import { NO_GRANITE_PILES, NO_LEVEL_MACHINES } from "./mine-levels";
 import { makerInputRoom } from "./makers";
 import { researchPrice, startResearch } from "./research";
 import { shiftReport } from "./shift-report-view";
@@ -477,6 +477,68 @@ describe("transport-view (#768)", () => {
       const reqParts = priceAmount(price, "parts");
       expect(resParts?.destText).toBe(`50 of ${formatCompact(reqParts)}`);
       expect(resParts?.destFill).toBeCloseTo(50 / reqParts, 5);
+    });
+  });
+
+  it("labels Mine → Stockyard as 1 rock → 1 stone with level-named pithead sources (#823)", () => {
+    slice2Part2(() => {
+      const single = levels({
+        sunk: false,
+        operational: ["lightTower"],
+        topsoil: 2,
+        hoisting: 2,
+        driving: 1,
+        kilns: 1,
+        pithead: { topsoil: 90, granite: 0 },
+      });
+      const singleView = transportSheetView(single, "one");
+      const singleStone = singleView.runs.find(
+        (r) => r.id === "pitToStockyardStones",
+      );
+      const singleKiln = singleView.runs.find(
+        (r) => r.id === "pitTopsoilToKilns",
+      );
+      expect(singleStone?.route).toBe("Mine → Stockyard");
+      expect(singleStone?.good).toBe("1 rock → 1 stone");
+      expect(singleStone?.sourceText).toBe("Topsoil pithead 90 rock");
+      expect(singleKiln?.sourceText).toBe("Topsoil pithead 90 rock");
+
+      const multiBase = levels({
+        sunk: true,
+        operational: ["lightTower", "warehouse", "foundry"],
+        topsoil: 2,
+        granite: 2,
+        hoisting: 2,
+        driving: 2,
+        kilns: 1,
+        saws: 1,
+        pithead: { topsoil: 100, granite: 60, crystal: 40 },
+      });
+      const multi: Mountain = {
+        ...multiBase,
+        mineLevels: {
+          ...multiBase.mineLevels,
+          crystal: {
+            machines: NO_LEVEL_MACHINES,
+            piles: NO_GRANITE_PILES,
+          },
+        },
+        makers: { ...multiBase.makers, glassworks: 1 },
+      };
+      const multiView = transportSheetView(multi, "one");
+      expect(
+        multiView.runs.find((r) => r.id === "pitToStockyardStones")?.sourceText,
+      ).toBe("All pitheads 200 rock");
+      expect(
+        multiView.runs.find((r) => r.id === "pitTopsoilToKilns")?.sourceText,
+      ).toBe("Topsoil pithead 100 rock");
+      expect(
+        multiView.runs.find((r) => r.id === "pitGraniteToSaws")?.sourceText,
+      ).toBe("Granite pithead 60 rock");
+      expect(
+        multiView.runs.find((r) => r.id === "pitCrystalToGlassworks")
+          ?.sourceText,
+      ).toBe("Crystal pithead 40 rock");
     });
   });
 });

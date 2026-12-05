@@ -829,8 +829,25 @@ for (const size of SIZES) {
         piles.length === 3 &&
           /^Drilled rock: \d+ of \d+$/.test(piles[0] ?? "") &&
           /^Rock at the shaft: \d+ of \d+$/.test(piles[1] ?? "") &&
-          /^Pithead rock: \d+ of \d+$/.test(piles[2] ?? ""),
+          /^Pithead rock → Stone: \d+ of \d+$/.test(piles[2] ?? ""),
         `${at} mine: drilling, haulage and hoisting each say their pile (${JSON.stringify(piles)})`,
+      );
+      const feeds = await page.evaluate(() => {
+        const el = document.querySelector(".mine-level-feeds");
+        const rate = document.querySelector(".mine-level-rate");
+        return {
+          shown: el !== null && !el.hidden,
+          text: el?.textContent ?? "",
+          cut: el !== null && el.scrollWidth > el.clientWidth + 1,
+          rate: rate?.textContent ?? "",
+        };
+      });
+      check(
+        feeds.shown &&
+          !feeds.cut &&
+          feeds.text === "Raw rock → Stone (1:1)" &&
+          feeds.rate.endsWith(" rock/s"),
+        `${at} mine: Topsoil plate connects raw rock to Stone without clipping (${JSON.stringify(feeds)})`,
       );
       check(
         facts.small.length === 0,
@@ -1644,6 +1661,13 @@ for (const size of SIZES) {
         sheet.cut.length === 0,
         `${at} Transport sheet: no word is cut (${sheet.cut.join(", ")})`,
       );
+      check(
+        sheet.words.includes("Mine → Stockyard") &&
+          sheet.words.includes("1 rock → 1 stone") &&
+          sheet.words.includes("All pitheads ") &&
+          !sheet.words.toLowerCase().includes("bypass"),
+        `${at} Transport sheet connects pithead rock to Stone 1:1 without bypass wording`,
+      );
       const sheetNear = await keyGaps(page, ".transport-sheet:not([hidden])");
       check(
         sheetNear.length === 0,
@@ -1951,6 +1975,25 @@ for (const size of SIZES) {
       check(
         mineFrame.cut.length === 0,
         `${at} mine: no word in the frame is cut (${mineFrame.cut.join(", ")})`,
+      );
+      const levelNotes = await page.evaluate(() =>
+        ["topsoil", "granite", "crystal"].map((lvl) => {
+          const el = document.querySelector(
+            `.mine-level-rows[data-level="${lvl}"] .mine-stage[data-stage="face"] .mine-stage-pile`,
+          );
+          return {
+            lvl,
+            shown: el !== null && !el.hidden,
+            text: el?.textContent ?? "",
+            cut: el !== null && el.scrollWidth > el.clientWidth + 1,
+          };
+        }),
+      );
+      check(
+        levelNotes.every(
+          (n) => n.shown && !n.cut && n.text.includes("Rock → Stone"),
+        ),
+        `${at} mine: every level drilling row names Stone and its maker without clipping (${JSON.stringify(levelNotes)})`,
       );
       const mineNear = await keyGaps(page, FRAME_KEYS);
       check(
