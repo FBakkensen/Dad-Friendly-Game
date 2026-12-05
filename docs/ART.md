@@ -250,3 +250,23 @@ The committed file is reproduced by:
 ```bash
 python3 scripts/outline-icon.py mockups/city/art/rail-depot-drawn.png src/assets/city/rail-depot.png
 ```
+
+## Slice 2 Part 3: The Train (#784)
+
+The third transport vehicle, for slice 2's part 3. It is in `src/assets/city/` with the horse wagon and the truck; `#785` wires it into `VEHICLE_URLS` and `BEDS` (`src/city-scene.ts`) on the City road (Flemming confirmed City-road-only placement on 5 Dec 2026, matching the horse wagon and truck and keeping the Transport sheet compact). Flemming approved the spend (up to six PixelLab generations), the `48×32` size (trimmed ~`46×24`), the tool and the prompt, then approved the finished Try 5 picture (`46×24`) on 5 Dec 2026. 6 generations were used, of 6 allowed.
+
+| File                        | Size  | Use                                                                               |
+| --------------------------- | ----- | --------------------------------------------------------------------------------- |
+| `src/assets/city/train.png` | 46×24 | A train, the third vehicle, facing right: on the City road, once `#785` draws it. |
+
+The train was made the way the truck and the Rail Depot were: PixelLab `create_image_pixflux` through MCP (`48×32` canvas, transparent background, side view, facing east, single color black outline, medium shading, highly detailed, the color image `mockups/city/art/palette.png`, and a rough `48×32` sketch `mockups/city/art/init-train.png` as the init image), then trimmed to its bounding box and given the house outline with `scripts/outline-icon.py`. Every opaque pixel landed inside the 59-color board palette with zero pure-black pixels and crisp binary alpha.
+
+- `train.png`: seed 1705, job `5ed9a479-e5e0-4c1c-b7f7-7aadd6dd2514`, init `mockups/city/art/init-train.png` at strength 165, on a `48×32` canvas, then trimmed to its bounding box (`46×24`, cropped from `(2, 6, 48, 30)`). Prompt: "industrial mine works steam freight train seen from the side, facing right: an open dark iron hopper freight car on the left heaped with grey stones coupled to a sturdy dark iron steam locomotive on the right with a boxy cab with a warm amber lit window, brass-banded boiler, tall flared smokestack with brass rim, bright brass headlamp, iron cowcatcher, and spoked dark iron wheels with coupling rod, flat 2D side profile". It was the fifth of six tries. Try 1 (`47×22`, seed 1701, strength 120) had a squat uncoupled silhouette; Try 2 (`48×28`, seed 1702, strength 160) had a warm cab but a 4-row smoke wisp and darker headlamp; Try 3 (`46×22`, seed 1703, strength 200) was flatter with a tiny red headlamp dot; Try 4 (`45×25`, seed 1704, strength 145) had a darker stone heap and 1px extra height; Try 6 (`48×22`, seed 1706, strength 185) was wider with duller stones.
+
+  It matches the horse wagon and the truck's exact `46×24` footprint, so it sits on `city-scene.ts`'s `g - 24` verge and `g + CITY_FOOT.road - 24` road baseline at `k * 48` spacing with no overlap. For `BEDS` load-slicing in `src/city-scene.ts`, columns `0` to `17` (`bed: 18`) hold the open dark-iron hopper car (column `18` is the 1px gap before the cab roof overhang at `19`), rows `3` to `8` hold the grey stone heap, and row `9` is the intact dark-iron hopper rim (`heapRows: 9`, matching `horseWagon` and `truck`). The picture as PixelLab drew it, untrimmed, is `mockups/city/art/train-pixellab.png`, and trimmed is `mockups/city/art/train-drawn.png`.
+
+The committed file is reproduced by:
+
+```bash
+python3 scripts/outline-icon.py mockups/city/art/train-drawn.png src/assets/city/train.png
+```

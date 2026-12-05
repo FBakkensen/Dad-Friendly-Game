@@ -87,6 +87,7 @@ The design is `docs/superpowers/specs/2026-11-19-slice-2-design.md` (#763, #764)
 - **The parts icon** (#773): approved 26 Nov 2026. The spend (up to six generations), the size, the tool and the prompt, then the finished gen3 picture.
 - **The Parts Press, Glass, the Glassworks, Precision Assembly and The Research Lab** (#774 to #778): approved 27 Nov 2026. The spend (up to six generations each), then the five finished pictures.
 - **The Rail Depot** (#783): approved 5 Dec 2026. The spend (up to six generations, 3 used), the 40×56 size, the tool and the prompt, then the finished Try 2 picture (40×54).
+- **The Train** (#784): approved 5 Dec 2026. The spend (up to six generations, 6 used), the 48×32 size (trimmed ~46×24), the tool and the prompt, the finished Try 5 picture (46×24), and City-road-only placement (matching Horse wagon and Truck; keeps the Transport sheet compact for zero scroll).
 - **Three rounds of screen mocks were rejected** (14 Nov 2026, 19:30 to 20:03). They looked almost the same: only the arrangement of boxes changed. "there should be some real difference depending on whether the work is mine, city, refinement, manufacturing". And: "We are wasting the time on generating images, we should do prototypes instead."
 
 ## How we work
