@@ -11,7 +11,11 @@ import {
 } from "./mine-view";
 import { PILE_HOLDS, shaftHolds } from "./mine-piles";
 import { createMountain, type Mountain } from "./mountain";
-import { levels, partThreeAsBuilt as partThree } from "./part-three.harness";
+import {
+  levels,
+  partThreeAsBuilt as partThree,
+  slice2Part1,
+} from "./part-three.harness";
 import { crewedStart } from "./test-fixtures";
 import { effectiveRates } from "./rates";
 import { toolSpeed } from "./workforce";
@@ -427,6 +431,44 @@ describe("the piles' room, on the row and in the scene (#680)", () => {
         load: 1,
         unload: 1 / 6,
       });
+    });
+  });
+
+  it("connects Topsoil rock to Stone and Kilns on the Slice 2 plate and hoisting pithead (#823)", () => {
+    slice2Part1(() => {
+      const preRefinery = levels({
+        sunk: false,
+        operational: [],
+        topsoil: 1,
+        hoisting: 1,
+        piles: { face: 0, shaft: 300 },
+        pithead: { topsoil: 85, granite: 0 },
+      });
+      const earlyPlate = levelPlate(preRefinery);
+      expect(earlyPlate.name).toBe("Topsoil");
+      expect(earlyPlate.rate).toMatch(/ rock\/s$/);
+      expect(earlyPlate.feeds).toBe(
+        "Raw rock → Stone (1 rock → 1 stone at Stockyard)",
+      );
+      const earlyLift = stageRows(preRefinery).find(
+        (row) => row.stage === "lift",
+      );
+      expect(earlyLift?.pile?.label).toBe("Pithead rock → Stone");
+
+      const withRefinery = levels({
+        sunk: false,
+        operational: ["lightTower"],
+        topsoil: 1,
+        hoisting: 1,
+        piles: { face: 0, shaft: 300 },
+        pithead: { topsoil: 165, granite: 0 },
+      });
+      const midPlate = levelPlate(withRefinery);
+      expect(midPlate.feeds).toBe("Raw rock → Stone (1:1) · Kilns (2→1 brick)");
+      const midLift = stageRows(withRefinery).find(
+        (row) => row.stage === "lift",
+      );
+      expect(midLift?.pile?.label).toBe("Pithead rock → Stone/Kilns");
     });
   });
 });

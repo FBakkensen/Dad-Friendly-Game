@@ -2,7 +2,7 @@ import { tierOnSale } from "./crew";
 import { formatCompact } from "./format";
 import { GOOD_NAMES } from "./frame-view";
 import { STAGES, type Stage } from "./line";
-import type { MakerId } from "./makers";
+import { makerTakes, type MakerId } from "./makers";
 import { openLevels, type MineLevelId } from "./mine-levels";
 import {
   faceHolds,
@@ -16,6 +16,7 @@ import { slice2Part1On } from "./part-switch";
 import { crewTimer, effectiveRates } from "./rates";
 import { MACHINE_WORDS, TOOL_WORDS, formatSpeed, plural } from "./screen-words";
 import type { GoodId } from "./stock";
+import { stockyardOpen } from "./stockyard";
 import {
   TIERS,
   machineStaff,
@@ -54,13 +55,15 @@ export const STAGE_NAMES: Readonly<Record<Stage, string>> = {
 export const DEEPER_STRATA =
   "Deeper strata: not yet surveyed. The city has to grow first.";
 
-/** The level's plate: its name and the stone it brings up a second. */
+/** The level's plate: its name, the rock it brings up a second, and (in Slice 2) where its rock goes. */
 export type LevelPlate = {
   readonly name: string;
   /** What hoisting lifts now, the hoisting row's number (#715). */
   readonly rate: string;
   /** The same, as a number: the refinery's scene shows rock coming up while it is above 0. */
   readonly lifted: number;
+  /** Slice 2 inline destination line connecting Topsoil raw rock to Stone and Kilns (#823). */
+  readonly feeds?: string;
 };
 
 /**
@@ -88,10 +91,21 @@ function liftedPlate(level: MineLevelId, lifted: number): LevelPlate {
   };
 }
 
-/** The level's plate: its name, and what comes up as stone now. */
+/** The level's plate: its name, what comes up now, and (in Slice 2) what its raw rock feeds (#823). */
 export function levelPlate(mountain: Mountain): LevelPlate {
   const lifted = movingNow(mountain)[STAGES.indexOf("lift")] ?? 0;
-  return liftedPlate("topsoil", lifted);
+  if (!slice2Part1On()) {
+    return liftedPlate("topsoil", lifted);
+  }
+  const feeds = stockyardOpen(mountain)
+    ? `Raw rock → Stone (1:1) · Kilns (${String(makerTakes("kiln"))}→1 brick)`
+    : "Raw rock → Stone (1 rock → 1 stone at Stockyard)";
+  return {
+    name: LEVEL_NAMES.topsoil,
+    rate: `${formatCompact(lifted)} rock/s`,
+    lifted,
+    feeds,
+  };
 }
 
 /** A level's hopper in the refinery (#754): its plate, and which level it is. */
@@ -407,7 +421,9 @@ function rowPile(mountain: Mountain, stage: Stage): RowPile | undefined {
     const holds = pitheadRoom(mountain);
     const held = mountain.pithead.topsoil;
     return {
-      label: "Pithead rock",
+      label: stockyardOpen(mountain)
+        ? "Pithead rock → Stone/Kilns"
+        : "Pithead rock → Stone",
       held,
       holds,
       full: held >= holds,

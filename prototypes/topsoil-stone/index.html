@@ -1,0 +1,1940 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Topsoil vs Stone Prototypes (#823)</title>
+    <style>
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      html,
+      body {
+        font-family: var(
+          --font-sans,
+          ui-sans-serif,
+          system-ui,
+          -apple-system,
+          "Segoe UI",
+          Roboto,
+          sans-serif
+        );
+        color: var(--foreground, #ece3cf);
+      }
+      .wrap {
+        width: 100%;
+        max-width: 424px;
+        margin: 0 auto;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      .bar {
+        display: flex;
+        gap: 4px;
+        padding: 4px;
+        background: var(--secondary, rgba(128, 128, 128, 0.14));
+        border: 1px solid var(--border, rgba(128, 128, 128, 0.28));
+        border-radius: var(--radius, 8px);
+      }
+      .tab {
+        flex: 1;
+        border: 0;
+        background: transparent;
+        color: var(--muted-foreground, #9ea399);
+        font: inherit;
+        font-size: 12px;
+        font-weight: 600;
+        padding: 7px 6px;
+        border-radius: calc(var(--radius, 8px) - 3px);
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      .tab.active {
+        background: var(--primary, #f2b441);
+        color: var(--primary-foreground, #14181d);
+      }
+      .sim-bar {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+      }
+      .sim-btn {
+        flex: 1;
+        border: 1px solid var(--border, rgba(128, 128, 128, 0.35));
+        background: var(--secondary, rgba(128, 128, 128, 0.14));
+        color: var(--foreground, #ece3cf);
+        font: inherit;
+        font-size: 11px;
+        font-weight: 600;
+        padding: 5px 6px;
+        border-radius: var(--radius, 6px);
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      .sim-btn.sel {
+        border-color: var(--primary, #f2b441);
+        background: rgba(242, 180, 65, 0.18);
+        color: var(--foreground, #ece3cf);
+      }
+      .sim-btn.warn {
+        border-color: #e2552d;
+        background: rgba(226, 85, 45, 0.2);
+        color: #ffb9a5;
+      }
+      .mono {
+        font-family: var(
+          --font-mono,
+          ui-monospace,
+          SFMono-Regular,
+          Menlo,
+          Monaco,
+          Consolas,
+          monospace
+        );
+        font-variant-numeric: tabular-nums;
+      }
+
+      /* Phone shell — authentic 424px industrial enamel board */
+      .phone {
+        position: relative;
+        width: 100%;
+        background: #12161b;
+        color: #ece3cf;
+        border: 2px solid #353f4a;
+        border-radius: 16px;
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+
+      /* Shared game frame top chrome */
+      .order-strip {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 5px 10px;
+        background: #1a2028;
+        border-bottom: 1px solid #2b3440;
+        font-size: 10px;
+      }
+      .order-name {
+        font-weight: 700;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+        color: #ece3cf;
+      }
+      .order-step {
+        color: #9ea399;
+        margin-left: 5px;
+      }
+      .pips {
+        display: flex;
+        gap: 3px;
+      }
+      .pip {
+        width: 10px;
+        height: 5px;
+        border-radius: 1px;
+        background: #2c3540;
+      }
+      .pip.done {
+        background: #6fd66a;
+      }
+      .pip.now {
+        background: #f2b441;
+      }
+
+      .stock-bar {
+        display: grid;
+        gap: 3px;
+        padding: 5px 8px;
+        background: #151a20;
+        border-bottom: 1px solid #2b3440;
+      }
+      .stock-bar.cols-1 {
+        grid-template-columns: 1fr;
+      }
+      .stock-bar.cols-2 {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .stock-bar.cols-5 {
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+      }
+      .st {
+        background: #1b222a;
+        border: 1px solid #2a333e;
+        border-radius: 3px;
+        padding: 3px 5px;
+        min-width: 0;
+      }
+      .st.full {
+        border-color: #e2552d;
+      }
+      .st-top {
+        display: flex;
+        justify-content: space-between;
+        gap: 3px;
+        font-size: 9px;
+        color: #9ea399;
+      }
+      .st-val {
+        font-size: 11px;
+        font-weight: 700;
+        color: #ece3cf;
+        line-height: 1.25;
+      }
+      .st.full .st-val {
+        color: #ff8e70;
+      }
+      .st-track {
+        height: 3px;
+        background: #0d1115;
+        border-radius: 2px;
+        margin-top: 2px;
+        overflow: hidden;
+      }
+      .st-fill {
+        height: 100%;
+        border-radius: 2px;
+      }
+
+      /* Controls strip: Workforce · Transport · +Hire */
+      .ctrl-strip {
+        display: grid;
+        grid-template-columns: 1fr 1.25fr 1fr;
+        gap: 5px;
+        padding: 6px 8px;
+        background: #171d24;
+        border-bottom: 1px solid #2b3440;
+      }
+      .chip {
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        min-height: 44px;
+        padding: 4px 7px;
+        background: #202833;
+        border: 1px solid #354150;
+        border-radius: 5px;
+        color: #ece3cf;
+        font: inherit;
+        text-align: left;
+        cursor: pointer;
+      }
+      .chip.active-sheet {
+        border-color: #f2b441;
+        background: #2b291e;
+      }
+      .chip.hire-can {
+        border-color: #4f9e53;
+        background: #1b2f21;
+      }
+      .chip-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        color: #c9c3b3;
+      }
+      .chip-sub {
+        font-size: 10px;
+        color: #9ea399;
+        margin-top: 2px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .lamp {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: #3d4753;
+        flex-shrink: 0;
+      }
+      .lamp.green {
+        background: #6fd66a;
+      }
+      .lamp.amber {
+        background: #f2b441;
+      }
+      .lamp.red {
+        background: #e2552d;
+      }
+
+      /* Main site body */
+      .site-body {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        padding: 6px 8px 8px;
+        background: #13181e;
+        min-height: 492px;
+      }
+
+      /* Mine schematic canvas box */
+      .mine-scene-wrap {
+        position: relative;
+        border: 1px solid #2c3642;
+        border-radius: 6px;
+        overflow: hidden;
+        background: #161412;
+      }
+      .mine-canvas {
+        display: block;
+        width: 100%;
+        image-rendering: pixelated;
+      }
+      .level-plate {
+        position: absolute;
+        top: 26px;
+        left: 70px;
+        right: 8px;
+        background: rgba(18, 22, 27, 0.9);
+        border: 1px solid #3c4652;
+        border-radius: 4px;
+        padding: 5px 8px;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+      .level-plate-top {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 6px;
+      }
+      .level-plate-name {
+        font-size: 13px;
+        font-weight: 800;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: #ece3cf;
+      }
+      .level-plate-rate {
+        font-size: 12px;
+        font-weight: 700;
+        color: #f2b441;
+      }
+      .level-plate-sub {
+        font-size: 10px;
+        color: #c5bfb0;
+        line-height: 1.25;
+      }
+      .level-plate-sub b {
+        color: #ece3cf;
+        font-weight: 700;
+      }
+      .zone-labels {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 4px;
+        display: grid;
+        grid-template-columns: 78px 1fr 1fr;
+        font-size: 9px;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: #9ea399;
+        padding: 0 8px;
+        pointer-events: none;
+      }
+
+      /* Variant B: Pithead surface strip */
+      .pithead-strip {
+        background: #1b222a;
+        border: 1px solid #3b4754;
+        border-left: 3px solid #f2b441;
+        border-radius: 5px;
+        padding: 6px 8px;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+      .pithead-strip.full {
+        border-color: #e2552d;
+        border-left-color: #e2552d;
+        background: #251a18;
+      }
+      .pithead-top {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 6px;
+        font-size: 10px;
+      }
+      .pithead-title {
+        font-weight: 800;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+        color: #f2b441;
+      }
+      .pithead-strip.full .pithead-title {
+        color: #ff8e70;
+      }
+      .pithead-dest {
+        color: #d5cfc0;
+        font-size: 10px;
+      }
+      .pithead-bars {
+        display: grid;
+        gap: 5px;
+      }
+      .pithead-bars.n1 {
+        grid-template-columns: 1fr;
+      }
+      .pithead-bars.n3 {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+      .ph-cell {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+      .ph-row {
+        display: flex;
+        justify-content: space-between;
+        font-size: 9.5px;
+        color: #c5bfb0;
+      }
+      .ph-track {
+        height: 4px;
+        background: #0d1115;
+        border-radius: 2px;
+        overflow: hidden;
+      }
+      .ph-fill {
+        height: 100%;
+        background: #c8a265;
+      }
+      .ph-fill.full {
+        background: #e2552d;
+      }
+
+      /* Buy keys row */
+      .mine-keys {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 6px;
+      }
+      .mkey {
+        min-height: 44px;
+        padding: 4px 5px;
+        background: #1b222a;
+        border: 1px solid #354150;
+        border-radius: 5px;
+        color: #9ea399;
+        font: inherit;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        line-height: 1.2;
+      }
+      .mkey.can {
+        background: #1c3123;
+        border-color: #55a959;
+        color: #e9f6ea;
+      }
+      .mkey-face {
+        font-size: 11px;
+        font-weight: 700;
+      }
+      .mkey-sub {
+        font-size: 9.5px;
+        opacity: 0.9;
+      }
+
+      /* Stage rows */
+      .stage-list {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .stage-row {
+        position: relative;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 6px 6px 6px 8px;
+        background: #192028;
+        border: 1px solid #2e3845;
+        border-radius: 5px;
+        overflow: hidden;
+      }
+      .stage-row.compact {
+        padding: 4px 6px 4px 8px;
+      }
+      .band-can,
+      .band-now {
+        position: absolute;
+        left: 0;
+        top: 0;
+        bottom: 0;
+        pointer-events: none;
+      }
+      .band-can {
+        background: rgba(158, 163, 153, 0.08);
+      }
+      .band-now {
+        background: rgba(242, 180, 65, 0.13);
+      }
+      .stage-info {
+        position: relative;
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 1px;
+      }
+      .stage-head {
+        display: flex;
+        align-items: baseline;
+        gap: 5px;
+        flex-wrap: wrap;
+      }
+      .stage-name {
+        font-size: 11.5px;
+        font-weight: 800;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        color: #ece3cf;
+      }
+      .stage-lead {
+        font-size: 10.5px;
+        font-weight: 600;
+        color: #9ea399;
+        text-transform: lowercase;
+      }
+      .stage-dest-tag {
+        font-size: 9.5px;
+        font-weight: 700;
+        padding: 1px 5px;
+        border-radius: 3px;
+        background: #252f3b;
+        border: 1px solid #3c4a5c;
+        color: #e7c97a;
+        white-space: nowrap;
+      }
+      .stage-rate {
+        font-size: 11px;
+        color: #9ea399;
+        margin-left: auto;
+        white-space: nowrap;
+      }
+      .stage-rate b {
+        color: #f2b441;
+        font-weight: 700;
+      }
+      .stage-sum {
+        font-size: 10px;
+        color: #b7b1a1;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .stage-pile {
+        font-size: 10px;
+        color: #9ea399;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .stage-pile b {
+        color: #ece3cf;
+        font-weight: 600;
+      }
+      .stage-pile.full {
+        color: #ff8e70;
+        font-weight: 700;
+      }
+      .stepper {
+        position: relative;
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        flex-shrink: 0;
+      }
+      .step-btn {
+        width: 38px;
+        height: 40px;
+        border: 1px solid #3f4b5a;
+        border-radius: 5px;
+        background: #232c37;
+        color: #ece3cf;
+        font: inherit;
+        font-size: 17px;
+        font-weight: 700;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .step-btn:disabled {
+        opacity: 0.35;
+        cursor: default;
+      }
+      .step-cnt {
+        width: 22px;
+        text-align: center;
+        font-size: 13px;
+        font-weight: 700;
+        color: #ece3cf;
+      }
+
+      /* Multi-level group box */
+      .lvl-group {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        padding: 5px 6px;
+        background: #171d24;
+        border: 1px solid #2a3440;
+        border-radius: 6px;
+      }
+      .lvl-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+      }
+      .lvl-title {
+        font-size: 11px;
+        font-weight: 800;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+        display: flex;
+        align-items: center;
+        gap: 5px;
+      }
+      .dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 2px;
+        display: inline-block;
+      }
+      .lvl-piles {
+        font-size: 9.5px;
+        color: #9ea399;
+      }
+
+      /* Hoist strip */
+      .hoist-strip {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 4px;
+      }
+      .hcell {
+        padding: 5px 4px;
+        background: #1b222a;
+        border: 1px solid #2f3a47;
+        border-radius: 4px;
+        text-align: center;
+        font-size: 9.5px;
+        color: #c5bfb0;
+      }
+      .hcell b {
+        display: block;
+        color: #f2b441;
+        font-size: 10.5px;
+      }
+
+      /* Refinery tab glance (#824 uniform rows) */
+      .ref-note {
+        font-size: 10.5px;
+        color: #9ea399;
+        padding: 4px 6px;
+        background: #1a212a;
+        border: 1px solid #2b3542;
+        border-radius: 5px;
+      }
+      .maker-card {
+        background: #192028;
+        border: 1px solid #2f3946;
+        border-radius: 6px;
+        padding: 8px 9px;
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+      }
+      .maker-top {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+      }
+      .maker-name {
+        font-size: 12.5px;
+        font-weight: 800;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+      }
+      .maker-rate {
+        font-size: 11px;
+        color: #9ea399;
+      }
+      .maker-rate b {
+        color: #f2b441;
+      }
+      .maker-recipe {
+        font-size: 10.5px;
+        color: #d6d0c2;
+      }
+      .buf-track {
+        height: 6px;
+        background: #0d1115;
+        border-radius: 3px;
+        overflow: hidden;
+      }
+      .buf-fill {
+        height: 100%;
+        background: #7bc47f;
+      }
+      .buf-fill.empty {
+        background: #e2552d;
+      }
+
+      /* Transport Sheet Overlay */
+      .sheet-backdrop {
+        position: absolute;
+        inset: 0;
+        background: rgba(8, 10, 14, 0.72);
+        display: flex;
+        flex-direction: column;
+        justify-content: flex-end;
+        padding: 8px;
+        z-index: 20;
+      }
+      .sheet-backdrop[hidden] {
+        display: none;
+      }
+      .sheet-box {
+        background: #161c23;
+        border: 1px solid #445263;
+        border-radius: 10px;
+        padding: 10px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+      }
+      .sheet-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      .sheet-title {
+        font-size: 13px;
+        font-weight: 800;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+      }
+      .sheet-close {
+        min-height: 36px;
+        padding: 0 12px;
+        border: 1px solid #445263;
+        border-radius: 5px;
+        background: #232c37;
+        color: #ece3cf;
+        font: inherit;
+        font-size: 11px;
+        font-weight: 700;
+        cursor: pointer;
+      }
+      .sheet-driver-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 6px 8px;
+        background: #1d242d;
+        border: 1px solid #2f3946;
+        border-radius: 6px;
+      }
+      .sheet-fleet {
+        font-size: 10.5px;
+        color: #c5bfb0;
+      }
+      .sheet-rule {
+        font-size: 10px;
+        color: #9ea399;
+      }
+      .run-group-head {
+        font-size: 9.5px;
+        font-weight: 800;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: #f2b441;
+        margin-top: 2px;
+      }
+      .runs-list {
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+      }
+      .run-row {
+        background: #1b222b;
+        border: 1px solid #2f3946;
+        border-radius: 5px;
+        padding: 6px 8px;
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+      }
+      .run-row.highlight {
+        border-color: #d6a447;
+        background: #22261e;
+      }
+      .run-top {
+        display: flex;
+        align-items: baseline;
+        gap: 6px;
+      }
+      .run-route {
+        font-size: 11px;
+        font-weight: 700;
+        color: #ece3cf;
+      }
+      .run-good {
+        font-size: 10px;
+        font-weight: 700;
+        color: #f2c86b;
+      }
+      .run-badge {
+        font-size: 9px;
+        font-weight: 700;
+        text-transform: uppercase;
+        padding: 1px 4px;
+        border-radius: 3px;
+        background: #3d221c;
+        color: #ff9c80;
+      }
+      .run-rate {
+        margin-left: auto;
+        font-size: 11px;
+        font-weight: 700;
+        color: #f2b441;
+      }
+      .run-meta {
+        display: flex;
+        justify-content: space-between;
+        gap: 6px;
+        font-size: 10px;
+        color: #9ea399;
+      }
+      .run-track {
+        height: 4px;
+        background: #0d1115;
+        border-radius: 2px;
+        overflow: hidden;
+      }
+      .run-fill {
+        height: 100%;
+        background: #7ca9d6;
+      }
+      .run-fill.full {
+        background: #e2552d;
+      }
+
+      /* Bottom nav bar */
+      .nav-bar {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 4px;
+        padding: 6px 8px;
+        background: #171d24;
+        border-top: 1px solid #2b3440;
+      }
+      .nav-btn {
+        min-height: 44px;
+        border: 1px solid #2f3a47;
+        border-radius: 5px;
+        background: #1d252f;
+        color: #9ea399;
+        font: inherit;
+        font-size: 11px;
+        font-weight: 700;
+        cursor: pointer;
+      }
+      .nav-btn.on {
+        background: #2b3542;
+        border-color: #f2b441;
+        color: #ece3cf;
+      }
+      .nav-btn:disabled {
+        opacity: 0.4;
+        cursor: default;
+      }
+
+      /* Variant caption */
+      .caption {
+        font-size: 11.5px;
+        line-height: 1.4;
+        color: var(--muted-foreground, #a5aba2);
+        padding: 2px 4px;
+      }
+      .caption b {
+        color: var(--foreground, #ece3cf);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <!-- Variant switcher -->
+      <div class="bar" role="tablist" aria-label="Prototype variants">
+        <button class="tab active" data-variant="a" type="button">
+          A · Inline tags
+        </button>
+        <button class="tab" data-variant="b" type="button">
+          B · Pithead strip
+        </button>
+        <button class="tab" data-variant="c" type="button">
+          C · Grouped runs
+        </button>
+      </div>
+
+      <!-- Stage & state simulator -->
+      <div class="sim-bar">
+        <button class="sim-btn sel" data-stage="early" type="button">
+          1 · Early
+        </button>
+        <button class="sim-btn" data-stage="mid" type="button">
+          2 · +Kilns
+        </button>
+        <button class="sim-btn" data-stage="late" type="button">
+          3 · 3 Levels
+        </button>
+        <button class="sim-btn" id="stall-btn" type="button">
+          Stall drivers
+        </button>
+      </div>
+
+      <p class="caption" id="variant-caption"></p>
+
+      <!-- Phone frame -->
+      <div class="phone">
+        <div class="order-strip">
+          <div>
+            <span class="order-name" id="order-name">Light Tower</span>
+            <span class="order-step" id="order-step"
+              >Order 1 · 180/400 stone</span
+            >
+          </div>
+          <div class="pips" id="order-pips"></div>
+        </div>
+
+        <div class="stock-bar" id="stock-bar"></div>
+
+        <div class="ctrl-strip">
+          <button class="chip" id="chip-workers" type="button">
+            <span class="chip-top">
+              <span>Workers</span>
+              <span class="lamp" id="lamp-workers"></span>
+            </span>
+            <span class="chip-sub mono" id="sub-workers">1 free · 4 total</span>
+          </button>
+          <button class="chip" id="chip-transport" type="button">
+            <span class="chip-top">
+              <span>Transport</span>
+              <span class="lamp green" id="lamp-transport"></span>
+            </span>
+            <span class="chip-sub mono" id="sub-transport"
+              >2/2 · 18/s · tap</span
+            >
+          </button>
+          <button class="chip hire-can" id="chip-hire" type="button">
+            <span class="chip-top">
+              <span>+Hire</span>
+              <span class="lamp green"></span>
+            </span>
+            <span class="chip-sub mono" id="sub-hire">80 stone</span>
+          </button>
+        </div>
+
+        <div class="site-body" id="site-body"></div>
+
+        <!-- Transport Sheet Overlay -->
+        <div class="sheet-backdrop" id="transport-sheet" hidden>
+          <div class="sheet-box" id="transport-sheet-box"></div>
+        </div>
+
+        <div class="nav-bar">
+          <button class="nav-btn on" data-site="mine" type="button">
+            Mine
+          </button>
+          <button
+            class="nav-btn"
+            data-site="refinery"
+            id="nav-refinery"
+            type="button"
+          >
+            Refinery
+          </button>
+          <button class="nav-btn" data-site="city" type="button" disabled>
+            City
+          </button>
+          <button class="nav-btn" data-site="factory" type="button" disabled>
+            Factory
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      const CAPTIONS = {
+        a: "<b>A · Inline tags (Recommended):</b> Quietest footprint. Topsoil's plate & each level header explicitly state what its raw rock feeds (<code>Stone</code> or its maker), and Transport labels <code>Mine → Stockyard</code> as <code>Pithead rock → Stone (1:1)</code>.",
+        b: "<b>B · Pithead strip:</b> Adds a dedicated surface Pithead buffer strip on the Mine showing every open level's waiting rock + <code>Hauled by Transport → Stone (1:1) or Refinery</code>, leaving level rows uncluttered.",
+        c: "<b>C · Grouped runs:</b> Keeps today's Mine height, uses explicit <code>Level 1 · Topsoil</code> tags, and splits Transport's list into <b>From Mine pitheads (raw rock)</b> vs <b>From Stockyard (goods)</b>.",
+      };
+
+      const STAGES = {
+        early: {
+          orderName: "Light Tower",
+          orderStep: "180/400 stone",
+          pips: [1, 0, 0, 0],
+          refineryOpen: false,
+          levels: ["topsoil"],
+          stocks: [
+            { id: "stones", name: "Stone", val: 210, cap: 0, color: "#c9b99b" },
+          ],
+          workersTotal: 4,
+          jobs: {
+            topsoilFace: 1,
+            topsoilHaul: 1,
+            lift: 1,
+            driving: 1,
+            kilns: 0,
+          },
+          vehicles: 1,
+          vehicleRate: 14,
+          pithead: { topsoil: 85, granite: 0, crystal: 0 },
+          pitheadCap: 300,
+          piles: {
+            topsoil: { face: 42, shaft: 38 },
+            granite: { face: 0, shaft: 0 },
+            crystal: { face: 0, shaft: 0 },
+          },
+          makers: {
+            kiln: { owned: 0, workers: 0, buf: 0, cap: 500 },
+            saw: { owned: 0, workers: 0, buf: 0, cap: 500 },
+            glass: { owned: 0, workers: 0, buf: 0, stoneBuf: 0, cap: 500 },
+          },
+        },
+        mid: {
+          orderName: "Warehouse",
+          orderStep: "2.4K/4K stone · 320/600 brick",
+          pips: [2, 1, 0, 0],
+          refineryOpen: true,
+          levels: ["topsoil"],
+          stocks: [
+            {
+              id: "stones",
+              name: "Stone",
+              val: 3100,
+              cap: 12000,
+              color: "#c9b99b",
+            },
+            {
+              id: "brick",
+              name: "Brick",
+              val: 420,
+              cap: 6000,
+              color: "#d4734d",
+            },
+          ],
+          workersTotal: 10,
+          jobs: {
+            topsoilFace: 2,
+            topsoilHaul: 2,
+            lift: 2,
+            driving: 2,
+            kilns: 2,
+          },
+          vehicles: 2,
+          vehicleRate: 24,
+          pithead: { topsoil: 165, granite: 0, crystal: 0 },
+          pitheadCap: 500,
+          piles: {
+            topsoil: { face: 110, shaft: 95 },
+            granite: { face: 0, shaft: 0 },
+            crystal: { face: 0, shaft: 0 },
+          },
+          makers: {
+            kiln: { owned: 2, workers: 2, buf: 220, cap: 500 },
+            saw: { owned: 0, workers: 0, buf: 0, cap: 500 },
+            glass: { owned: 0, workers: 0, buf: 0, stoneBuf: 0, cap: 500 },
+          },
+        },
+        late: {
+          orderName: "Research Lab",
+          orderStep: "Cut stone + Glass + Parts",
+          pips: [2, 2, 2, 1],
+          refineryOpen: true,
+          levels: ["topsoil", "granite", "crystal"],
+          stocks: [
+            {
+              id: "stones",
+              name: "Stone",
+              val: 48200,
+              cap: 120000,
+              color: "#c9b99b",
+            },
+            {
+              id: "brick",
+              name: "Brick",
+              val: 14600,
+              cap: 60000,
+              color: "#d4734d",
+            },
+            { id: "cut", name: "Cut", val: 8400, cap: 40000, color: "#9eb4c8" },
+            {
+              id: "glass",
+              name: "Glass",
+              val: 2150,
+              cap: 20000,
+              color: "#5cd1de",
+            },
+            {
+              id: "parts",
+              name: "Parts",
+              val: 390,
+              cap: 8000,
+              color: "#e5c158",
+            },
+          ],
+          workersTotal: 22,
+          jobs: {
+            topsoilFace: 2,
+            topsoilHaul: 2,
+            graniteFace: 2,
+            graniteHaul: 2,
+            crystalFace: 2,
+            crystalHaul: 2,
+            lift: 3,
+            driving: 4,
+            kilns: 1,
+            saws: 1,
+            glass: 1,
+          },
+          vehicles: 4,
+          vehicleRate: 36,
+          pithead: { topsoil: 240, granite: 175, crystal: 110 },
+          pitheadCap: 500,
+          piles: {
+            topsoil: { face: 140, shaft: 120 },
+            granite: { face: 180, shaft: 95 },
+            crystal: { face: 90, shaft: 60 },
+          },
+          makers: {
+            kiln: { owned: 3, workers: 3, buf: 340, cap: 500 },
+            saw: { owned: 2, workers: 2, buf: 260, cap: 500 },
+            glass: { owned: 2, workers: 2, buf: 210, stoneBuf: 290, cap: 500 },
+          },
+        },
+      };
+
+      const LEVEL_COLOR = {
+        topsoil: "#c79658",
+        granite: "#96a6b8",
+        crystal: "#58c9d6",
+      };
+
+      let variant = "a";
+      let stageKey = "early";
+      let siteTab = "mine";
+      let sheetOpen = false;
+      let stalled = false;
+      let state = cloneStage("early");
+
+      function cloneStage(k) {
+        return JSON.parse(JSON.stringify(STAGES[k]));
+      }
+
+      function fmt(n) {
+        if (n >= 1000000) return (n / 1000000).toFixed(1) + "M";
+        if (n >= 1000) return (n / 1000).toFixed(1) + "K";
+        return String(Math.round(n));
+      }
+
+      function assignedWorkers() {
+        return Object.values(state.jobs).reduce((a, b) => a + b, 0);
+      }
+
+      function freeWorkers() {
+        return Math.max(0, state.workersTotal - assignedWorkers());
+      }
+
+      function drivenVehicles() {
+        if (stalled) return 0;
+        return Math.min(state.vehicles, state.jobs.driving || 0);
+      }
+
+      function levelFlow(lvl) {
+        const faceW = state.jobs[lvl + "Face"] || 0;
+        const haulW = state.jobs[lvl + "Haul"] || 0;
+        const mult = lvl === "topsoil" ? 12 : lvl === "granite" ? 18 : 14;
+        const faceCan = faceW * mult;
+        const haulCan = haulW * mult;
+        const pitFull = state.pithead[lvl] >= state.pitheadCap;
+        const liftShare = Math.max(1, state.levels.length);
+        const liftCan = Math.round(((state.jobs.lift || 0) * 16) / liftShare);
+        const liftNow = pitFull
+          ? 0
+          : Math.min(
+              liftCan,
+              haulCan || (state.piles[lvl].shaft > 0 ? liftCan : 0),
+            );
+        const haulNow = Math.min(
+          haulCan,
+          faceCan || (state.piles[lvl].face > 0 ? haulCan : 0),
+        );
+        return {
+          faceCan,
+          faceNow: faceCan,
+          haulCan,
+          haulNow,
+          liftCan,
+          liftNow,
+          pitFull,
+        };
+      }
+
+      function totalPithead() {
+        return state.levels.reduce((s, l) => s + state.pithead[l], 0);
+      }
+
+      function adjustJob(jobKey, delta) {
+        if (delta > 0 && freeWorkers() <= 0) return;
+        const cur = state.jobs[jobKey] || 0;
+        if (delta < 0 && cur <= 0) return;
+        state.jobs[jobKey] = cur + delta;
+        render();
+      }
+
+      function hireWorker() {
+        const stone = state.stocks[0];
+        if (!stone || stone.val < 80) return;
+        stone.val -= 80;
+        state.workersTotal += 1;
+        render();
+      }
+
+      function renderChrome() {
+        document.getElementById("variant-caption").innerHTML =
+          CAPTIONS[variant];
+        document.getElementById("order-name").textContent = state.orderName;
+        document.getElementById("order-step").textContent = state.orderStep;
+        document.getElementById("order-pips").innerHTML = state.pips
+          .map(
+            (p) =>
+              `<span class="pip ${p === 2 ? "done" : p === 1 ? "now" : ""}"></span>`,
+          )
+          .join("");
+
+        const sb = document.getElementById("stock-bar");
+        sb.className = "stock-bar cols-" + state.stocks.length;
+        sb.innerHTML = state.stocks
+          .map((st) => {
+            const fill =
+              st.cap > 0 ? Math.min(100, (st.val / st.cap) * 100) : 0;
+            const full = st.cap > 0 && st.val >= st.cap;
+            return `<div class="st ${full ? "full" : ""}">
+              <div class="st-top">
+                <span>${st.name}</span>
+                <span class="mono">${st.cap > 0 ? fmt(st.cap) : "uncapped"}</span>
+              </div>
+              <div class="st-val mono">${fmt(st.val)}</div>
+              ${
+                st.cap > 0
+                  ? `<div class="st-track"><div class="st-fill" style="width:${fill.toFixed(1)}%;background:${full ? "#e2552d" : st.color}"></div></div>`
+                  : ""
+              }
+            </div>`;
+          })
+          .join("");
+
+        const free = freeWorkers();
+        document.getElementById("sub-workers").textContent =
+          `${free} free · ${state.workersTotal} total`;
+        document.getElementById("lamp-workers").className =
+          "lamp " + (free > 0 ? "amber" : "");
+
+        const drv = drivenVehicles();
+        const rate = drv * state.vehicleRate;
+        const trChip = document.getElementById("chip-transport");
+        trChip.className = "chip" + (sheetOpen ? " active-sheet" : "");
+        document.getElementById("sub-transport").textContent =
+          `${drv}/${state.vehicles} · ${rate}/s · tap`;
+        document.getElementById("lamp-transport").className =
+          "lamp " +
+          (drv === 0 ? "red" : drv < state.vehicles ? "amber" : "green");
+
+        const canHire = (state.stocks[0]?.val || 0) >= 80;
+        document.getElementById("chip-hire").className =
+          "chip" + (canHire ? " hire-can" : "");
+
+        const refNav = document.getElementById("nav-refinery");
+        refNav.disabled = !state.refineryOpen;
+        if (!state.refineryOpen && siteTab === "refinery") siteTab = "mine";
+        document.querySelectorAll(".nav-btn").forEach((b) => {
+          b.classList.toggle("on", b.dataset.site === siteTab);
+        });
+
+        const stallBtn = document.getElementById("stall-btn");
+        stallBtn.className = "sim-btn" + (stalled ? " warn" : "");
+        stallBtn.textContent = stalled ? "Resume drivers" : "Stall drivers";
+      }
+
+      function pitheadStripHtml() {
+        const anyFull = state.levels.some(
+          (l) => state.pithead[l] >= state.pitheadCap,
+        );
+        const destText = state.refineryOpen
+          ? "Hauled by Transport → Stone (1:1) or Refinery"
+          : "Hauled by Transport → Stone (1 rock → 1 stone)";
+        const bars = state.levels
+          .map((l) => {
+            const held = Math.round(state.pithead[l]);
+            const pct = Math.min(100, (held / state.pitheadCap) * 100);
+            const full = held >= state.pitheadCap;
+            const name =
+              l === "topsoil"
+                ? "Topsoil"
+                : l === "granite"
+                  ? "Granite"
+                  : "Crystal";
+            return `<div class="ph-cell">
+              <div class="ph-row">
+                <span>${name} rock</span>
+                <span class="mono">${held}/${state.pitheadCap}${full ? " FULL" : ""}</span>
+              </div>
+              <div class="ph-track"><div class="ph-fill ${full ? "full" : ""}" style="width:${pct.toFixed(0)}%"></div></div>
+            </div>`;
+          })
+          .join("");
+        return `<div class="pithead-strip ${anyFull ? "full" : ""}">
+          <div class="pithead-top">
+            <span class="pithead-title">Surface pithead</span>
+            <span class="pithead-dest">${destText}</span>
+          </div>
+          <div class="pithead-bars n${state.levels.length}">${bars}</div>
+        </div>`;
+      }
+
+      function renderMineOneLevel() {
+        const fl = levelFlow("topsoil");
+        const held = Math.round(state.pithead.topsoil);
+        const cap = state.pitheadCap;
+        const full = held >= cap;
+
+        let plateName = "TOPSOIL";
+        let plateRate = `${fl.liftNow}/s`;
+        let plateSub = "";
+
+        if (variant === "a") {
+          plateRate = `${fl.liftNow} rock/s`;
+          plateSub = state.refineryOpen
+            ? `Raw rock → <b>Stone</b> (1:1) · <b>Kilns</b> (2→1 brick)`
+            : `Raw rock → <b>Stone</b> (1 rock → 1 stone at Stockyard)`;
+        } else if (variant === "b") {
+          plateRate = `${fl.liftNow} rock/s`;
+          plateSub = `Level 1 · raises raw rock to the surface pithead`;
+        } else {
+          plateName = "LEVEL 1 · TOPSOIL";
+          plateRate = `${fl.liftNow} rock/s`;
+          plateSub = state.refineryOpen
+            ? `Hauled as <b>Stone</b> (1:1) or to <b>Kilns</b> for Brick`
+            : `Hauled by Transport to Stockyard as <b>Stone</b>`;
+        }
+
+        let hoistPile = `Pithead rock: <b>${held} of ${cap}</b>`;
+        if (variant === "a") {
+          hoistPile = state.refineryOpen
+            ? `Topsoil pithead: <b>${held} of ${cap} rock</b> → Stone · Kilns`
+            : `Topsoil pithead: <b>${held} of ${cap} rock</b> → Stone (1:1)`;
+        } else if (variant === "b") {
+          hoistPile = `To surface pithead above (${held} of ${cap} rock)`;
+        } else {
+          hoistPile = state.refineryOpen
+            ? `Pithead rock: <b>${held} of ${cap}</b> (hauled as Stone or to Kilns)`
+            : `Pithead rock: <b>${held} of ${cap}</b> (hauled to Stockyard as Stone)`;
+        }
+        if (full) hoistPile += " (FULL)";
+
+        const sceneH = variant === "b" ? 166 : 202;
+
+        return `
+          <div class="mine-scene-wrap">
+            <canvas class="mine-canvas" id="mine-cvs" width="404" height="${sceneH}" style="height:${sceneH}px"></canvas>
+            <div class="level-plate">
+              <div class="level-plate-top">
+                <span class="level-plate-name">${plateName}</span>
+                <span class="level-plate-rate mono">${plateRate}</span>
+              </div>
+              <div class="level-plate-sub">${plateSub}</div>
+            </div>
+            <div class="zone-labels">
+              <span>Hoisting</span>
+              <span style="text-align:center">Haulage</span>
+              <span style="text-align:right">Drilling</span>
+            </div>
+          </div>
+          ${variant === "b" ? pitheadStripHtml() : ""}
+          <div class="mine-keys">
+            <button class="mkey can" type="button"><span class="mkey-face">+Drill · 24/s</span><span class="mkey-sub mono">140 stone · 1 w</span></button>
+            <button class="mkey can" type="button"><span class="mkey-face">+Cart · 28/s</span><span class="mkey-sub mono">160 stone · 1 w</span></button>
+            <button class="mkey" type="button"><span class="mkey-face">+Hoist · 32/s</span><span class="mkey-sub mono">280 stone · 1 w</span></button>
+          </div>
+          <div class="stage-list">
+            ${stageRowHtml("Drilling", "", "topsoilFace", fl.faceNow, fl.faceCan, `Drilled rock: <b>${Math.round(state.piles.topsoil.face)} of 300</b>`, false)}
+            ${stageRowHtml("Haulage", "", "topsoilHaul", fl.haulNow, fl.haulCan, `Rock at the shaft: <b>${Math.round(state.piles.topsoil.shaft)} of 300</b>`, false)}
+            ${stageRowHtml("Hoisting", "", "lift", fl.liftNow, fl.liftCan, hoistPile, full)}
+          </div>
+        `;
+      }
+
+      function renderMineThreeLevels() {
+        const meta = {
+          topsoil: {
+            name: "Topsoil",
+            aTag: "→ Stone · Kilns",
+            cTitle: "L1 Topsoil · rock → Stone, Brick",
+          },
+          granite: {
+            name: "Granite",
+            aTag: "→ Stone · Saws",
+            cTitle: "L2 Granite · rock → Stone, Cut",
+          },
+          crystal: {
+            name: "Crystal Caves",
+            aTag: "→ Stone · Glass",
+            cTitle: "L3 Crystal · rock → Stone, Glass",
+          },
+        };
+
+        const totalLiftNow = state.levels.reduce(
+          (s, l) => s + levelFlow(l).liftNow,
+          0,
+        );
+        const totalLiftCan = state.levels.reduce(
+          (s, l) => s + levelFlow(l).liftCan,
+          0,
+        );
+        const fullest = state.levels.reduce((best, l) =>
+          state.pithead[l] > state.pithead[best] ? l : best,
+        );
+        const fullHeld = Math.round(state.pithead[fullest]);
+        const isFull = fullHeld >= state.pitheadCap;
+        const fullestName = meta[fullest].name;
+
+        const hoistPile =
+          variant === "a"
+            ? `${fullestName} pithead: <b>${fullHeld} of ${state.pitheadCap} rock</b> · All pitheads → Stone`
+            : variant === "b"
+              ? `Raises all 3 levels to surface pithead above`
+              : `Pitheads: <b>${Math.round(state.pithead.topsoil)}</b> T · <b>${Math.round(state.pithead.granite)}</b> G · <b>${Math.round(state.pithead.crystal)}</b> C (all → Stone or Refinery)`;
+
+        const groups = state.levels
+          .map((lvl) => {
+            const fl = levelFlow(lvl);
+            const m = meta[lvl];
+            const headerLeft =
+              variant === "c"
+                ? `<span class="lvl-title"><i class="dot" style="background:${LEVEL_COLOR[lvl]}"></i>${m.cTitle}</span>`
+                : `<span class="lvl-title"><i class="dot" style="background:${LEVEL_COLOR[lvl]}"></i>${m.name} ${variant === "a" ? `<span class="stage-dest-tag">${m.aTag}</span>` : ""}</span>`;
+            const pileText = `Drilled ${Math.round(state.piles[lvl].face)}/300 · Shaft ${Math.round(state.piles[lvl].shaft)}/300`;
+            return `<div class="lvl-group">
+              <div class="lvl-bar">
+                ${headerLeft}
+                <span class="lvl-piles mono">${pileText}</span>
+              </div>
+              ${stageRowHtml("Drilling", "", lvl + "Face", fl.faceNow, fl.faceCan, "", false, true)}
+              ${stageRowHtml("Haulage", "", lvl + "Haul", fl.haulNow, fl.haulCan, "", false, true)}
+            </div>`;
+          })
+          .join("");
+
+        return `
+          ${variant === "b" ? pitheadStripHtml() : ""}
+          ${groups}
+          ${stageRowHtml("Hoisting", "3 levels", "lift", totalLiftNow, totalLiftCan, hoistPile + (isFull ? " (FULL)" : ""), isFull, true)}
+          <div class="hoist-strip">
+            <div class="hcell">Topsoil<b class="mono">1 cage</b></div>
+            <div class="hcell">Granite<b class="mono">1 cage</b></div>
+            <div class="hcell">Crystal<b class="mono">1 cage</b></div>
+            <div class="hcell">All in turn<b class="mono">0</b></div>
+          </div>
+        `;
+      }
+
+      function stageRowHtml(
+        name,
+        lead,
+        jobKey,
+        now,
+        can,
+        pileHtml,
+        isFull,
+        compact,
+      ) {
+        const maxRef = 48;
+        const canPct = Math.min(100, (can / maxRef) * 100);
+        const nowPct = Math.min(100, (now / maxRef) * 100);
+        const w = state.jobs[jobKey] || 0;
+        const canAdd = freeWorkers() > 0;
+        return `<div class="stage-row ${compact ? "compact" : ""}">
+          <div class="band-can" style="width:${canPct.toFixed(1)}%"></div>
+          <div class="band-now" style="width:${nowPct.toFixed(1)}%"></div>
+          <div class="stage-info">
+            <div class="stage-head">
+              <span class="stage-name">${name}</span>
+              ${lead ? `<span class="stage-lead">${lead}</span>` : ""}
+              <span class="stage-rate mono"><b>${now}</b> of ${can}/s</span>
+            </div>
+            ${pileHtml ? `<div class="stage-pile ${isFull ? "full" : ""}">${pileHtml}</div>` : ""}
+          </div>
+          <div class="stepper">
+            <button class="step-btn" data-job="${jobKey}" data-d="-1" type="button" ${w <= 0 ? "disabled" : ""}>−</button>
+            <span class="step-cnt mono">${w}</span>
+            <button class="step-btn" data-job="${jobKey}" data-d="1" type="button" ${!canAdd ? "disabled" : ""}>+</button>
+          </div>
+        </div>`;
+      }
+
+      function renderRefinery() {
+        const cards = [];
+        cards.push(
+          makerCard(
+            "Kilns",
+            "2 topsoil rock → 1 brick",
+            state.makers.kiln,
+            "brick/s",
+            "Topsoil rock",
+          ),
+        );
+        if (state.levels.includes("granite")) {
+          cards.push(
+            makerCard(
+              "Saws",
+              "3 granite rock → 1 cut stone",
+              state.makers.saw,
+              "cut/s",
+              "Granite rock",
+            ),
+          );
+        }
+        if (state.levels.includes("crystal")) {
+          cards.push(
+            makerCard(
+              "Glassworks",
+              "3 crystal rock + 2 stone → 1 glass",
+              state.makers.glass,
+              "glass/s",
+              "Crystal rock",
+            ),
+          );
+        }
+        return `
+          <div class="ref-note">
+            <b>#824 Refinery (already merged):</b> explicit per-level rock recipes — no Slice 1 bypass chute. Check how its wording lines up with Mine & Transport.
+          </div>
+          ${cards.join("")}
+        `;
+      }
+
+      function makerCard(name, recipe, m, unit, bufLabel) {
+        const fill = Math.min(100, (m.buf / m.cap) * 100);
+        const rate = m.buf > 5 ? m.workers * 12 : 0;
+        return `<div class="maker-card">
+          <div class="maker-top">
+            <span class="maker-name">${name}</span>
+            <span class="maker-rate mono"><b>${rate}</b> of ${m.owned * 12} ${unit}</span>
+          </div>
+          <div class="maker-recipe">${recipe} · ${m.owned} owned · ${m.workers}/${m.owned} workers</div>
+          <div class="ph-row"><span>${bufLabel} hopper</span><span class="mono">${Math.round(m.buf)} of ${m.cap}</span></div>
+          <div class="buf-track"><div class="buf-fill ${m.buf < 5 ? "empty" : ""}" style="width:${fill.toFixed(0)}%"></div></div>
+        </div>`;
+      }
+
+      function buildRuns() {
+        const drv = drivenVehicles();
+        const runs = [];
+        const totalPit = Math.round(totalPithead());
+        const stone = state.stocks[0];
+
+        // 1. Pithead -> Stockyard (Stone)
+        const stoneRun = {
+          group: "pit",
+          highlight: true,
+          route:
+            variant === "c" ? "All pitheads → Stockyard" : "Mine → Stockyard",
+          good:
+            variant === "a"
+              ? "Pithead rock → Stone (1:1)"
+              : variant === "b"
+                ? "Raw rock → Stone (1 rock → 1 stone)"
+                : "1 rock → 1 stone",
+          src:
+            state.levels.length === 1
+              ? `Topsoil pithead ${Math.round(state.pithead.topsoil)} rock`
+              : `All pitheads ${totalPit} rock`,
+          dest:
+            stone.cap > 0
+              ? `${fmt(stone.val)} of ${fmt(stone.cap)} stone`
+              : `${fmt(stone.val)} stone`,
+          fill: stone.cap > 0 ? stone.val / stone.cap : undefined,
+        };
+        runs.push(stoneRun);
+
+        if (state.refineryOpen) {
+          runs.push({
+            group: "pit",
+            highlight: false,
+            route:
+              variant === "c" ? "Topsoil pithead → Kilns" : "Topsoil → Kilns",
+            good:
+              variant === "a" ? "Topsoil rock → Brick (2:1)" : "Topsoil rock",
+            src: `Topsoil pithead ${Math.round(state.pithead.topsoil)}`,
+            dest: `${Math.round(state.makers.kiln.buf)} of ${state.makers.kiln.cap}`,
+            fill: state.makers.kiln.buf / state.makers.kiln.cap,
+          });
+        }
+        if (state.levels.includes("granite")) {
+          runs.push({
+            group: "pit",
+            highlight: false,
+            route:
+              variant === "c" ? "Granite pithead → Saws" : "Granite → Saws",
+            good: variant === "a" ? "Granite rock → Cut (3:1)" : "Granite rock",
+            src: `Granite pithead ${Math.round(state.pithead.granite)}`,
+            dest: `${Math.round(state.makers.saw.buf)} of ${state.makers.saw.cap}`,
+            fill: state.makers.saw.buf / state.makers.saw.cap,
+          });
+        }
+        if (state.levels.includes("crystal")) {
+          runs.push({
+            group: "pit",
+            highlight: false,
+            route:
+              variant === "c"
+                ? "Crystal pithead → Glassworks"
+                : "Crystal → Glassworks",
+            good:
+              variant === "a" ? "Crystal rock → Glass (3:1)" : "Crystal rock",
+            src: `Crystal pithead ${Math.round(state.pithead.crystal)}`,
+            dest: `${Math.round(state.makers.glass.buf)} of ${state.makers.glass.cap}`,
+            fill: state.makers.glass.buf / state.makers.glass.cap,
+          });
+        }
+
+        // Stockyard -> City run for contrast
+        runs.push({
+          group: "stock",
+          highlight: false,
+          route: "Stockyard → City",
+          good: "Stone",
+          src: `Stock ${fmt(stone.val)}`,
+          dest: "180 of 400",
+          fill: 0.45,
+        });
+
+        const perRun =
+          drv > 0 ? Math.round((drv * state.vehicleRate) / runs.length) : 0;
+        const share =
+          drv > 0 ? (drv / runs.length).toFixed(1) + " veh" : "0 veh";
+        return runs.map((r) => ({
+          ...r,
+          rate: perRun,
+          share,
+          badge: drv === 0 ? "no driver" : "",
+        }));
+      }
+
+      function renderRunRow(r) {
+        return `<div class="run-row ${r.highlight ? "highlight" : ""}">
+          <div class="run-top">
+            <span class="run-route">${r.route}</span>
+            <span class="run-good">${r.good}</span>
+            ${r.badge ? `<span class="run-badge">${r.badge}</span>` : ""}
+            <span class="run-rate mono">${r.rate}/s</span>
+          </div>
+          <div class="run-meta">
+            <span>${r.src}</span>
+            <span>${r.dest}</span>
+            <span class="mono">${r.share}</span>
+          </div>
+          ${
+            r.fill !== undefined
+              ? `<div class="run-track"><div class="run-fill ${r.fill >= 1 ? "full" : ""}" style="width:${Math.min(100, r.fill * 100).toFixed(0)}%"></div></div>`
+              : ""
+          }
+        </div>`;
+      }
+
+      function renderTransportSheet() {
+        const backdrop = document.getElementById("transport-sheet");
+        backdrop.hidden = !sheetOpen;
+        if (!sheetOpen) return;
+
+        const drv = drivenVehicles();
+        const runs = buildRuns();
+        let runsHtml = "";
+        if (variant === "c") {
+          const pitRuns = runs.filter((r) => r.group === "pit");
+          const stockRuns = runs.filter((r) => r.group === "stock");
+          runsHtml = `
+            <div class="run-group-head">From Mine pitheads (raw rock)</div>
+            <div class="runs-list">${pitRuns.map(renderRunRow).join("")}</div>
+            <div class="run-group-head">From Stockyard (finished goods)</div>
+            <div class="runs-list">${stockRuns.map(renderRunRow).join("")}</div>
+          `;
+        } else {
+          runsHtml = `<div class="runs-list">${runs.map(renderRunRow).join("")}</div>`;
+        }
+
+        const w = state.jobs.driving || 0;
+        const canAdd = freeWorkers() > 0;
+        document.getElementById("transport-sheet-box").innerHTML = `
+          <div class="sheet-head">
+            <span class="sheet-title">Transport</span>
+            <button class="sheet-close" id="close-sheet" type="button">Done</button>
+          </div>
+          <div class="sheet-driver-row">
+            <div>
+              <div class="sheet-fleet"><b>Drivers:</b> ${drv} of ${state.vehicles} vehicles · <span class="mono">${drv * state.vehicleRate}/s</span></div>
+              <div class="sheet-rule">Staffed vehicles share evenly across active runs.</div>
+            </div>
+            <div class="stepper">
+              <button class="step-btn" data-job="driving" data-d="-1" type="button" ${w <= 0 ? "disabled" : ""}>−</button>
+              <span class="step-cnt mono">${w}</span>
+              <button class="step-btn" data-job="driving" data-d="1" type="button" ${!canAdd ? "disabled" : ""}>+</button>
+            </div>
+          </div>
+          ${runsHtml}
+        `;
+      }
+
+      function render() {
+        renderChrome();
+        const body = document.getElementById("site-body");
+        if (siteTab === "refinery") {
+          body.innerHTML = renderRefinery();
+        } else {
+          body.innerHTML =
+            state.levels.length === 1
+              ? renderMineOneLevel()
+              : renderMineThreeLevels();
+        }
+        renderTransportSheet();
+      }
+
+      /* Live fake tick so pithead and stone visibly respond to workers & drivers */
+      function tick() {
+        const drv = drivenVehicles();
+        const pitRunsCount =
+          1 +
+          (state.refineryOpen ? 1 : 0) +
+          (state.levels.includes("granite") ? 1 : 0) +
+          (state.levels.includes("crystal") ? 1 : 0);
+        const totalRuns = pitRunsCount + 1;
+        const ratePerRun = drv > 0 ? (drv * state.vehicleRate) / totalRuns : 0;
+
+        for (const lvl of state.levels) {
+          const fl = levelFlow(lvl);
+          // Hoist adds raw rock to pithead
+          state.pithead[lvl] = Math.min(
+            state.pitheadCap,
+            state.pithead[lvl] + fl.liftNow * 0.45,
+          );
+          // Transport hauls raw pithead rock to Stone (1:1)
+          const toStone = Math.min(
+            state.pithead[lvl],
+            (ratePerRun / state.levels.length) * 0.45,
+          );
+          state.pithead[lvl] -= toStone;
+          if (state.stocks[0]) {
+            const cap = state.stocks[0].cap;
+            state.stocks[0].val =
+              cap > 0
+                ? Math.min(cap, state.stocks[0].val + toStone)
+                : state.stocks[0].val + toStone;
+          }
+        }
+        // Maker haul from Topsoil pithead -> Kilns
+        if (state.refineryOpen && ratePerRun > 0) {
+          const toKiln = Math.min(state.pithead.topsoil, ratePerRun * 0.35);
+          state.pithead.topsoil -= toKiln;
+          state.makers.kiln.buf = Math.min(
+            state.makers.kiln.cap,
+            state.makers.kiln.buf + toKiln - 3,
+          );
+          state.makers.kiln.buf = Math.max(0, state.makers.kiln.buf);
+        }
+        render();
+      }
+
+      /* Simple animated mine cutaway canvas (1-level view) */
+      function drawMine(ts) {
+        const cvs = document.getElementById("mine-cvs");
+        if (cvs) {
+          const ctx = cvs.getContext("2d");
+          const W = cvs.width;
+          const H = cvs.height;
+          const t = ts / 1000;
+          const fl = levelFlow("topsoil");
+
+          // Sky + surface
+          ctx.fillStyle = "#1c2430";
+          ctx.fillRect(0, 0, W, 22);
+          ctx.fillStyle = "#3a2e22";
+          ctx.fillRect(0, 22, W, H - 22);
+
+          // Topsoil rock stratum band
+          const galY = Math.floor(H * 0.56);
+          const galH = 34;
+          ctx.fillStyle = "#4d3c2b";
+          ctx.fillRect(0, 22, W, galY - 22);
+          ctx.fillStyle = "#2b221a";
+          ctx.fillRect(68, galY, W - 82, galH);
+          // Timber beams
+          ctx.fillStyle = "#6c4e32";
+          ctx.fillRect(68, galY, W - 82, 3);
+          for (let x = 90; x < W - 20; x += 52) {
+            ctx.fillRect(x, galY, 4, galH);
+          }
+
+          // Vertical shaft on left
+          const shaftH = H - 36;
+          ctx.fillStyle = "#161a20";
+          ctx.fillRect(16, 16, 44, shaftH);
+          ctx.strokeStyle = "#4d5866";
+          ctx.strokeRect(16.5, 16.5, 43, shaftH - 1);
+
+          // Pithead pile on surface next to shaft
+          const phFrac = Math.min(1, state.pithead.topsoil / state.pitheadCap);
+          const phW = 36;
+          const phH = Math.max(4, Math.round(phFrac * 16));
+          ctx.fillStyle = phFrac >= 1 ? "#e2552d" : "#c79658";
+          ctx.beginPath();
+          ctx.moveTo(68, 22);
+          ctx.lineTo(68 + phW / 2, 22 - phH);
+          ctx.lineTo(68 + phW, 22);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = "#9ea399";
+          ctx.font = "bold 9px ui-sans-serif, sans-serif";
+          ctx.fillText("PITHEAD", 110, 16);
+
+          // Moving hoist cage
+          const cageTravel = galY + 6 - 20;
+          const cageY =
+            fl.liftNow > 0
+              ? 20 + ((Math.sin(t * 2.2) + 1) / 2) * cageTravel
+              : 20;
+          ctx.strokeStyle = "#8f9aa8";
+          ctx.beginPath();
+          ctx.moveTo(38, 16);
+          ctx.lineTo(38, cageY);
+          ctx.stroke();
+          ctx.fillStyle = fl.pitFull ? "#8c3b2b" : "#d8a448";
+          ctx.fillRect(26, cageY, 24, 18);
+          ctx.fillStyle = "#211b15";
+          ctx.fillRect(29, cageY + 3, 18, 12);
+
+          // Haulage cart moving along gallery
+          const cartX =
+            fl.haulNow > 0 ? 96 + ((Math.sin(t * 2.6) + 1) / 2) * 140 : 140;
+          ctx.fillStyle = "#7b8a9b";
+          ctx.fillRect(cartX, galY + galH - 14, 24, 11);
+          ctx.fillStyle = "#c79658";
+          ctx.fillRect(cartX + 3, galY + galH - 18, 18, 5);
+          ctx.fillStyle = "#dce3eb";
+          ctx.fillRect(cartX + 4, galY + galH - 3, 4, 3);
+          ctx.fillRect(cartX + 16, galY + galH - 3, 4, 3);
+
+          // Drill rig at right end
+          const dx = W - 56;
+          ctx.fillStyle = fl.faceNow > 0 ? "#e2b24a" : "#5c646e";
+          ctx.fillRect(dx, galY + galH - 18, 22, 16);
+          if (fl.faceNow > 0) {
+            const vib = Math.floor(t * 16) % 2;
+            ctx.fillStyle = "#ffd97d";
+            ctx.fillRect(dx + 22 + vib, galY + galH - 13, 10, 5);
+          }
+        }
+        requestAnimationFrame(drawMine);
+      }
+
+      /* Event delegation */
+      document.addEventListener("click", (ev) => {
+        const t = ev.target;
+        const tab = t.closest(".tab");
+        if (tab) {
+          variant = tab.dataset.variant;
+          document
+            .querySelectorAll(".tab")
+            .forEach((b) => b.classList.toggle("active", b === tab));
+          render();
+          return;
+        }
+        const stg = t.closest("[data-stage]");
+        if (stg) {
+          stageKey = stg.dataset.stage;
+          state = cloneStage(stageKey);
+          document
+            .querySelectorAll("[data-stage]")
+            .forEach((b) => b.classList.toggle("sel", b === stg));
+          render();
+          return;
+        }
+        if (t.closest("#stall-btn")) {
+          stalled = !stalled;
+          render();
+          return;
+        }
+        if (t.closest("#chip-transport")) {
+          sheetOpen = !sheetOpen;
+          render();
+          return;
+        }
+        if (
+          t.closest("#close-sheet") ||
+          t === document.getElementById("transport-sheet")
+        ) {
+          sheetOpen = false;
+          render();
+          return;
+        }
+        if (t.closest("#chip-hire")) {
+          hireWorker();
+          return;
+        }
+        const nav = t.closest(".nav-btn");
+        if (nav && !nav.disabled) {
+          siteTab = nav.dataset.site;
+          sheetOpen = false;
+          render();
+          return;
+        }
+        const step = t.closest(".step-btn");
+        if (step && !step.disabled) {
+          adjustJob(step.dataset.job, Number(step.dataset.d));
+        }
+      });
+
+      render();
+      setInterval(tick, 900);
+      requestAnimationFrame(drawMine);
+    </script>
+  </body>
+</html>

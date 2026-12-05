@@ -103,7 +103,7 @@ export const END_CARD: CardWords = endCard("lightTower");
  */
 export const refineryOpens = (): CardWords =>
   operational("lightTower", [
-    `New site: the refinery. A kiln makes 1 brick from ${String(makerTakes("kiln"))} rock. Transport carries rock from the pithead to the kilns, and stone to the stockyard. The stockyard holds a set amount of each good.`,
+    `New site: the refinery. A kiln makes 1 brick from ${String(makerTakes("kiln"))} topsoil rock. Transport carries pithead rock to the kilns for brick, or to the stockyard as stone (1 rock → 1 stone). The stockyard holds a set amount of each good.`,
     ...(partThreeOn() ? ["Opens trucks in Transport, for brick."] : []),
   ]);
 
@@ -128,7 +128,7 @@ export const LEVEL_REACHED: CardWords = {
   paragraphs: [
     "A second level, twice as deep, with its own drilling and its own haulage. Nobody works there yet: put workers on it with − and + on the level.",
     "A hoist serves both levels in turn: down to one, up, then down to the other. A trip to the Granite takes twice as long. Under Hoisting, − and + assign a hoist to one level only.",
-    "Topsoil rock goes to the kilns. Granite rock goes to the saws, which have their own pile of rock.",
+    "Topsoil rock goes to the kilns, Granite rock goes to the saws, and pithead rock from either level is hauled to the stockyard as stone.",
     "Opened: saws in the refinery and locomotives for haulage.",
   ],
   key: "Continue",
@@ -143,7 +143,7 @@ export const CRYSTAL_REACHED: CardWords = {
   paragraphs: [
     "A third level, deeper still, with its own drilling and its own haulage. Nobody works there yet: put workers on it with − and + on the level.",
     "Hoists now serve all three levels in turn. A trip to the Crystal Caves is the longest of the three. Under Hoisting, − and + assign a hoist to one level only.",
-    "Crystal rock goes to Glassworks in the refinery, together with stone.",
+    "Crystal rock goes to Glassworks in the refinery (with stone), or to the stockyard as stone.",
     "Opened: Glassworks in the refinery and Precision Assembly in the factory.",
   ],
   key: "Continue",

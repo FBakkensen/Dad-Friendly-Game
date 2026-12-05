@@ -94,6 +94,15 @@ describe("global Transport sheet & Frame integration (#768)", () => {
       sheet.paint(m);
       expect(sheet.root.hidden).toBe(false);
       expect(sheet.root.querySelectorAll(".transport-run").length).toBe(4);
+      const stoneRun = sheet.root.querySelector<HTMLElement>(
+        '.transport-run[data-run="pitToStockyardStones"]',
+      );
+      expect(stoneRun?.querySelector(".transport-run-good")?.textContent).toBe(
+        "1 rock → 1 stone",
+      );
+      expect(
+        stoneRun?.querySelector(".transport-run-source")?.textContent,
+      ).toBe("Topsoil pithead 90 rock");
 
       const wagonKey = sheet.root.querySelector<HTMLButtonElement>(
         '.transport-key[data-vehicle="horseWagon"]',

@@ -218,8 +218,10 @@ function buildKey(state: FrameState, stage: Stage): KeyParts {
 /** The overlay over the canvas: the plate, the zone names and the line under the Topsoil. */
 type Overlay = {
   readonly root: HTMLElement;
+  readonly plate: HTMLElement;
   readonly name: HTMLElement;
   readonly rate: HTMLElement;
+  feeds: HTMLElement | undefined;
   readonly deep: HTMLElement;
 };
 
@@ -242,7 +244,7 @@ function buildOverlay(): Overlay {
   const deep = el("p", "mine-deep", DEEPER_STRATA);
   atArt(deep, DEEP_Y);
   root.append(plate, zones, deep);
-  return { root, name, rate, deep };
+  return { root, plate, name, rate, feeds: undefined, deep };
 }
 
 /** The mine's canvas: its ground once a height and a count of levels, then its moving parts. */
@@ -360,6 +362,16 @@ export function createMineSite(
     const plate = levelPlate(mountain);
     write(over.name, plate.name);
     write(over.rate, plate.rate);
+    if (plate.feeds !== undefined) {
+      if (over.feeds === undefined) {
+        over.feeds = el("span", "mine-level-feeds");
+        over.plate.append(over.feeds);
+      }
+      hide(over.feeds, false);
+      write(over.feeds, plate.feeds);
+    } else if (over.feeds !== undefined) {
+      hide(over.feeds, true);
+    }
     paintGate(state, granite, over, mountain);
     const amount = state.amount();
     const views = stageRows(mountain, now);

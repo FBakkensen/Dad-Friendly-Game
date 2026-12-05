@@ -13,10 +13,10 @@ import {
   machineCardTitle,
   mineLevels,
 } from "./mine-level-view";
-import { shaftPrice } from "./mine-levels";
+import { NO_GRANITE_PILES, NO_LEVEL_MACHINES, shaftPrice } from "./mine-levels";
 import { DEEPER_STRATA, stageRows } from "./mine-view";
 import type { Mountain } from "./mountain";
-import { PART_THREE_OFF, PART_TWO_OFF } from "./part-switch";
+import { PART_THREE_OFF, PART_TWO_OFF, PLAY_FACTORS } from "./part-switch";
 import { AS_BUILT, levels } from "./part-three.harness";
 import { createProgressStore } from "./progress-store";
 import { createMemoryStorage, CREWED_JOBS } from "./test-fixtures";
@@ -614,5 +614,102 @@ describe("the mine with two levels", () => {
       waits.root.querySelector<HTMLElement>(".mine-sink")?.hidden ?? true,
     ).toBe(true);
     expect(waits.text(".mine-deep")).toBe(DEEPER_STRATA);
+  });
+
+  it("shows Topsoil rock-to-Stone feeds on the 1-level plate and per-level drilling rows in Slice 2 (#823)", () => {
+    holdFactors(PLAY_FACTORS);
+    const early = mount(() =>
+      levels({ sunk: false, operational: [], topsoil: 1, hoisting: 1 }),
+    );
+    const feedsEl = early.root.querySelector<HTMLElement>(".mine-level-feeds");
+    expect(feedsEl?.hidden).toBe(false);
+    expect(feedsEl?.textContent).toBe(
+      "Raw rock → Stone (1 rock → 1 stone at Stockyard)",
+    );
+    expect(early.text(".mine-level-rate")).toMatch(/ rock\/s$/);
+
+    const multi = mount(() => {
+      const base = levels({
+        sunk: true,
+        operational: ["lightTower", "warehouse", "foundry"],
+        topsoil: 2,
+        granite: 2,
+        hoisting: 2,
+      });
+      return {
+        ...base,
+        mineLevels: {
+          ...base.mineLevels,
+          crystal: {
+            machines: NO_LEVEL_MACHINES,
+            piles: NO_GRANITE_PILES,
+          },
+        },
+      };
+    });
+    const topsoilDrillPile = multi.root.querySelector<HTMLElement>(
+      '.mine-level-rows[data-level="topsoil"] .mine-stage[data-stage="face"] .mine-stage-pile',
+    );
+    const graniteDrillPile = multi.root.querySelector<HTMLElement>(
+      '.mine-level-rows[data-level="granite"] .mine-stage[data-stage="face"] .mine-stage-pile',
+    );
+    const crystalDrillPile = multi.root.querySelector<HTMLElement>(
+      '.mine-level-rows[data-level="crystal"] .mine-stage[data-stage="face"] .mine-stage-pile',
+    );
+    const topsoilHaulPile = multi.root.querySelector<HTMLElement>(
+      '.mine-level-rows[data-level="topsoil"] .mine-stage[data-stage="haul"] .mine-stage-pile',
+    );
+    expect(topsoilDrillPile?.hidden).toBe(false);
+    expect(topsoilDrillPile?.textContent).toBe("Rock → Stone · Kilns");
+    expect(graniteDrillPile?.hidden).toBe(false);
+    expect(graniteDrillPile?.textContent).toBe("Rock → Stone · Saws");
+    expect(crystalDrillPile?.hidden).toBe(false);
+    expect(crystalDrillPile?.textContent).toBe("Rock → Stone · Glass");
+    expect(topsoilHaulPile?.hidden).toBe(true);
+  });
+
+  it("hides the multi-level drilling destination note when the staffing sum wraps to two lines (#823)", () => {
+    holdFactors(PLAY_FACTORS);
+    const proto = HTMLElement.prototype;
+    const wide = Object.getOwnPropertyDescriptor(proto, "scrollWidth");
+    const narrow = Object.getOwnPropertyDescriptor(proto, "clientWidth");
+    Object.defineProperty(proto, "scrollWidth", {
+      configurable: true,
+      get: () => 1000,
+    });
+    Object.defineProperty(proto, "clientWidth", {
+      configurable: true,
+      get: () => 100,
+    });
+    try {
+      const wrapped = mount(() =>
+        levels({
+          sunk: true,
+          operational: ["lightTower", "warehouse"],
+          topsoil: 2,
+          granite: 2,
+          hoisting: 2,
+        }),
+      );
+      const drillSum = wrapped.root.querySelector<HTMLElement>(
+        '.mine-level-rows[data-level="topsoil"] .mine-stage[data-stage="face"] .mine-stage-sum',
+      );
+      const drillPile = wrapped.root.querySelector<HTMLElement>(
+        '.mine-level-rows[data-level="topsoil"] .mine-stage[data-stage="face"] .mine-stage-pile',
+      );
+      expect(drillSum?.classList.contains("wrap")).toBe(true);
+      expect(drillPile?.hidden).toBe(true);
+    } finally {
+      for (const [key, descriptor] of [
+        ["scrollWidth", wide],
+        ["clientWidth", narrow],
+      ] as const) {
+        if (descriptor === undefined) {
+          Reflect.deleteProperty(proto, key);
+        } else {
+          Object.defineProperty(proto, key, descriptor);
+        }
+      }
+    }
   });
 });

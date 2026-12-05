@@ -6,6 +6,7 @@ import { NO_PROJECT, placeOrder } from "./city";
 import { holdFactors } from "./economy/factors";
 import { nightReport } from "./frame-cards";
 import {
+  CRYSTAL_REACHED,
   END_CARD,
   FIRST_EVENING,
   LEVEL_REACHED,
@@ -659,7 +660,7 @@ describe("the Granite's card (#754)", () => {
       lines: [
         "A second level, twice as deep, with its own drilling and its own haulage. Nobody works there yet: put workers on it with − and + on the level.",
         "A hoist serves both levels in turn: down to one, up, then down to the other. A trip to the Granite takes twice as long. Under Hoisting, − and + assign a hoist to one level only.",
-        "Topsoil rock goes to the kilns. Granite rock goes to the saws, which have their own pile of rock.",
+        "Topsoil rock goes to the kilns, Granite rock goes to the saws, and pithead rock from either level is hauled to the stockyard as stone.",
         "Opened: saws in the refinery and locomotives for haulage.",
       ],
     });
@@ -902,5 +903,18 @@ describe("the cards' words", () => {
       ],
       key: "Start",
     });
+  });
+
+  it("connects topsoil, granite, and crystal pithead rock to makers and stone without stale bypass wording (#823)", () => {
+    const opens = refineryOpens().paragraphs.join(" ");
+    expect(opens).toContain("topsoil rock");
+    expect(opens).toContain("1 rock → 1 stone");
+    expect(opens).not.toMatch(/bypass|spill/i);
+    const granite = LEVEL_REACHED.paragraphs.join(" ");
+    expect(granite).toContain("stockyard as stone");
+    expect(granite).not.toMatch(/bypass|spill/i);
+    const crystal = CRYSTAL_REACHED.paragraphs.join(" ");
+    expect(crystal).toContain("stockyard as stone");
+    expect(crystal).not.toMatch(/bypass|spill/i);
   });
 });

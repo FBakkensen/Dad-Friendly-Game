@@ -12,6 +12,7 @@ import {
   SINK_KEY,
   SINK_LINE,
   hoistingRow,
+  levelFeedsNote,
   levelStageTitle,
   mineLevels,
   type LevelsView,
@@ -36,6 +37,7 @@ import { LEVEL, levelPilesOffset, levelTop } from "./mine-scene";
 import { LEVEL_NAMES, pileWords } from "./mine-view";
 import type { Mountain } from "./mountain";
 import { stageCount } from "./next-view";
+import { slice2Part1On } from "./part-switch";
 import { priceIcon } from "./price-icons";
 import type { BuyAmount } from "./tiers";
 
@@ -244,6 +246,10 @@ function paintLevel(
         amount,
         lamp: stageCount(mountain, row.stage) > 0,
         pile: false,
+        note:
+          slice2Part1On() && row.stage === "face"
+            ? levelFeedsNote(view.level)
+            : undefined,
       });
     }
   }
