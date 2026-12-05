@@ -8,7 +8,7 @@
  *   npm run gate -- signoff  after the push: the signoff status (signoff.mjs)
  * The step table and its rules are in src/gate.ts.
  */
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   closeSync,
@@ -22,6 +22,7 @@ import {
 } from "node:fs";
 import { performance } from "node:perf_hooks";
 import { constants } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   GATE_DIR,
@@ -48,6 +49,7 @@ import {
   totalLine,
 } from "../src/gate.ts";
 import { MARKER, markerAfterFull, markerText } from "../src/signoff.ts";
+import { envWithBin, resolveNodeBin } from "../tools/toolchain.ts";
 import {
   changedSinceMain,
   deletedSinceMain,
@@ -56,6 +58,21 @@ import {
 
 // Every path below is repo-relative, wherever the gate was started from.
 process.chdir(fileURLToPath(new URL("..", import.meta.url)));
+
+// If started under a Node major other than `.nvmrc` (e.g. a non-interactive
+// shell inheriting mise's `latest` Node 26), transparently re-exec under the
+// installed `.nvmrc` Node so every gate step and reuse hash runs on it (#831).
+if (process.env.GATE_NODE_REEXEC !== "1" && existsSync(".nvmrc")) {
+  const wanted = readFileSync(".nvmrc", "utf8").trim();
+  const nodeBin = resolveNodeBin({ wanted, currentVersion: process.version });
+  if (nodeBin !== undefined) {
+    const result = spawnSync(join(nodeBin, "node"), process.argv.slice(1), {
+      stdio: "inherit",
+      env: { ...envWithBin(process.env, nodeBin), GATE_NODE_REEXEC: "1" },
+    });
+    process.exit(result.status ?? 1);
+  }
+}
 
 const parsed = parseArgs(process.argv.slice(2));
 if (parsed.kind === "help") {

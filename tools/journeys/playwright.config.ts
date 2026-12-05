@@ -7,7 +7,7 @@
  * downloads no browser, in the cloud container or on GitHub's runner.
  */
 import { defineConfig } from "@playwright/test";
-import { chromePath } from "../browser/harness.ts";
+import { chromeEnv, chromePath } from "../browser/harness.ts";
 import { PHONE } from "./phone.ts";
 
 /** Away from the other scripts' Vite ports (4174, and 4175 upward when that one is taken). */
@@ -30,7 +30,11 @@ export default defineConfig({
     baseURL: BASE,
     ...PHONE,
     trace: "retain-on-failure",
-    launchOptions: { executablePath: chromePath(), args: ["--no-sandbox"] },
+    launchOptions: {
+      executablePath: chromePath(),
+      args: ["--no-sandbox"],
+      env: chromeEnv(),
+    },
   },
   webServer: {
     command: `node_modules/.bin/vite --host 127.0.0.1 --port ${String(PORT)} --strictPort`,

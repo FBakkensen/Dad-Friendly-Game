@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   HELD_TAP_START,
   SAVE_KEY,
+  chromeEnv,
   chromePath,
   clockPatches,
   holdThrough,
@@ -21,14 +22,99 @@ describe("chromePath", () => {
     );
   });
 
+  it("ignores an empty CHROME_PATH", () => {
+    expect(
+      chromePath({ CHROME_PATH: "" }, (p) => p === "/usr/bin/chromium"),
+    ).toBe("/usr/bin/chromium");
+  });
+
   it("takes the first google-chrome that exists", () => {
     const only = (p: string): boolean => p === "/usr/local/bin/google-chrome";
     expect(chromePath({}, only)).toBe("/usr/local/bin/google-chrome");
     expect(chromePath({}, () => true)).toBe("/usr/bin/google-chrome");
   });
 
+  it("falls back to system chromium binaries when google-chrome is absent", () => {
+    expect(chromePath({}, (p) => p === "/usr/bin/chromium")).toBe(
+      "/usr/bin/chromium",
+    );
+    expect(chromePath({}, (p) => p === "/usr/bin/chromium-browser")).toBe(
+      "/usr/bin/chromium-browser",
+    );
+    expect(chromePath({}, (p) => p === "/usr/bin/google-chrome-stable")).toBe(
+      "/usr/bin/google-chrome-stable",
+    );
+  });
+
+  it("finds the newest Playwright cached Chromium when no system browser exists", () => {
+    const cache = "/home/dad/.cache/ms-playwright";
+    const files = new Set([
+      `${cache}/chromium-1234/chrome-linux64/chrome`,
+      `${cache}/chromium-1254/chrome-linux64/chrome`,
+    ]);
+    const listDir = (dir: string): readonly string[] =>
+      dir === cache
+        ? ["chromium-1234", "chromium-1254", "ffmpeg-1013", ".links"]
+        : [];
+    expect(
+      chromePath({ HOME: "/home/dad" }, (p) => files.has(p), listDir),
+    ).toBe(`${cache}/chromium-1254/chrome-linux64/chrome`);
+  });
+
+  it("honors PLAYWRIGHT_BROWSERS_PATH and chrome-linux layout", () => {
+    const cache = "/opt/pw";
+    const binary = `${cache}/chromium-1100/chrome-linux/chrome`;
+    expect(
+      chromePath(
+        { PLAYWRIGHT_BROWSERS_PATH: cache },
+        (p) => p === binary,
+        (dir) => (dir === cache ? ["chromium-1100"] : []),
+      ),
+    ).toBe(binary);
+  });
+
   it("falls back to /usr/bin/google-chrome when none exists", () => {
-    expect(chromePath({}, () => false)).toBe("/usr/bin/google-chrome");
+    expect(
+      chromePath(
+        {},
+        () => false,
+        () => [],
+      ),
+    ).toBe("/usr/bin/google-chrome");
+  });
+});
+
+describe("chromeEnv", () => {
+  const longTmp =
+    "/home/fbakkensen/.t3/userdata/antigravity-tmp/ac0a3dfd6ddd/run-LQzv4w";
+
+  it("replaces a long POSIX TMPDIR with /tmp so Chromium's SingletonSocket fits", () => {
+    const env = chromeEnv(
+      { TMPDIR: longTmp, PATH: "/usr/bin", EMPTY: undefined },
+      (p) => p === "/tmp",
+      "linux",
+    );
+    expect(env["TMPDIR"]).toBe("/tmp");
+    expect(env["PATH"]).toBe("/usr/bin");
+    expect("EMPTY" in env).toBe(false);
+  });
+
+  it("keeps a short TMPDIR unchanged", () => {
+    const env = chromeEnv(
+      { TMPDIR: "/var/tmp/my-run" },
+      (p) => p === "/tmp",
+      "linux",
+    );
+    expect(env["TMPDIR"]).toBe("/var/tmp/my-run");
+  });
+
+  it("keeps a long TMPDIR on win32 or when /tmp is unavailable", () => {
+    expect(chromeEnv({ TMPDIR: longTmp }, () => true, "win32")["TMPDIR"]).toBe(
+      longTmp,
+    );
+    expect(chromeEnv({ TMPDIR: longTmp }, () => false, "linux")["TMPDIR"]).toBe(
+      longTmp,
+    );
   });
 });
 

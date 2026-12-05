@@ -4,7 +4,9 @@
 // Node major differs from .nvmrc (the single source of truth for Node).
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { chromePath } from "../tools/browser/harness.ts";
+import { resolveJavaHome } from "../tools/toolchain.ts";
 
 const run = (cmd, args) => {
   try {
@@ -23,8 +25,8 @@ const run = (cmd, args) => {
     );
   }
 };
-const javaHome = process.env.JAVA_HOME_21_X64 ?? process.env.JAVA_HOME;
-const java = javaHome ? `${javaHome}/bin/java` : "java";
+const javaHome = resolveJavaHome();
+const java = javaHome ? join(javaHome, "bin", "java") : "java";
 const chromeGuess = chromePath();
 const chrome =
   process.env.CHROME_PATH !== undefined || existsSync(chromeGuess)

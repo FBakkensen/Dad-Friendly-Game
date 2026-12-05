@@ -1,0 +1,180 @@
+import { delimiter } from "node:path";
+import { describe, expect, it } from "vitest";
+import { envWithBin, resolveJavaHome, resolveNodeBin } from "./toolchain.ts";
+
+describe("resolveNodeBin", () => {
+  it("returns undefined when current Node major already matches .nvmrc", () => {
+    expect(
+      resolveNodeBin({
+        wanted: "24.21.0",
+        currentVersion: "v24.21.0",
+        env: { HOME: "/home/dad" },
+        exists: () => true,
+        listDir: () => ["24.21.0"],
+      }),
+    ).toBeUndefined();
+    expect(
+      resolveNodeBin({
+        wanted: "24.21.0",
+        currentVersion: "v24.10.0",
+        env: { HOME: "/home/dad" },
+        exists: () => true,
+        listDir: () => ["24.21.0"],
+      }),
+    ).toBeUndefined();
+  });
+
+  it("finds the exact mise Node install when running on a different Node major", () => {
+    const target = "/home/dad/.local/share/mise/installs/node/24.21.0/bin";
+    expect(
+      resolveNodeBin({
+        wanted: "24.21.0",
+        currentVersion: "v26.14.0",
+        env: { HOME: "/home/dad" },
+        exists: (p) => p === `${target}/node`,
+        listDir: () => [],
+      }),
+    ).toBe(target);
+  });
+
+  it("picks the highest installed matching major in mise when exact version differs", () => {
+    const root = "/data/mise/installs/node";
+    const target = `${root}/24.22.1/bin`;
+    expect(
+      resolveNodeBin({
+        wanted: "24.21.0",
+        currentVersion: "v26.14.0",
+        env: { MISE_DATA_DIR: "/data/mise" },
+        exists: (p) =>
+          p === `${target}/node` || p === `${root}/24.9.0/bin/node`,
+        listDir: (dir) =>
+          dir === root ? ["24.9.0", "24.22.1", "26.14.0", "latest"] : [],
+      }),
+    ).toBe(target);
+  });
+
+  it("falls back to /opt/nvm or NVM_DIR installs when mise has no matching Node", () => {
+    const nvmBin = "/opt/nvm/versions/node/v24.21.0/bin";
+    expect(
+      resolveNodeBin({
+        wanted: "24.21.0",
+        currentVersion: "v22.0.0",
+        env: { HOME: "/home/dad" },
+        exists: (p) => p === `${nvmBin}/node`,
+        listDir: (dir) =>
+          dir === "/opt/nvm/versions/node" ? ["v22.0.0", "v24.21.0"] : [],
+      }),
+    ).toBe(nvmBin);
+  });
+
+  it("returns undefined when no matching Node binary is installed", () => {
+    expect(
+      resolveNodeBin({
+        wanted: "24.21.0",
+        currentVersion: "v26.14.0",
+        env: { HOME: "/home/dad" },
+        exists: () => false,
+        listDir: () => [],
+      }),
+    ).toBeUndefined();
+  });
+});
+
+describe("resolveJavaHome", () => {
+  it("prefers JAVA_HOME_21_X64 over JAVA_HOME and system java", () => {
+    expect(
+      resolveJavaHome({
+        env: {
+          JAVA_HOME_21_X64: "/usr/lib/jvm/temurin-21",
+          JAVA_HOME: "/usr/lib/jvm/default",
+        },
+        exists: () => false,
+        listDir: () => [],
+        probe: () => true,
+      }),
+    ).toBe("/usr/lib/jvm/temurin-21");
+  });
+
+  it("uses JAVA_HOME when JAVA_HOME_21_X64 is unset", () => {
+    expect(
+      resolveJavaHome({
+        env: { JAVA_HOME: "/usr/lib/jvm/java-21" },
+        exists: () => false,
+        listDir: () => [],
+        probe: () => false,
+      }),
+    ).toBe("/usr/lib/jvm/java-21");
+  });
+
+  it("returns undefined when java on PATH already works and no JAVA_HOME is set", () => {
+    expect(
+      resolveJavaHome({
+        env: { HOME: "/home/dad" },
+        exists: () => true,
+        listDir: () => ["21"],
+        probe: () => true,
+      }),
+    ).toBeUndefined();
+  });
+
+  it("finds mise Java 21 when the default java shim fails", () => {
+    const javaHome = "/home/dad/.local/share/mise/installs/java/21";
+    expect(
+      resolveJavaHome({
+        env: { HOME: "/home/dad" },
+        exists: (p) => p === `${javaHome}/bin/java`,
+        listDir: () => ["21", "21.0.13.1+2.0.LTS"],
+        probe: () => false,
+      }),
+    ).toBe(javaHome);
+  });
+
+  it("finds highest mise Java >= 21 when no major symlink exists", () => {
+    const root = "/xdg/mise/installs/java";
+    const javaHome = `${root}/21.0.13.1+2.0.LTS`;
+    expect(
+      resolveJavaHome({
+        env: { XDG_DATA_HOME: "/xdg" },
+        exists: (p) =>
+          p === `${javaHome}/bin/java` || p === `${root}/17.0.9/bin/java`,
+        listDir: (dir) => (dir === root ? ["17.0.9", "21.0.13.1+2.0.LTS"] : []),
+        probe: () => false,
+      }),
+    ).toBe(javaHome);
+  });
+
+  it("falls back to standard Linux JDK paths when mise has no Java", () => {
+    const jdk = "/usr/lib/jvm/java-21-openjdk";
+    expect(
+      resolveJavaHome({
+        env: { HOME: "/home/dad" },
+        exists: (p) => p === `${jdk}/bin/java`,
+        listDir: () => [],
+        probe: () => false,
+      }),
+    ).toBe(jdk);
+  });
+
+  it("returns undefined when no working Java can be found", () => {
+    expect(
+      resolveJavaHome({
+        env: { HOME: "/home/dad" },
+        exists: () => false,
+        listDir: () => [],
+        probe: () => false,
+      }),
+    ).toBeUndefined();
+  });
+});
+
+describe("envWithBin", () => {
+  it("prepends binDir to PATH and optionally sets JAVA_HOME without mutating input", () => {
+    const base: NodeJS.ProcessEnv = { PATH: "/usr/bin:/bin", KEEP: "1" };
+    const next = envWithBin(base, "/opt/jdk/bin", "/opt/jdk");
+    expect(next["PATH"]).toBe(`/opt/jdk/bin${delimiter}/usr/bin:/bin`);
+    expect(next["JAVA_HOME"]).toBe("/opt/jdk");
+    expect(next["KEEP"]).toBe("1");
+    expect(base["PATH"]).toBe("/usr/bin:/bin");
+    expect(base["JAVA_HOME"]).toBeUndefined();
+  });
+});

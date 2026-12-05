@@ -1,16 +1,106 @@
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
+import { join } from "node:path";
 import puppeteer from "puppeteer-core";
 import type { Browser, BrowserContext, Page, Viewport } from "puppeteer-core";
 
 const CHROME_DEFAULT = "/usr/bin/google-chrome";
-const CHROME_CANDIDATES = [CHROME_DEFAULT, "/usr/local/bin/google-chrome"];
+const CHROME_CANDIDATES = [
+  CHROME_DEFAULT,
+  "/usr/local/bin/google-chrome",
+  "/usr/bin/google-chrome-stable",
+  "/usr/bin/chromium",
+  "/usr/bin/chromium-browser",
+  "/usr/local/bin/chromium",
+];
+/**
+ * POSIX `sockaddr_un.sun_path` is 108 bytes on Linux (104 on macOS). Chromium
+ * and Playwright append up to ~55 bytes (`playwright_chromiumdev_profile-XXXXXX/SingletonSocket`),
+ * so any TMPDIR longer than 48 bytes risks "Socket path too long" (#831).
+ */
+const MAX_POSIX_TMPDIR = 48;
 
-/** CHROME_PATH, else the first google-chrome that exists, else /usr/bin/google-chrome. */
+function safeListDir(dir: string): readonly string[] {
+  try {
+    return readdirSync(dir);
+  } catch {
+    return [];
+  }
+}
+
+function playwrightChrome(
+  env: NodeJS.ProcessEnv,
+  exists: (p: string) => boolean,
+  listDir: (dir: string) => readonly string[],
+): string | undefined {
+  const custom = env["PLAYWRIGHT_BROWSERS_PATH"];
+  const home = env["HOME"];
+  const cache =
+    custom !== undefined && custom !== ""
+      ? custom
+      : home !== undefined && home !== ""
+        ? join(home, ".cache", "ms-playwright")
+        : undefined;
+  if (cache === undefined) return undefined;
+  const revisions = listDir(cache)
+    .map((name) => {
+      const match = /^chromium-(\d+)$/.exec(name);
+      return match === null ? undefined : { name, rev: Number(match[1]) };
+    })
+    .filter(
+      (entry): entry is { name: string; rev: number } => entry !== undefined,
+    )
+    .sort((a, b) => b.rev - a.rev);
+  for (const { name } of revisions) {
+    for (const rel of ["chrome-linux64/chrome", "chrome-linux/chrome"]) {
+      const candidate = join(cache, name, rel);
+      if (exists(candidate)) return candidate;
+    }
+  }
+  return undefined;
+}
+
+/**
+ * CHROME_PATH (when non-empty), else the first installed Chrome/Chromium
+ * binary (system or Playwright cache), else /usr/bin/google-chrome (#831).
+ */
 export function chromePath(
   env: NodeJS.ProcessEnv = process.env,
   exists: (p: string) => boolean = existsSync,
+  listDir: (dir: string) => readonly string[] = safeListDir,
 ): string {
-  return env["CHROME_PATH"] ?? CHROME_CANDIDATES.find(exists) ?? CHROME_DEFAULT;
+  const explicit = env["CHROME_PATH"];
+  if (explicit !== undefined && explicit !== "") return explicit;
+  return (
+    CHROME_CANDIDATES.find(exists) ??
+    playwrightChrome(env, exists, listDir) ??
+    CHROME_DEFAULT
+  );
+}
+
+/**
+ * Child env for launching Chrome/Chromium: keeps all defined entries and
+ * shortens an overlong POSIX TMPDIR to `/tmp` so Chromium's `SingletonSocket`
+ * stays under the Unix domain socket path limit (#831).
+ */
+export function chromeEnv(
+  env: NodeJS.ProcessEnv = process.env,
+  exists: (p: string) => boolean = existsSync,
+  platform: NodeJS.Platform = process.platform,
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [key, value] of Object.entries(env)) {
+    if (value !== undefined) out[key] = value;
+  }
+  const tmp = out["TMPDIR"];
+  if (
+    platform !== "win32" &&
+    tmp !== undefined &&
+    tmp.length > MAX_POSIX_TMPDIR &&
+    exists("/tmp")
+  ) {
+    out["TMPDIR"] = "/tmp";
+  }
+  return out;
 }
 
 export function launchChrome(
@@ -19,6 +109,7 @@ export function launchChrome(
   return puppeteer.launch({
     executablePath: chromePath(),
     args: [...(options.args ?? ["--no-sandbox"])],
+    env: chromeEnv(),
   });
 }
 
