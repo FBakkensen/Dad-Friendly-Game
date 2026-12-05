@@ -97,21 +97,6 @@
   gap: var(--target-gap);
 }
 
-.refinery .frame-step {
-  flex: none;
-  width: var(--target-min);
-  height: var(--target-min);
-  background: var(--frame-key);
-  color: var(--frame-quiet);
-  font-size: var(--board-type-22);
-  font-weight: 700;
-  text-align: center;
-}
-
-.refinery .frame-step.can {
-  color: var(--frame-ink);
-}
-
 .frame .refinery-maker-key {
   flex: 1;
   min-width: 0;

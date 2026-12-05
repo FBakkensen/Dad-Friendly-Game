@@ -10,10 +10,9 @@ import { SCENE_W, glow, hash, loadImages, rect } from "./scene-paint";
  * The bounded Refinery hall scene (#824): a brick wall with an iron floor
  * beam holding all open makers side by side (1: Kilns; 2: Kilns + Saws;
  * 3: Kilns + Saws + Glassworks). Each open station has a feed pipe, a
- * hopper filled to its input buffer, its real 32×32 PixelLab sprite (lit
- * while running, dim while standing), and running effects (fire/smoke,
- * sparks, cyan crucible glow, falling refined output). No Slice 1 bypass
- * chute and no duplicate Stockyard bays.
+ * hopper filled to its input buffer, a falling rock stream into its real
+ * PixelLab sprite (lit while staffed, dim while unstaffed), and running
+ * effects (kiln fire glow & smoke, saw sparks, cyan glassworks glow).
  */
 
 type Hopper = {
@@ -33,6 +32,9 @@ const CRYSTAL_ROCK: Rock = ["#5ea8b8", "#2d6d7d", "#8cd8e6"];
 const WALL = { brick: "#5a2c22", dark: "#46211a", light: "#6a3528" };
 const MORTAR = "#2a1612";
 const FLOOR_H = 3;
+const HOPPER_TOP = 3;
+const HOPPER_MOUTH = 11;
+const FEED_GAP = 3;
 const SPRITE_SIZE = 32;
 
 export type RefinerySprites = Readonly<
@@ -53,7 +55,13 @@ export function loadRefinerySprites(): RefinerySprites {
 }
 
 function hopperAt(cx: number): Hopper {
-  return { cx, left: cx - 18, right: cx + 18, top: 6, mouth: 17 };
+  return {
+    cx,
+    left: cx - 16,
+    right: cx + 16,
+    top: HOPPER_TOP,
+    mouth: HOPPER_MOUTH,
+  };
 }
 
 /** Column centers in art px (SCENE_W = 212) for 1, 2, or 3 open makers. */
@@ -83,7 +91,7 @@ function paintHopper(c: CanvasRenderingContext2D, hopper: Hopper): void {
   const { cx, left, right, top, mouth } = hopper;
   rect(c, cx - 2, 0, 4, top, "#2b2e35");
   for (let y = top; y < mouth; y += 1) {
-    const inset = Math.round(((y - top) / (mouth - top)) * 10);
+    const inset = Math.round(((y - top) / (mouth - top)) * 8);
     rect(c, left + inset, y, right - left - 2 * inset, 1, "#3a3e46");
     rect(c, left + inset, y, 2, 1, "#8a929c");
     rect(c, right - inset - 2, y, 2, 1, "#5d646e");
@@ -119,7 +127,7 @@ function drawHopperRock(
   const { left, right, top, mouth } = hopper;
   const depth = Math.round((mouth - top - 1) * Math.min(1, Math.max(0, fill)));
   for (let y = mouth - depth; y < mouth; y += 1) {
-    const inset = Math.round(((y - top) / (mouth - top)) * 10) + 2;
+    const inset = Math.round(((y - top) / (mouth - top)) * 8) + 2;
     for (let x = left + inset; x < right - inset; x += 1) {
       const r = hash(x, y, 61);
       rect(c, x, y, 1, 1, r < 0.3 ? rock[0] : r < 0.7 ? rock[1] : rock[2]);
@@ -138,10 +146,21 @@ function falling(
 ): void {
   const span = Math.max(1, to - from);
   for (let k = 0; k < 3; k += 1) {
-    const y = from + ((t * 22 + k * (span / 3)) % span);
+    const y = from + ((t * 20 + k * (span / 3)) % span);
     const dx = Math.round(hash(k, seed, 62) * 4) - 2;
     rect(c, x + dx, y, 2, 2, colour);
   }
+}
+
+/** Sprite size and top y resting cleanly on the floor beam below the hopper mouth. */
+function spriteBox(height: number): {
+  readonly y: number;
+  readonly size: number;
+} {
+  const floorY = height - FLOOR_H;
+  const maxFit = Math.max(16, floorY - (HOPPER_MOUTH + FEED_GAP));
+  const size = Math.min(SPRITE_SIZE, maxFit);
+  return { y: floorY - size, size };
 }
 
 function drawSprite(
@@ -149,6 +168,7 @@ function drawSprite(
   img: HTMLImageElement,
   x: number,
   y: number,
+  size: number,
   dim = false,
 ): void {
   if (!img.complete || img.naturalWidth <= 0) {
@@ -158,7 +178,7 @@ function drawSprite(
   if (dim) {
     c.globalAlpha = 0.45;
   }
-  c.drawImage(img, x, y, SPRITE_SIZE, SPRITE_SIZE);
+  c.drawImage(img, x, y, size, size);
   c.restore();
 }
 
@@ -166,22 +186,24 @@ function drawStationRow(
   c: CanvasRenderingContext2D,
   sprites: { readonly lit: HTMLImageElement; readonly dim: HTMLImageElement },
   cx: number,
-  y: number,
+  box: { readonly y: number; readonly size: number },
   owned: number,
   running: number,
   maxShown: number,
 ): void {
   const shown = Math.min(maxShown, Math.max(1, owned));
-  const step = 14;
-  const startX = cx - SPRITE_SIZE / 2 - ((shown - 1) * step) / 2;
+  const step = Math.round(box.size * 0.44);
+  const startX = cx - box.size / 2 - ((shown - 1) * step) / 2;
   for (let k = shown - 1; k >= 0; k -= 1) {
     const lit = owned > 0 && k < running;
-    drawSprite(c, lit ? sprites.lit : sprites.dim, startX + k * step, y);
+    drawSprite(
+      c,
+      lit ? sprites.lit : sprites.dim,
+      startX + k * step,
+      box.y,
+      box.size,
+    );
   }
-}
-
-function spriteTop(height: number): number {
-  return Math.max(19, height - FLOOR_H - SPRITE_SIZE);
 }
 
 function drawFeed(
@@ -198,7 +220,7 @@ function drawFeed(
   if (lifting) {
     falling(c, hopper.cx - 1, 0, hopper.top, t, rock[2], seed);
   }
-  if (fill > 0 && targetY > hopper.mouth + 2) {
+  if (fill > 0 && targetY > hopper.mouth) {
     falling(c, hopper.cx - 1, hopper.mouth, targetY, t, rock[1], seed + 10);
   }
 }
@@ -211,28 +233,44 @@ function drawKilnStation(
   mode: RefineryLayout,
   t: number,
 ): void {
-  const y = spriteTop(c.canvas.height);
-  drawFeed(c, hopperAt(cx), scene.hopper, scene.lifting, TOPSOIL_ROCK, y, t, 1);
+  const box = spriteBox(c.canvas.height);
+  drawFeed(
+    c,
+    hopperAt(cx),
+    scene.hopper,
+    scene.lifting,
+    TOPSOIL_ROCK,
+    box.y,
+    t,
+    1,
+  );
   if (scene.making) {
     const flicker = Math.floor(t * 8) % 3;
-    glow(c, cx, y + 20, 14 + flicker, "#7a3a1e", 63 + flicker);
+    glow(
+      c,
+      cx,
+      box.y + Math.round(box.size * 0.62),
+      14 + flicker,
+      "#7a3a1e",
+      63 + flicker,
+    );
   }
   drawStationRow(
     c,
     { lit: sprites.kiln, dim: sprites.kilnDim },
     cx,
-    y,
+    box,
     scene.kilns,
     scene.running,
     mode === 1 ? 3 : mode === 2 ? 2 : 1,
   );
   if (scene.making) {
     for (let k = 0; k < 3; k += 1) {
-      const rise = (t * 6 + k * 5) % 14;
+      const rise = (t * 6 + k * 5) % 12;
       rect(
         c,
         cx + 8 + Math.round(Math.sin(t + k) * 2),
-        Math.max(2, y - rise),
+        Math.max(1, box.y - rise),
         2,
         2,
         "#8a8f98",
@@ -249,13 +287,22 @@ function drawSawStation(
   mode: RefineryLayout,
   t: number,
 ): void {
-  const y = spriteTop(c.canvas.height);
-  drawFeed(c, hopperAt(cx), saws.hopper, saws.lifting, GRANITE_ROCK, y, t, 2);
+  const box = spriteBox(c.canvas.height);
+  drawFeed(
+    c,
+    hopperAt(cx),
+    saws.hopper,
+    saws.lifting,
+    GRANITE_ROCK,
+    box.y,
+    t,
+    2,
+  );
   drawStationRow(
     c,
     { lit: sprites.saw, dim: sprites.sawDim },
     cx,
-    y,
+    box,
     saws.saws,
     saws.running,
     mode === 2 ? 2 : 1,
@@ -265,7 +312,14 @@ function drawSawStation(
   }
   for (let k = 0; k < 4; k += 1) {
     const a = (t * 2 + k / 4) % 1;
-    rect(c, cx - 2 - a * 10, y + 16 - Math.sin(a * 3) * 6, 1, 1, "#dfe6ec");
+    rect(
+      c,
+      cx - 2 - a * 10,
+      box.y + Math.round(box.size * 0.5) - Math.sin(a * 3) * 6,
+      1,
+      1,
+      "#dfe6ec",
+    );
   }
 }
 
@@ -276,23 +330,37 @@ function drawGlassworksStation(
   cx: number,
   t: number,
 ): void {
-  const y = spriteTop(c.canvas.height);
+  const box = spriteBox(c.canvas.height);
   drawFeed(
     c,
     hopperAt(cx),
     glassworks.hopper,
     glassworks.lifting,
     CRYSTAL_ROCK,
-    y,
+    box.y,
     t,
     3,
   );
   if (glassworks.making) {
     const flicker = Math.floor(t * 8) % 3;
-    glow(c, cx, y + 16, 14 + flicker, "#2e6d7d", 66 + flicker);
+    glow(
+      c,
+      cx,
+      box.y + Math.round(box.size * 0.5),
+      14 + flicker,
+      "#2e6d7d",
+      66 + flicker,
+    );
   }
   const running = glassworks.furnaces > 0 && glassworks.running > 0;
-  drawSprite(c, sprites.glassworks, cx - SPRITE_SIZE / 2, y, !running);
+  drawSprite(
+    c,
+    sprites.glassworks,
+    cx - box.size / 2,
+    box.y,
+    box.size,
+    !running,
+  );
 }
 
 /** One animation frame of all open makers in the bounded Refinery hall. */
