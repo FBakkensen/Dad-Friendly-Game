@@ -623,7 +623,9 @@ describe("the mine with two levels", () => {
     );
     const feedsEl = early.root.querySelector<HTMLElement>(".mine-level-feeds");
     expect(feedsEl?.hidden).toBe(false);
-    expect(feedsEl?.textContent).toBe("Raw rock → Stone (1:1)");
+    expect(feedsEl?.textContent).toBe(
+      "Raw rock → Stone (1 rock → 1 stone at Stockyard)",
+    );
     expect(early.text(".mine-level-rate")).toMatch(/ rock\/s$/);
 
     const multi = mount(() => {

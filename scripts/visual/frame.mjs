@@ -845,7 +845,7 @@ for (const size of SIZES) {
       check(
         feeds.shown &&
           !feeds.cut &&
-          feeds.text === "Raw rock → Stone (1:1)" &&
+          feeds.text === "Raw rock → Stone (1 rock → 1 stone at Stockyard)" &&
           feeds.rate.endsWith(" rock/s"),
         `${at} mine: Topsoil plate connects raw rock to Stone without clipping (${JSON.stringify(feeds)})`,
       );

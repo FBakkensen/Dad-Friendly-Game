@@ -99,7 +99,7 @@ export function levelPlate(mountain: Mountain): LevelPlate {
   }
   const feeds = stockyardOpen(mountain)
     ? `Raw rock → Stone (1:1) · Kilns (${String(makerTakes("kiln"))}→1 brick)`
-    : "Raw rock → Stone (1:1)";
+    : "Raw rock → Stone (1 rock → 1 stone at Stockyard)";
   return {
     name: LEVEL_NAMES.topsoil,
     rate: `${formatCompact(lifted)} rock/s`,
@@ -422,7 +422,7 @@ function rowPile(mountain: Mountain, stage: Stage): RowPile | undefined {
     const held = mountain.pithead.topsoil;
     return {
       label: stockyardOpen(mountain)
-        ? "Pithead → Stone · Kilns"
+        ? "Pithead rock → Stone/Kilns"
         : "Pithead rock → Stone",
       held,
       holds,

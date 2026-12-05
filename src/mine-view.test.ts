@@ -447,7 +447,9 @@ describe("the piles' room, on the row and in the scene (#680)", () => {
       const earlyPlate = levelPlate(preRefinery);
       expect(earlyPlate.name).toBe("Topsoil");
       expect(earlyPlate.rate).toMatch(/ rock\/s$/);
-      expect(earlyPlate.feeds).toBe("Raw rock → Stone (1:1)");
+      expect(earlyPlate.feeds).toBe(
+        "Raw rock → Stone (1 rock → 1 stone at Stockyard)",
+      );
       const earlyLift = stageRows(preRefinery).find(
         (row) => row.stage === "lift",
       );
@@ -466,7 +468,7 @@ describe("the piles' room, on the row and in the scene (#680)", () => {
       const midLift = stageRows(withRefinery).find(
         (row) => row.stage === "lift",
       );
-      expect(midLift?.pile?.label).toBe("Pithead → Stone · Kilns");
+      expect(midLift?.pile?.label).toBe("Pithead rock → Stone/Kilns");
     });
   });
 });
