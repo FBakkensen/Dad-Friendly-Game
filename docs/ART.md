@@ -253,7 +253,7 @@ python3 scripts/outline-icon.py mockups/city/art/rail-depot-drawn.png src/assets
 
 ## Slice 2 Part 3: The Train (#784)
 
-The third transport vehicle, for slice 2's part 3. It is in `src/assets/city/` with the horse wagon and the truck; `#785` wires it into `VEHICLE_URLS` and `BEDS` (`src/city-scene.ts`) on the City road. Flemming approved the spend (up to six PixelLab generations), the `48×32` size (trimmed ~`46×24`), the tool and the prompt, then approved the finished Try 5 picture (`46×24`) on 5 Dec 2026. 6 generations were used, of 6 allowed.
+The third transport vehicle, for slice 2's part 3. It is in `src/assets/city/` with the horse wagon and the truck; `#785` wires it into `VEHICLE_URLS` and `BEDS` (`src/city-scene.ts`) on the City road (Flemming confirmed City-road-only placement on 5 Dec 2026, matching the horse wagon and truck and keeping the Transport sheet compact). Flemming approved the spend (up to six PixelLab generations), the `48×32` size (trimmed ~`46×24`), the tool and the prompt, then approved the finished Try 5 picture (`46×24`) on 5 Dec 2026. 6 generations were used, of 6 allowed.
 
 | File                        | Size  | Use                                                                               |
 | --------------------------- | ----- | --------------------------------------------------------------------------------- |
