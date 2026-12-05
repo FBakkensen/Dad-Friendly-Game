@@ -7,6 +7,7 @@ import { makerBuffer, makerInputRoom, makerOpen } from "./makers";
 import { MINE_LEVEL_IDS, graniteOpen, type MineLevelId } from "./mine-levels";
 import type { Mountain } from "./mountain";
 import { transportCount, type Lamp } from "./next-view";
+import { slice2Part3On } from "./part-switch";
 import { researchPrice, transportResearchMultiplier } from "./research";
 import { VEHICLE_WORDS, formatSpeed, plural } from "./screen-words";
 import { slice2LiveSnapshot } from "./slice2-flow";
@@ -14,15 +15,20 @@ import { priceAmount } from "./stock";
 import { stockpileRoom, stockyardOpen } from "./stockyard";
 import type { BuyAmount } from "./tiers";
 import {
+  RATE_EPS,
   VEHICLES,
+  assignedVehicleTotal,
   drivenFleet,
   fleetRate,
   fleetSize,
   runSnapshots,
+  transportRunBudgets,
+  unassignedVehicles,
   vehicleCarries,
   type CityRunGood,
   type RunId,
   type RunSnapshot,
+  type TransportRunBudgets,
 } from "./transport";
 import { jobRow, type JobRow } from "./workforce-view";
 
@@ -38,6 +44,10 @@ import { jobRow, type JobRow } from "./workforce-view";
 export const TRANSPORT_RULE_PART_1 =
   "Staffed vehicles share evenly across active runs.";
 
+/** Note flashed when tapping + on a run while every owned vehicle is dedicated (Slice 2 Part 3, #785). */
+export const NO_UNASSIGNED_VEHICLE =
+  "All vehicles are dedicated. Release one from a run, or buy another.";
+
 /** Top controls strip chip: sibling to Workforce under Slice 2 Part 1. */
 export type TransportChip = {
   readonly driven: number;
@@ -46,14 +56,27 @@ export type TransportChip = {
   readonly count: string;
   /** "18/s". */
   readonly rate: string;
-  /** Amber when unstaffed vehicles exist; green when a vehicle is affordable; else dark. */
+  /** Amber when unstaffed vehicles exist or a dedicated run stands idle; green when a vehicle is affordable; else dark. */
   readonly lamp: Lamp;
   readonly label: string;
 };
 
 /** Status of an open transport run. */
 type TransportRunStatus =
-  "active" | "noDrivers" | "onHold" | "destFull" | "srcEmpty";
+  | "active"
+  | "noDrivers"
+  | "noVehicles"
+  | "onHold"
+  | "destFull"
+  | "srcEmpty";
+
+/** Per-run manual vehicle dedication state (Slice 2 Part 3, #785; omitted when Part 3 is off). */
+export type TransportRunAssign = {
+  readonly count: number;
+  readonly staffed: number;
+  readonly canLess: boolean;
+  readonly canMore: boolean;
+};
 
 /** One open single-good run row in the Transport sheet. */
 export type TransportRunRow = {
@@ -72,11 +95,13 @@ export type TransportRunRow = {
   readonly rate: number;
   /** "18/s", "0/s". */
   readonly rateText: string;
-  /** "1.0 veh", "0.5 veh", "<0.1 veh", "0 veh". */
+  /** "1.0 veh", "0.5 veh", "<0.1 veh", "0 veh", or "1 ded" / "0/1 ded" under Part 3. */
   readonly shareText: string;
   readonly status: TransportRunStatus;
-  /** "", "no driver", "on hold", "dest full", "src empty". */
+  /** "", "no driver", "no vehicle", "on hold", "dest full", "src empty". */
   readonly statusText: string;
+  /** Dedicated vehicle stepper view under Slice 2 Part 3; undefined when Part 3 is off. */
+  readonly assign?: TransportRunAssign;
 };
 
 /** Complete view model for the global Transport sheet. */
@@ -160,6 +185,7 @@ const RUN_META: Readonly<
 const STATUS_WORDS: Readonly<Record<TransportRunStatus, string>> = {
   active: "",
   noDrivers: "no driver",
+  noVehicles: "no vehicle",
   onHold: "on hold",
   destFull: "dest full",
   srcEmpty: "src empty",
@@ -170,6 +196,36 @@ function drivenTotal(mountain: Mountain): number {
   return VEHICLES.reduce((sum, vehicle) => sum + driven[vehicle.id], 0);
 }
 
+/** True under Slice 2 Part 3 when any open dedicated run is standing idle (spec, "What he sees"). */
+function hasIdleDedicatedRun(mountain: Mountain, driven: number): boolean {
+  if (!slice2Part3On() || assignedVehicleTotal(mountain.assignedRuns) <= 0) {
+    return false;
+  }
+  const snaps = runSnapshots(mountain);
+  const budgets = transportRunBudgets(mountain);
+  const live = slice2LiveSnapshot(mountain);
+  return snaps.some((snap) => {
+    if (!snap.open || (mountain.assignedRuns[snap.id] ?? 0) <= 0) {
+      return false;
+    }
+    const status = runStatus(
+      mountain,
+      snap,
+      driven,
+      live.destCaps[snap.id],
+      live.runRates[snap.id],
+      hasFlowFor(
+        snap.id,
+        live.pitheadCap,
+        live.stockCap,
+        live.factoryOutputCap,
+      ),
+      budgets,
+    );
+    return status !== "active";
+  });
+}
+
 /** Global top strip Transport chip. */
 export function transportChip(mountain: Mountain): TransportChip {
   const driven = drivenTotal(mountain);
@@ -177,7 +233,11 @@ export function transportChip(mountain: Mountain): TransportChip {
   const rateNum = fleetRate(mountain);
   const rate = `${formatSpeed(rateNum)}/s`;
   const lamp: Lamp =
-    driven < owned ? "amber" : transportCount(mountain) > 0 ? "green" : "dark";
+    driven < owned || hasIdleDedicatedRun(mountain, driven)
+      ? "amber"
+      : transportCount(mountain) > 0
+        ? "green"
+        : "dark";
   return {
     driven,
     owned,
@@ -354,6 +414,40 @@ function formatVehShare(share: number): string {
   return `${rounded.toFixed(1)} veh`;
 }
 
+function runShareText(
+  mountain: Mountain,
+  id: RunId,
+  rate: number,
+  fleet: number,
+  driven: number,
+  budgets: TransportRunBudgets | undefined,
+): string {
+  if (budgets === undefined) {
+    const vehShare = fleet > 0 && rate > 0 ? (rate / fleet) * driven : 0;
+    return formatVehShare(vehShare);
+  }
+  const dedSlots = mountain.assignedRuns[id] ?? 0;
+  if (dedSlots > 0) {
+    const staffed = budgets.dedicatedStaffed[id];
+    if (staffed < dedSlots) {
+      return `${String(staffed)}/${String(dedSlots)} ded`;
+    }
+    const extraRate = Math.max(0, rate - budgets.dedicatedRate[id]);
+    const extraVeh =
+      extraRate > RATE_EPS && budgets.sharedRate > RATE_EPS
+        ? (extraRate / budgets.sharedRate) * budgets.sharedStaffed
+        : 0;
+    return extraVeh >= 0.05
+      ? `${String(dedSlots)} ded + ${formatVehShare(extraVeh)}`
+      : `${String(dedSlots)} ded`;
+  }
+  const sharedVeh =
+    budgets.sharedRate > RATE_EPS && rate > RATE_EPS
+      ? (rate / budgets.sharedRate) * budgets.sharedStaffed
+      : 0;
+  return formatVehShare(sharedVeh);
+}
+
 function runStatus(
   mountain: Mountain,
   snap: RunSnapshot,
@@ -361,8 +455,18 @@ function runStatus(
   destCap: number,
   rate: number,
   hasSourceFlow: boolean,
+  budgets?: TransportRunBudgets,
 ): TransportRunStatus {
   if (driven <= 0) {
+    return "noDrivers";
+  }
+  const dedSlots = budgets === undefined ? 0 : (mountain.assignedRuns[snap.id] ?? 0);
+  if (
+    budgets !== undefined &&
+    dedSlots > 0 &&
+    budgets.dedicatedStaffed[snap.id] <= 0 &&
+    budgets.sharedStaffed <= 0
+  ) {
     return "noDrivers";
   }
   if (
@@ -376,6 +480,9 @@ function runStatus(
   }
   if (snap.source <= 0 && !hasSourceFlow) {
     return "srcEmpty";
+  }
+  if (budgets !== undefined && dedSlots === 0 && budgets.sharedStaffed <= 0) {
+    return "noVehicles";
   }
   return rate > 0 ? "active" : "srcEmpty";
 }
@@ -420,15 +527,42 @@ function hasFlowFor(
   return stockCap[good] > 0;
 }
 
+function transportRuleLine(mountain: Mountain, part3: boolean): string {
+  if (!part3) {
+    return TRANSPORT_RULE_PART_1;
+  }
+  const dedicated = assignedVehicleTotal(mountain.assignedRuns);
+  const unassigned = unassignedVehicles(mountain);
+  return `${String(dedicated)} dedicated · ${String(unassigned)} unassigned share evenly across active runs.`;
+}
+
+function runAssignView(
+  mountain: Mountain,
+  id: RunId,
+  budgets: TransportRunBudgets,
+  freeVehicles: number,
+): TransportRunAssign {
+  const count = mountain.assignedRuns[id] ?? 0;
+  return {
+    count,
+    staffed: budgets.dedicatedStaffed[id],
+    canLess: count > 0,
+    canMore: freeVehicles > 0,
+  };
+}
+
 /** Complete view model for the global Transport sheet. */
 export function transportSheetView(
   mountain: Mountain,
   amount: BuyAmount,
 ): TransportSheetView {
+  const part3 = slice2Part3On();
   const driven = drivenTotal(mountain);
   const fleet = fleetRate(mountain);
   const driving = mountain.jobs.driving;
   const snaps = runSnapshots(mountain);
+  const budgets = part3 ? transportRunBudgets(mountain) : undefined;
+  const freeVehicles = part3 ? unassignedVehicles(mountain) : 0;
   const { runRates, destCaps, pitheadCap, stockCap, factoryOutputCap } =
     slice2LiveSnapshot(mountain);
   const runs: TransportRunRow[] = snaps
@@ -443,9 +577,9 @@ export function transportSheetView(
         destCaps[snap.id],
         rate,
         hasFlowFor(snap.id, pitheadCap, stockCap, factoryOutputCap),
+        budgets,
       );
       const dest = destInfo(mountain, snap.id);
-      const vehShare = fleet > 0 && rate > 0 ? (rate / fleet) * driven : 0;
       return {
         id: snap.id,
         route: meta.route,
@@ -456,16 +590,19 @@ export function transportSheetView(
         destFull: status === "destFull",
         rate,
         rateText: `${formatSpeed(rate)}/s`,
-        shareText: formatVehShare(vehShare),
+        shareText: runShareText(mountain, snap.id, rate, fleet, driven, budgets),
         status,
         statusText: STATUS_WORDS[status],
+        ...(budgets !== undefined
+          ? { assign: runAssignView(mountain, snap.id, budgets, freeVehicles) }
+          : {}),
       };
     });
   return {
     drivers: `${String(driving)} ${plural(driving, ["driver", "drivers"])}`,
     fleet: fleetSummary(mountain),
     totalRate: `${formatSpeed(fleet)}/s`,
-    rule: TRANSPORT_RULE_PART_1,
+    rule: transportRuleLine(mountain, part3),
     steps: jobRow(mountain, "driving"),
     keys: vehicleKeys(mountain, amount),
     hint: vehicleHint(mountain),
