@@ -115,6 +115,18 @@ export function levelHasLine(
   return `${LEVEL_NAMES[level]}: ${String(count)} ${plural(count, MACHINE_WORDS[id])}`;
 }
 
+/** Plain destination cue on a multi-level Drilling row (#823): raw rock feeds Stone and the level's maker. */
+const LEVEL_FEEDS: Readonly<Record<MineLevelId, string>> = {
+  topsoil: "Rock → Stone · Kilns",
+  granite: "Rock → Stone · Saws",
+  crystal: "Rock → Stone · Glass",
+};
+
+/** Inline destination cue for a level's raw rock (#823). */
+export function levelFeedsNote(level: MineLevelId): string {
+  return LEVEL_FEEDS[level];
+}
+
 /** "Topsoil drilling", "Granite haulage": a level's row where it is said in words, and the title of the list it opens. */
 export function levelStageTitle(level: MineLevelId, stage: LevelStage): string {
   return `${LEVEL_NAMES[level]} ${STAGE_NAMES[stage].toLowerCase()}`;

@@ -125,7 +125,8 @@ function writeSum(target: HTMLElement, forms: readonly string[]): void {
 
 /**
  * Paints a row. `pile` says whether the row shows its pile in its words:
- * with two levels a level's piles are under its gallery instead.
+ * with two levels a level's piles are under its gallery instead, and `note`
+ * can paint a quiet inline cue in that slot (#823).
  */
 export function paintRow(
   parts: RowParts,
@@ -134,11 +135,13 @@ export function paintRow(
     readonly amount: BuyAmount;
     readonly lamp: boolean;
     readonly pile: boolean;
+    readonly note?: string;
   },
 ): void {
   setAttr(parts.lamp, "data-lamp", look.lamp ? "green" : "dark");
   const pile =
-    row.pile === undefined || !look.pile ? undefined : pileWords(row.pile);
+    row.pile === undefined || !look.pile ? look.note : pileWords(row.pile);
+  const full = row.pile !== undefined && look.pile && row.pile.full === true;
   setAttr(
     parts.info,
     "aria-label",
@@ -148,7 +151,7 @@ export function paintRow(
   write(parts.can, row.can);
   writeSum(parts.sum, row.sum);
   hide(parts.pile, pile === undefined);
-  mark(parts.pile, "full", row.pile?.full === true);
+  mark(parts.pile, "full", full);
   write(parts.pile, pile ?? "");
   parts.bandCan.style.width = `${String(Math.round(row.band.can * 1000) / 10)}%`;
   parts.bandNow.style.width = `${String(Math.round(row.band.now * 1000) / 10)}%`;

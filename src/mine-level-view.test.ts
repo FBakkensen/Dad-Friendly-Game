@@ -12,6 +12,7 @@ import {
   SINK_LINE,
   hoistStrip,
   hoistingRow,
+  levelFeedsNote,
   levelHasLine,
   machineCardTitle,
   mineLevels,
@@ -551,5 +552,11 @@ describe("the scene with two levels", () => {
     partThree(() => {
       expect(() => twoLevelScene(levels({ sunk: false }))).toThrow();
     });
+  });
+
+  it("maps each mine level to its inline Stone and Refinery maker destination note (#823)", () => {
+    expect(levelFeedsNote("topsoil")).toBe("Rock → Stone · Kilns");
+    expect(levelFeedsNote("granite")).toBe("Rock → Stone · Saws");
+    expect(levelFeedsNote("crystal")).toBe("Rock → Stone · Glass");
   });
 });

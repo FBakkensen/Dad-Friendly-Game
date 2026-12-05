@@ -33,16 +33,29 @@
   height: calc(var(--art) * 28);
   padding: calc(var(--art) * 2) calc(var(--art) * 4);
   background: var(--frame-plate);
-  /* Part 1 has no line under the name (#715): the name and rate sit in the middle. */
   display: flex;
-  align-items: center;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--art);
 }
 
 .mine-level-head {
-  flex: 1;
+  width: 100%;
   display: flex;
   align-items: baseline;
   gap: calc(var(--art) * 4);
+}
+
+.mine-level-feeds {
+  overflow: hidden;
+  font-size: var(--frame-type-12);
+  line-height: 1.1;
+  white-space: nowrap;
+  color: var(--frame-quiet);
+}
+
+.mine-level-feeds[hidden] {
+  display: none;
 }
 
 .mine-level-name {
