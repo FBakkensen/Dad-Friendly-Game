@@ -21,6 +21,7 @@ import {
   PART_TWO_OFF,
   PLAY_FACTORS,
   SLICE_2_PART_2_OFF,
+  SLICE_2_PART_3_OFF,
 } from "./part-switch";
 import { EMPTY_STOCK, type GoodId, type Stock } from "./stock";
 
@@ -54,6 +55,13 @@ export const slice2Part2 = <T>(
   body: () => T,
   knobs: Readonly<Record<string, number>> = {},
 ): T => withFactors({ ...PLAY_FACTORS, ...knobs }, body);
+
+/** Slice 2 Part 3 on (off in play until #786), plus any knobs. */
+export const slice2Part3 = <T>(
+  body: () => T,
+  knobs: Readonly<Record<string, number>> = {},
+): T =>
+  withFactors({ ...PLAY_FACTORS, [SLICE_2_PART_3_OFF]: 0, ...knobs }, body);
 
 /**
  * The knobs that put part 3's stages back as #724 built the cages on (#675
