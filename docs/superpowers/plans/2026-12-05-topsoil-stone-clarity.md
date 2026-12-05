@@ -8,7 +8,7 @@
 
 **Tech Stack:** TypeScript, Vite, Vitest (`happy-dom` for DOM tests), Puppeteer visual check (`scripts/visual/frame.mjs`), `npm run play`, design tokens (`src/tokens.css`).
 
-**Spec:** Issue `#823` shaped design comment (approved by Flemming, 5 Dec 2026) and Flemming's pick of **A · Inline tags** on `prototypes/topsoil-stone/index.html` (5 Dec 2026).
+**Spec:** Issue `#823` shaped design comment (approved by Flemming, 5 Dec 2026), Flemming's pick of **A · Inline tags** on `prototypes/topsoil-stone/index.html`, and his **Option 1** copy approval during PR `#829` review (5 Dec 2026).
 
 ## Global Constraints
 
@@ -23,9 +23,9 @@
 
 ## Review Focus
 
-1. **Single-level Mine plate height and overflow:** Adding `.mine-level-feeds` inside `.mine-level` (`height: calc(var(--art) * 28)`) must fit both lines vertically and horizontally at `424×924` and `424×830` both before the Refinery opens (`Raw rock → Stone (1:1)`) and after (`Raw rock → Stone (1:1) · Kilns (2→1 brick)`).
+1. **Single-level Mine plate height and overflow:** Adding `.mine-level-feeds` inside `.mine-level` (`height: calc(var(--art) * 28)`) must fit both lines vertically and horizontally at `424×924` and `424×830` both before the Refinery opens (`Raw rock → Stone (1 rock → 1 stone at Stockyard)`) and after (`Raw rock → Stone (1:1) · Kilns (2→1 brick)`).
 2. **Multi-level Drilling row inline tag clearance (`2` and `3` levels):** Reusing `.mine-stage-pile` on each level's Drilling row (`Rock → Stone · Kilns`, `Rock → Stone · Saws`, `Rock → Stone · Glass`) inside `.mine-level-rows .mine-stage` (`height: calc(var(--art) * 24)`) must not clip horizontally or vertically even when `.mine-stage-sum` is populated or wrapped.
-3. **Single-level Hoisting pile line with `(full)` stall marker:** `Pithead rock → Stone: 500 of 500 (full)` / `Pithead → Stone · Kilns: 500 of 500 (full)` must not clip horizontally on `424px` when hoisting stalls on a full pithead.
+3. **Single-level Hoisting pile line with `(full)` stall marker:** `Pithead rock → Stone: 500 of 500 (full)` / `Pithead rock → Stone/Kilns: 500 of 500 (full)` must not clip horizontally on `424px` when hoisting stalls on a full pithead.
 4. **Transport sheet worst-case row width:** `Mine → Stockyard` with `1 rock → 1 stone` plus a status badge (`no driver` / `dest full`) and rate (`0/s`), and level-named source (`Topsoil pithead 120 rock` / `All pitheads 240 rock`) beside dest + vehicle share, must not clip horizontally at `424px`.
 5. **Slice 1 unit test isolation & `levelHoppers` consumers:** Slice 1 tests (`!slice2Part1On()`) asserting `{ name: "Topsoil", rate: "0/s", lifted: 0 }` and `levelHoppers` consumers must remain green without leaking Slice 2 pithead copy into Slice 1 mode.
 
@@ -50,31 +50,31 @@
 
 - Produces in `src/mine-view.ts`:
   - `LevelPlate`: adds optional `readonly feeds?: string`.
-  - Under `slice2Part1On()`, `levelPlate(mountain)` returns `rate: "${formatCompact(lifted)} rock/s"` and `feeds: stockyardOpen(mountain) ? "Raw rock → Stone (1:1) · Kilns (${makerTakes('kiln')}→1 brick)" : "Raw rock → Stone (1:1)"`. Under `!slice2Part1On()`, returns the unchanged Slice 1 `{ name, rate: "${formatCompact(lifted)}/s", lifted }` without `feeds`.
-  - Under `slice2Part1On()`, `rowPile(mountain, "lift")` labels the Topsoil pithead pile `"Pithead rock → Stone"` before the Refinery opens (`!stockyardOpen(mountain)`) and `"Pithead → Stone · Kilns"` once the Refinery is open (`stockyardOpen(mountain)`).
+  - Under `slice2Part1On()`, `levelPlate(mountain)` returns `rate: "${formatCompact(lifted)} rock/s"` and `feeds: stockyardOpen(mountain) ? "Raw rock → Stone (1:1) · Kilns (${makerTakes('kiln')}→1 brick)" : "Raw rock → Stone (1 rock → 1 stone at Stockyard)"`. Under `!slice2Part1On()`, returns the unchanged Slice 1 `{ name, rate: "${formatCompact(lifted)}/s", lifted }` without `feeds`.
+  - Under `slice2Part1On()`, `rowPile(mountain, "lift")` labels the Topsoil pithead pile `"Pithead rock → Stone"` before the Refinery opens (`!stockyardOpen(mountain)`) and `"Pithead rock → Stone/Kilns"` once the Refinery is open (`stockyardOpen(mountain)`).
 - Produces in `src/mine-level-view.ts`:
   - `levelFeedsNote(level: MineLevelId): string` returning `"Rock → Stone · Kilns"` (`topsoil`), `"Rock → Stone · Saws"` (`granite`), `"Rock → Stone · Glass"` (`crystal`).
 - Produces in `src/mine-row.ts`:
   - `paintRow(parts, row, look)` accepts optional `readonly note?: string` in `look`; when `look.pile` is false and `look.note !== undefined`, paints `look.note` in `parts.pile` (without `full` styling) and includes it in `aria-label`.
 
-- [ ] **Step 1: Write failing tests in `src/mine-view.test.ts`, `src/mine-site.test.ts`, `src/mine-level-view.test.ts`, and `src/mine-levels-site.test.ts`**
+- [ ] **Step 1: Write failing tests in `src/mine-view.test.ts`, `src/mine-site.test.ts`, and `src/mine-level-view.test.ts`**
 
 Add tests pinning:
 
 - `levelPlate(mountain)` under `slice2Part1`:
-  - Fresh start (no Light Tower): `rate` ends with `rock/s`, `feeds` is `"Raw rock → Stone (1:1)"`.
+  - Fresh start (no Light Tower): `rate` ends with `rock/s`, `feeds` is `"Raw rock → Stone (1 rock → 1 stone at Stockyard)"`.
   - After Light Tower (`operational: ["lightTower"]`): `feeds` is `"Raw rock → Stone (1:1) · Kilns (2→1 brick)"` (and respects `recipe.kiln` factor).
   - Under Slice 1 (`fresh`): still returns `{ name: "Topsoil", rate: "0/s", lifted: 0 }` with no `feeds`.
 - `stageRows(mountain)` Hoisting row pile under `slice2Part1`:
   - Pre-Refinery: `label` is `"Pithead rock → Stone"`.
-  - Post-Refinery: `label` is `"Pithead → Stone · Kilns"`.
+  - Post-Refinery: `label` is `"Pithead rock → Stone/Kilns"`.
 - `createMineSite` DOM under `slice2Part1`: paints `.mine-level-feeds` visibly with `plate.feeds`, and hides it under Slice 1.
 - `levelFeedsNote`: `"topsoil"` -> `"Rock → Stone · Kilns"`, `"granite"` -> `"Rock → Stone · Saws"`, `"crystal"` -> `"Rock → Stone · Glass"`.
 - `createLevelsSite` DOM under `slice2Part1`: each open level's Drilling row renders its `.mine-stage-pile` visibly with `levelFeedsNote(level)`, while Haulage hides `.mine-stage-pile`.
 
 - [ ] **Step 2: Run targeted tests to verify RED**
 
-Run: `npx vitest run src/mine-view.test.ts src/mine-site.test.ts src/mine-level-view.test.ts src/mine-levels-site.test.ts`
+Run: `npx vitest run src/mine-view.test.ts src/mine-site.test.ts src/mine-level-view.test.ts`
 Expected: FAIL on missing `feeds`, missing `levelFeedsNote`, old `"Pithead rock"` label, and hidden `.mine-stage-pile`.
 
 - [ ] **Step 3: Implement Mine clarity changes**
