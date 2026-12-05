@@ -1,16 +1,11 @@
 /* global process */
 // Runs the Firestore rules tests, then the field-log reader, in the emulator.
-// firebase-tools needs Java 21+; GitHub's runners ship one beside the default
-// JDK (JAVA_HOME_21_X64), so use it.
+// firebase-tools needs Java 21+; resolves JAVA_HOME_21_X64 (CI), JAVA_HOME,
+// working system java, or an installed mise/Linux Java 21 JDK (#831).
 import { spawnSync } from "node:child_process";
-import { delimiter, join } from "node:path";
+import { javaEnv } from "../tools/toolchain.ts";
 
-const env = { ...process.env };
-const java21 = env.JAVA_HOME_21_X64;
-if (java21) {
-  env.JAVA_HOME = java21;
-  env.PATH = `${join(java21, "bin")}${delimiter}${env.PATH ?? ""}`;
-}
+const env = javaEnv();
 const result = spawnSync(
   "npx",
   [
