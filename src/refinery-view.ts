@@ -29,13 +29,7 @@ import {
   topsoilChain,
 } from "./mine-piles";
 import type { KeyPricePart } from "./mine-site";
-import {
-  PILE_LABELS,
-  capital,
-  levelHoppers,
-  pileWords,
-  type LevelHopper,
-} from "./mine-view";
+import { capital, levelHoppers, type LevelHopper } from "./mine-view";
 import { accrueAway, type Mountain } from "./mountain";
 import { slice2Part1On } from "./part-switch";
 import { chainFlows, chainSpill, type Chain } from "./piles";
@@ -65,8 +59,8 @@ import { JOB_NAMES, noMakersYet } from "./workforce-view";
  * read from `slice2LiveSnapshot`.
  */
 
-/** The bypass chute's recipe: a rock no maker takes is a stone. */
-export const BYPASS_RECIPE = "1 rock → 1 stone";
+/** The Slice 1 bypass chute's recipe: a rock no maker takes is a stone. */
+const BYPASS_RECIPE = "1 rock → 1 stone";
 
 /** One input buffer readout on a multi-input Refinery maker or Factory line (#779). */
 export type InputBufferView = {
@@ -113,9 +107,7 @@ export type MakerPlate = {
   readonly machines: string;
   /** "+ 2 without a kiln": workers on the job with no maker to run. */
   readonly idle?: string;
-  /** "Rock at the kilns: 120 of 300", while he owns one (single-input makers). */
-  readonly pile?: string;
-  /** Separate input buffers for multi-input makers (Glassworks). */
+  /** Input buffers for every owned maker (#824); omitted while 0 owned. */
   readonly buffers?: readonly InputBufferView[];
   /** True when staffed units cannot complete a cycle (input empty or output full). */
   readonly standing: boolean;
@@ -128,7 +120,7 @@ export type MakerPlate = {
 };
 
 /** One stockpile's bay at the foot. */
-export type Bay = {
+type Bay = {
   readonly good: GoodId;
   /** "Brick 20.8K of 1M". */
   readonly text: string;
@@ -326,8 +318,8 @@ const INPUT_LABELS: Readonly<Record<MakerInputId, string>> = {
 };
 
 const INPUT_RECIPE_WORDS: Readonly<Record<MakerInputId, string>> = {
-  topsoilRock: "rock",
-  graniteRock: "rock",
+  topsoilRock: "topsoil rock",
+  graniteRock: "granite rock",
   crystalRock: "crystal rock",
   stones: GOOD_WORDS.stones,
   brick: GOOD_WORDS.brick,
@@ -344,13 +336,13 @@ const OUTPUT_RECIPE_WORDS: Readonly<Record<GoodId, readonly [string, string]>> =
     parts: ["part", GOOD_WORDS.parts],
   };
 
-/** Recipe line shared by Refinery makers and Factory lines (#779). */
+/** Recipe line shared by Refinery makers and Factory lines (#779, #824). */
 export function makerRecipeLine(id: MakerId): string {
   const inputs = makerInputs(id);
   const outAmt = makerOutputAmount(id);
   const output = plural(outAmt, OUTPUT_RECIPE_WORDS[makerOutput(id)]);
-  if (inputs.length === 1) {
-    return `Recipe: ${String(makerTakes(id))} rock → ${String(outAmt)} ${output}`;
+  if (inputs.length === 1 && inputs[0] !== undefined) {
+    return `Recipe: ${String(makerTakes(id))} ${INPUT_RECIPE_WORDS[inputs[0].id]} → ${String(outAmt)} ${output}`;
   }
   const lhs = inputs
     .map((spec) => `${String(spec.amount)} ${INPUT_RECIPE_WORDS[spec.id]}`)
@@ -441,16 +433,34 @@ function makerRoom(mountain: Mountain, id: MakerId): number {
     : makerHolds(mountain, id);
 }
 
-/** A maker's pile's words while he owns one: "Rock at the kilns: 120 of 300". */
-function makerPile(mountain: Mountain, id: MakerId): string | undefined {
-  const holds = makerRoom(mountain, id);
-  return holds > 0
-    ? pileWords({
-        label: PILE_LABELS[id],
-        held: makerHeld(mountain, id),
-        holds,
-      })
-    : undefined;
+/** Uniform input buffer views for any owned Refinery maker (#824). */
+function plateBuffers(
+  mountain: Mountain,
+  id: MakerId,
+): readonly InputBufferView[] | undefined {
+  if (mountain.makers[id] <= 0) {
+    return undefined;
+  }
+  if (slice2Part1On()) {
+    return makerInputBuffers(mountain, id);
+  }
+  const primary = makerInputs(id)[0];
+  if (primary === undefined) {
+    return undefined;
+  }
+  const held = makerHeld(mountain, id);
+  const room = makerRoom(mountain, id);
+  return [
+    {
+      id: primary.id,
+      label: INPUT_LABELS[primary.id],
+      held,
+      room,
+      text: `${formatCompact(held)} of ${formatCompact(room)}`,
+      fill: room > 0 ? Math.min(1, held / room) : 0,
+      empty: held < primary.amount,
+    },
+  ];
 }
 
 function makerPlate(
@@ -465,9 +475,7 @@ function makerPlate(
   const running = runningMakers(mountain, id);
   const perUnit = makerWorkersPerUnit(id);
   const extra = workers - owned * perUnit;
-  const multiInput = makerInputs(id).length > 1;
-  const pile = multiInput ? undefined : makerPile(mountain, id);
-  const buffers = multiInput ? makerInputBuffers(mountain, id) : undefined;
+  const buffers = plateBuffers(mountain, id);
   const output = GOOD_WORDS[makerOutput(id)];
   return {
     id,
@@ -480,7 +488,6 @@ function makerPlate(
     ...(extra > 0
       ? { idle: `+ ${String(extra)} without a ${MAKER_WORDS[id][0]}` }
       : {}),
-    ...(pile === undefined ? {} : { pile }),
     ...(buffers === undefined ? {} : { buffers }),
     standing: running > 0 && made <= 0,
     workers,

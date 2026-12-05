@@ -1000,9 +1000,9 @@ async function cityNoteFacts(page) {
 }
 
 /**
- * The refinery in board px (#671): its scene, its panel (the kilns' plate
- * and the stockyard) inside it, every shown key's size, the words that must
- * stay whole, and its words.
+ * The refinery in board px (#671, #824): its bounded hall, its panel (stacked
+ * uniform full-width maker rows and compact stockyard expand footer) inside it,
+ * every shown key's size, the words that must stay whole, and its words.
  */
 async function refineryFacts(page) {
   return page.evaluate(() => {
@@ -1021,17 +1021,19 @@ async function refineryFacts(page) {
     const shown = (el) =>
       el.getClientRects().length > 0 && el.closest("[hidden]") === null;
     const scene = document.querySelector(".refinery:not([hidden])");
+    const hall = scene?.querySelector(".refinery-hall");
     const plates = [...(scene?.querySelectorAll(".refinery-plate") ?? [])].map(
       (el) => ({
         name: el.querySelector(".mine-stage-name")?.textContent ?? "",
+        buffers: [...el.querySelectorAll(".maker-buf")].filter(shown).length,
         ...px(el),
       }),
     );
-    const labels = [
-      ...(scene?.querySelectorAll(".refinery-in, .refinery-bypass") ?? []),
-    ]
-      .filter(shown)
-      .map((el) => ({ name: el.className, ...px(el) }));
+    const stale = [
+      ...(scene?.querySelectorAll(
+        ".refinery-in, .refinery-bypass, .refinery-bay, .refinery-yard-canvas",
+      ) ?? []),
+    ].length;
     const panel = scene?.querySelector(".refinery-panel");
     const small = [...(scene?.querySelectorAll("button") ?? [])]
       .filter(shown)
@@ -1039,7 +1041,7 @@ async function refineryFacts(page) {
       .filter((b) => b.w < 47.5 || b.h < 47.5);
     const cut = [
       ...document.querySelectorAll(
-        ".frame-pile-words, .frame-pile-room, .refinery:not([hidden]) :is(.refinery-recipe, .mine-stage-head, .refinery-machines, .mine-stage-pile, .mine-key-face, .mine-key-small, .refinery-bay, .refinery-expand-words b, .refinery-expand-words small, .refinery-in, .refinery-bypass span)",
+        ".frame-pile-words, .frame-pile-room, .refinery:not([hidden]) :is(.refinery-recipe, .refinery-plate-head, .refinery-machines, .maker-buf-label, .maker-buf-text, .mine-key-face, .mine-key-small, .refinery-expand-words b, .refinery-expand-words small)",
       ),
     ]
       .filter(shown)
@@ -1052,15 +1054,13 @@ async function refineryFacts(page) {
     );
     return {
       scene: scene === null ? undefined : px(scene),
+      hall: hall === null || hall === undefined ? undefined : px(hall),
       panel: panel === null || panel === undefined ? undefined : px(panel),
       plates,
-      labels,
+      stale,
       piles: [
         ...document.querySelectorAll(".frame-top.two-piles .frame-pile"),
       ].filter(shown).length,
-      bays: [...(scene?.querySelectorAll(".refinery-bay") ?? [])]
-        .filter(shown)
-        .map((el) => el.textContent ?? ""),
       small,
       cut,
       hires: hires.map((el) => el.parentElement?.className ?? ""),
@@ -1069,15 +1069,22 @@ async function refineryFacts(page) {
   });
 }
 
-/** What the refinery has to meet at any size, with one plate or two. */
+/** What the refinery has to meet at any size, with 1, 2, or 3 uniform rows (#824). */
 async function checkRefinery(page, at, facts) {
   check(await noScroll(page), `${at} the page does not scroll`);
   check(
     facts.scene !== undefined &&
+      facts.hall !== undefined &&
       facts.panel !== undefined &&
-      facts.panel.t >= facts.scene.t - 0.5 &&
+      facts.hall.t >= facts.scene.t - 0.5 &&
+      facts.hall.h >= 86 &&
+      facts.hall.b <= facts.panel.t + 0.5 &&
       facts.panel.b <= facts.scene.b + 0.5,
-    `${at} the makers' plates and the stockyard sit inside the refinery (${JSON.stringify([facts.scene, facts.panel])})`,
+    `${at} the bounded hall sits strictly above the plates and expand footer inside the refinery (${JSON.stringify([facts.scene, facts.hall, facts.panel])})`,
+  );
+  check(
+    facts.stale === 0,
+    `${at} no floating labels, Slice 1 bypass chute, or duplicate stockyard bays (${String(facts.stale)})`,
   );
   check(
     facts.hires.length === 1 && facts.hires[0].split(" ").includes("frame-top"),
@@ -1103,9 +1110,6 @@ async function checkRefinery(page, at, facts) {
     `${at} every key stands at least 8px from the next (${near.join("; ")})`,
   );
 }
-
-/** Two boxes in board px that share any point. */
-const overlap = (a, b) => a.l < b.r && a.r > b.l && a.t < b.b && a.b > b.t;
 
 for (const size of SIZES) {
   const label = `${String(size[0])}x${String(size[1])}`;
@@ -1154,44 +1158,24 @@ for (const size of SIZES) {
         facts.plates.length === 2 &&
           kilns.name === "Kilns" &&
           saws.name === "Saws" &&
-          Math.abs(kilns.t - saws.t) < 0.5 &&
-          kilns.r <= saws.l,
-        `${at} the kilns' and the saws' plates side by side (${JSON.stringify(facts.plates)})`,
+          kilns.b <= saws.t + 0.5 &&
+          Math.abs(kilns.l - saws.l) < 0.5 &&
+          Math.abs(kilns.r - saws.r) < 0.5,
+        `${at} the kilns' and the saws' plates stack full-width uniformly (${JSON.stringify(facts.plates)})`,
       );
       check(
         facts.scene !== undefined &&
           facts.plates.length === 2 &&
           kilns.l >= facts.scene.l - 0.5 &&
-          saws.r <= facts.scene.r + 0.5,
-        `${at} both plates sit inside the refinery from side to side (${JSON.stringify([facts.scene, facts.plates])})`,
+          saws.r <= facts.scene.r + 0.5 &&
+          kilns.buffers === 1 &&
+          saws.buffers === 1,
+        `${at} both full-width plates sit inside the refinery with visual input buffers (${JSON.stringify([facts.scene, facts.plates])})`,
       );
-      // The saws' good has its stockpile (#754): the top row's third, and the stockyard's third bay.
+      // The saws' good has its stockpile (#754): the top row's third.
       check(
         facts.piles === 3,
         `${at} the top row shows stone, brick and cut stone (${String(facts.piles)})`,
-      );
-      check(
-        facts.bays.length === 3 && /^Cut stone /.test(facts.bays[2] ?? ""),
-        `${at} the stockyard has a bay for cut stone (${JSON.stringify(facts.bays)})`,
-      );
-      const names = facts.labels.map((each) => each.name).join(", ");
-      check(
-        facts.labels.length === 3,
-        `${at} the Topsoil, the Granite and the bypass are named (${names})`,
-      );
-      const crossed = facts.labels.flatMap((a, i) =>
-        facts.labels
-          .slice(i + 1)
-          .filter((b) => overlap(a, b))
-          .map((b) => `${a.name} / ${b.name}`),
-      );
-      check(
-        crossed.length === 0,
-        `${at} the names over the hoppers and the chute do not cover each other (${crossed.join("; ")})`,
-      );
-      check(
-        facts.labels.every((each) => each.b <= (facts.panel?.t ?? 0)),
-        `${at} the names sit above the plates (${JSON.stringify(facts.labels)})`,
       );
     } finally {
       await close();
@@ -1974,7 +1958,7 @@ for (const size of SIZES) {
         `${at} mine: every key stands at least 8px apart (${mineNear.join("; ")})`,
       );
 
-      // 2. Refinery: Kilns, Saws, Glassworks 2-buffer plate + 5-bay stockyard.
+      // 2. Refinery: bounded 3-maker hall + 3 uniform full-width plates (Kilns, Saws, Glassworks).
       await tap(page, '.frame-site[data-site="refinery"]');
       await page.waitForSelector(".refinery:not([hidden])");
       await shot(page, `slice2-p2-refinery-${label}`);
@@ -1991,13 +1975,19 @@ for (const size of SIZES) {
               .length ?? 0,
         };
       });
+      const [refKilns, refSaws, refGw] = ref.plates;
       check(
         ref.plates.length === 3 &&
+          refKilns.buffers === 1 &&
+          refSaws.buffers === 1 &&
           gwInfo.buffers === 2 &&
           gwInfo.icons === 2 &&
-          ref.bays.length === 5 &&
+          refKilns.b <= refSaws.t + 0.5 &&
+          refSaws.b <= refGw.t + 0.5 &&
+          Math.abs(refKilns.w - refSaws.w) < 0.5 &&
+          Math.abs(refSaws.w - refGw.w) < 0.5 &&
           ref.piles === 5,
-        `${at} refinery shows 3 plates, Glassworks 2 buffers + 2-good key, 5 bays, 5 top piles (${JSON.stringify({ plates: ref.plates.length, gwInfo, bays: ref.bays.length, piles: ref.piles })})`,
+        `${at} refinery shows 3 uniform stacked plates (1/1/2 buffers), Glassworks 2-good key, 5 top piles (${JSON.stringify({ plates: ref.plates, gwInfo, piles: ref.piles })})`,
       );
 
       // 3. Factory: steady-flow output buffer + Parts Press (2 buffers) + Precision Assembly (3 buffers).

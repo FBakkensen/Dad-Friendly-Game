@@ -275,7 +275,7 @@ describe("the refinery on the frame (#671)", () => {
     button('.frame-site[data-site="refinery"]').click();
     expect(root.querySelector<HTMLElement>(".refinery")?.hidden).toBe(false);
     expect(root.querySelector(".refinery-recipe")?.textContent).toBe(
-      "Recipe: 2 rock → 1 brick",
+      "Recipe: 2 topsoil rock → 1 brick",
     );
     // The kiln is in reach at 20K stone: the key is lit, and buying takes the stone.
     const key = button(".refinery-kiln-key");
