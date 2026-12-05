@@ -6,7 +6,9 @@ import { executeLab, parseLabArgs } from "./strategy-lab";
 
 describe("strategy lab, the gate's run", () => {
   // The depot's spec costs make this one run about 113 s on this 1-core VM
-  // (measured at 864aea1, --no-log); 240 s keeps CI headroom over that.
+  // (measured at 864aea1, --no-log). Alone that fits 240 s, but in CI the 13
+  // sim files share 4 vCPUs: deploy-hosting run 47446537069 timed it out at
+  // 240 s (#827). 900 s matches src/lab/fresh-part3.sim.test.ts.
   it("the gate's run plays the whole slice: casual-2x10 seed 1 finishes on day 37.50 (#772, #782)", async () => {
     const outDir = mkdtempSync(path.join(tmpdir(), "strategy-lab-"));
     const parsed = parseLabArgs([
@@ -31,5 +33,5 @@ describe("strategy lab, the gate's run", () => {
     expect(ledger).toContain(
       "| The Light Tower | The Warehouse | The Foundry | The Research Lab | The Rail Depot |",
     );
-  }, 240_000);
+  }, 900_000);
 });
