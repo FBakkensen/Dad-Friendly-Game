@@ -48,6 +48,8 @@ import {
   sliceYardFullSave,
   slice2Part1Save,
   slice2Part2Save,
+  slice2Part3Save,
+  sliceRailDepotRoofSave,
 } from "../tools/browser/fixtures.ts";
 
 const OUT = "docs/ui-audit";
@@ -798,7 +800,7 @@ async function main() {
   await capture("slice-card-end", async (viewport) => {
     const opened = await openAuditPage(
       viewport,
-      sliceResearchLabRoofSave(Date.now()),
+      sliceRailDepotRoofSave(Date.now()),
     );
     await frameCardUp(opened.page);
     await press(opened.page, ".frame-card-key");
@@ -806,7 +808,26 @@ async function main() {
       visible: true,
     });
     await new Promise((resolve) => setTimeout(resolve, 500));
+    await expectText(
+      opened.page,
+      /The Rail Depot: operational/i,
+      "the Rail Depot's card",
+    );
     await expectText(opened.page, /planning its next building/i, "end card");
+    return opened;
+  });
+  await capture("slice-card-research-lab", async (viewport) => {
+    const opened = await openAuditPage(
+      viewport,
+      sliceResearchLabRoofSave(Date.now()),
+    );
+    await frameCardUp(opened.page);
+    await press(opened.page, ".frame-card-key");
+    await opened.page.waitForSelector('.frame-card[data-card="built"]', {
+      visible: true,
+    });
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    await expectText(opened.page, /Opens Research/i, "the Research Lab's card");
     return opened;
   });
   await capture("slice-card-foundry", async (viewport) => {
@@ -850,6 +871,20 @@ async function main() {
     await sheetUp(opened.page, ".research-sheet:not([hidden])");
     return opened;
   });
+  // Slice 2 Part 3 (#785, #786): Transport sheet with +Train and per-run -/+ steppers, City with Rail Depot.
+  await capture("slice-transport-part3", async (viewport) => {
+    const opened = await openFrame(
+      viewport,
+      slice2Part3Save(Date.now()),
+      "mine",
+    );
+    await press(opened.page, ".frame-transport");
+    await sheetUp(opened.page, ".transport-sheet:not([hidden])");
+    return opened;
+  });
+  await capture("slice-city-rail-depot", (viewport) =>
+    openFrame(viewport, slice2Part3Save(Date.now()), "city"),
+  );
   // The Warehouse's card in part 3: its stockyard power, the Foundry next (#682, #818).
   await capture("slice-card-built", async (viewport) => {
     const opened = await openAuditPage(

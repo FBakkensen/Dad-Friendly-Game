@@ -233,11 +233,11 @@ python3 scripts/outline-icon.py mockups/city/art/research-lab-drawn.png src/asse
 
 ## Slice 2 Part 3: The Rail Depot (#783)
 
-The city's fifth building, for slice 2's part 3. It is in `src/assets/city/` with the other city buildings; `#785` adds a five-plot layout to `plotSpans` (`src/city-scene.ts`) and draws it on the City skyline and Slice 2 end card. Flemming approved the spend (up to six PixelLab generations), the `40×56` size, the tool and the prompt, then approved the finished Try 2 picture (`40×54`) on 5 Dec 2026. 3 generations were used, of 6 allowed.
+The city's fifth building, for slice 2's part 3. It is in `src/assets/city/` with the other city buildings; `#785` added a five-plot layout to `plotSpans` (`src/city-scene.ts`) and draws it on the City skyline and Slice 2 end card, live in play since `#786`. Flemming approved the spend (up to six PixelLab generations), the `40×56` size, the tool and the prompt, then approved the finished Try 2 picture (`40×54`) on 5 Dec 2026. 3 generations were used, of 6 allowed.
 
-| File                             | Size  | Use                                                                                                                      |
-| -------------------------------- | ----- | ------------------------------------------------------------------------------------------------------------------------ |
-| `src/assets/city/rail-depot.png` | 40×54 | The Rail Depot, the city's fifth building: on its plot in the skyline, on its card and its reveal, once `#785` draws it. |
+| File                             | Size  | Use                                                                                                             |
+| -------------------------------- | ----- | --------------------------------------------------------------------------------------------------------------- |
+| `src/assets/city/rail-depot.png` | 40×54 | The Rail Depot, the city's fifth building: on its plot in the skyline, on its card and reveal (`#785`, `#786`). |
 
 The Rail Depot was made the way the Warehouse, the Foundry and the Research Lab were: PixelLab `create_image_pixflux` through MCP (`40×56` canvas, transparent background, side view, single color black outline, medium shading, highly detailed, the color image `mockups/city/art/palette.png`, and a rough `40×56` sketch as the init image), then trimmed to its bounding box and given the house outline with `scripts/outline-icon.py`. Every opaque pixel landed inside the board palette with zero pure-black pixels.
 
@@ -253,11 +253,11 @@ python3 scripts/outline-icon.py mockups/city/art/rail-depot-drawn.png src/assets
 
 ## Slice 2 Part 3: The Train (#784)
 
-The third transport vehicle, for slice 2's part 3. It is in `src/assets/city/` with the horse wagon and the truck; `#785` wires it into `VEHICLE_URLS` and `BEDS` (`src/city-scene.ts`) on the City road (Flemming confirmed City-road-only placement on 5 Dec 2026, matching the horse wagon and truck and keeping the Transport sheet compact). Flemming approved the spend (up to six PixelLab generations), the `48×32` size (trimmed ~`46×24`), the tool and the prompt, then approved the finished Try 5 picture (`46×24`) on 5 Dec 2026. 6 generations were used, of 6 allowed.
+The third transport vehicle, for slice 2's part 3. It is in `src/assets/city/` with the horse wagon and the truck; `#785` wired it into `VEHICLE_URLS` and `BEDS` (`src/city-scene.ts`) on the City road, live in play since `#786` (Flemming confirmed City-road-only placement on 5 Dec 2026, matching the horse wagon and truck and keeping the Transport sheet compact). Flemming approved the spend (up to six PixelLab generations), the `48×32` size (trimmed ~`46×24`), the tool and the prompt, then approved the finished Try 5 picture (`46×24`) on 5 Dec 2026. 6 generations were used, of 6 allowed.
 
-| File                        | Size  | Use                                                                               |
-| --------------------------- | ----- | --------------------------------------------------------------------------------- |
-| `src/assets/city/train.png` | 46×24 | A train, the third vehicle, facing right: on the City road, once `#785` draws it. |
+| File                        | Size  | Use                                                                          |
+| --------------------------- | ----- | ---------------------------------------------------------------------------- |
+| `src/assets/city/train.png` | 46×24 | A train, the third vehicle, facing right: on the City road (`#785`, `#786`). |
 
 The train was made the way the truck and the Rail Depot were: PixelLab `create_image_pixflux` through MCP (`48×32` canvas, transparent background, side view, facing east, single color black outline, medium shading, highly detailed, the color image `mockups/city/art/palette.png`, and a rough `48×32` sketch `mockups/city/art/init-train.png` as the init image), then trimmed to its bounding box and given the house outline with `scripts/outline-icon.py`. Every opaque pixel landed inside the 59-color board palette with zero pure-black pixels and crisp binary alpha.
 
