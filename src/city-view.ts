@@ -123,7 +123,6 @@ export type VehicleKey = {
   /** What it is bought with: stone for a wagon, brick for a truck, cut stone + glass for a train. */
   readonly good: GoodId;
   readonly count: number;
-  readonly cost: number;
   readonly can: boolean;
   /** "+Wagon · 9/s", "+10 Wagons · 90/s", "+Train · 800/s". */
   readonly face: string;
@@ -157,7 +156,6 @@ export function vehicleKeys(
         good: line.good,
         text: formatCompact(line.amount),
       }));
-      const cost = quote.price[0]?.amount ?? 0;
       const price = priceParts[0]?.text ?? "0";
       const priceWords = priceParts
         .map((part) => `${part.text} ${GOOD_WORDS[part.good]}`)
@@ -166,7 +164,6 @@ export function vehicleKeys(
         id: vehicle.id,
         good: vehicle.good,
         count,
-        cost,
         can: canPay(mountain.stock, quote.price),
         face: one
           ? `+${key} · ${moves}`

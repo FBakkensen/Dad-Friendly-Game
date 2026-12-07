@@ -1172,7 +1172,7 @@
 }
 
 .transport-run-ded {
-  min-width: calc(var(--art) * 10);
+  width: calc(var(--art) * 10);
   font-size: var(--board-type-20);
   font-weight: 400;
   text-align: center;
