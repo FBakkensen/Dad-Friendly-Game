@@ -317,9 +317,9 @@ paths are read-only.
   (`stones`, `brick`, `cutStone`, `glass`, `parts`), `levels` (Part 1 crew
   upgrade levels kept readable without reset and honored by Research: `boots`,
   `cartSyn`, `drillSyn`, `borerSyn`), `marks` (`seen`, `taught`, `finds`,
-  `operational` including `researchLab`), `run` (`rock`: rock dug, #664),
+  `operational` including `researchLab` and `railDepot`), `run` (`rock`: rock dug, #664),
   `engineers` (post `"tunnel"` while away), `expeditions` (each with the
-  `home` post), `fleet` (by vehicle id: `horseWagon`, `truck`, #654), `jobs`
+  `home` post), `fleet` (by vehicle id: `horseWagon`, `truck`, `train`, #654, #781, #786), `jobs`
   (workers by job, including Crystal Caves, Glassworks, Parts Press, and
   Precision Assembly, #689, #770, #771), `piles` (the drilled rock, the rock at
   the shaft and the rock at the kilns, whole and with no upper bound, #703,

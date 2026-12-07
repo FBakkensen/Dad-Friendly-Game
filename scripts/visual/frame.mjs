@@ -568,8 +568,8 @@ function checkCard(facts, at, kind) {
  * The night saves, and the card behind each night's report: the Light
  * Tower's roof opens the refinery and trucks (#672, #818), the Warehouse's
  * doubles stockyard capacity (#682, #818), the Foundry's opens Crystal Caves
- * and the factory (#780), and the Research Lab's is the end of Slice 2 Part 2
- * (#780).
+ * and the factory (#780), the Research Lab's opens Research (#780, #786),
+ * and the Rail Depot's is the end of Slice 2 (#786).
  */
 const NIGHTS = [
   { name: "night", save: () => sliceNightSave(Date.now()) },
@@ -2088,7 +2088,7 @@ for (const size of SIZES) {
         `${at} factory: every key stands at least 8px apart (${facNear.join("; ")})`,
       );
 
-      // 4. City: 4-plot skyline + Research Lab door.
+      // 4. City: 5-plot skyline + Research Lab door.
       await tap(page, '.frame-site[data-site="city"]');
       await page.waitForSelector(".city:not([hidden])");
       await shot(page, `slice2-p2-city-${label}`);
