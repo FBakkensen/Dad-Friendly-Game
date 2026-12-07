@@ -3,7 +3,7 @@ import { nextBuilding } from "../city";
 import type { Action } from "../economy/actions";
 import type { Mountain } from "../mountain";
 import { activeFactors } from "../economy/factors";
-import { PART_TWO_OFF, PLAY_FACTORS, SLICE_2_PART_3_OFF } from "../part-switch";
+import { PART_TWO_OFF, PLAY_FACTORS } from "../part-switch";
 import { createWorld, step, type World } from "./world";
 import { sticker } from "./decide";
 import { playFresh, resetAssignmentWeighing } from "./fresh-dad";
@@ -63,14 +63,11 @@ export function untilBuildingOperational(
 }
 
 /**
- * The mine the strategy lab plays (#772, #780, #782): the live game's
- * `PLAY_FACTORS` plus Slice 2 Part 3 (manual transport assignment, The Rail
- * Depot, and Trains), one part ahead of play until the Part 3 switch-on (#786).
+ * The mine the strategy lab plays (#772, #780, #782, #786): the live game's
+ * `PLAY_FACTORS` (Slice 2 Part 3: manual transport assignment, The Rail Depot,
+ * and Trains).
  */
-export const LAB_FACTORS: Readonly<Record<string, 0>> = Object.freeze({
-  ...PLAY_FACTORS,
-  [SLICE_2_PART_3_OFF]: 0,
-});
+export const LAB_FACTORS: Readonly<Record<string, 0>> = PLAY_FACTORS;
 
 /** What a run says when its caller forgot the game's factors (#737). */
 export const NOT_FRESH =

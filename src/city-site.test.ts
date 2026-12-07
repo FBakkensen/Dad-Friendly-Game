@@ -344,8 +344,8 @@ describe("the city", () => {
     );
   });
 
-  it("renders 5 skyline tags and five-plots class only when Slice 2 Part 3 is on (#785)", () => {
-    holdFactors(PLAY_FACTORS);
+  it("renders 5 skyline tags and five-plots class when Slice 2 Part 3 is on, and 4 when off (#785, #786)", () => {
+    holdFactors({ ...PLAY_FACTORS, [SLICE_2_PART_3_OFF]: 1 });
     const part2 = mount((m) => ({
       ...m,
       operational: ["lightTower", "warehouse", "foundry", "researchLab"],
@@ -357,7 +357,7 @@ describe("the city", () => {
 
     unmount.abort();
     unmount = new AbortController();
-    holdFactors({ ...PLAY_FACTORS, [SLICE_2_PART_3_OFF]: 0 });
+    holdFactors(PLAY_FACTORS);
     const part3 = mount((m) => ({
       ...m,
       operational: [

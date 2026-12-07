@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { buildingById, buildingsInPlay } from "../city";
 import { withFactors } from "../economy/factors";
 import { createMountain, type Mountain } from "../mountain";
-import { PLAY_FACTORS } from "../part-switch";
+import { PLAY_FACTORS, SLICE_2_PART_3_OFF } from "../part-switch";
 import { machinesInPlay, tierById } from "../tiers";
 import {
   createLedgerLog,
@@ -115,6 +115,7 @@ describe("pacing ledger", () => {
         "warehouse",
         "foundry",
         "researchLab",
+        "railDepot",
       ]);
       expect(markdown.split("\n")).toContain(
         `| ${[
@@ -124,6 +125,7 @@ describe("pacing ledger", () => {
           buildingById("warehouse").name,
           buildingById("foundry").name,
           buildingById("researchLab").name,
+          buildingById("railDepot").name,
           ...machinesInPlay().map((id) => tierById(id).name),
           "Finish",
           "End hash",
@@ -154,7 +156,7 @@ describe("pacing ledger", () => {
     expect(markdown).not.toContain(buildingById("warehouse").name);
   });
 
-  it("names The Rail Depot and ends there when the lab plays Part 3 (#782)", () => {
+  it("names The Rail Depot and ends there when Part 3 is on, and omits it when off (#782, #786)", () => {
     const lab = withFactors(LAB_FACTORS, () => ({
       markdown: renderLedger([]),
       ids: buildingsInPlay().map((building) => building.id),
@@ -164,8 +166,11 @@ describe("pacing ledger", () => {
     expect(lab.markdown).toContain(
       "Finish is the run end (The Rail Depot's roof when Part 3 is on)",
     );
-    const live = withFactors(PLAY_FACTORS, () => renderLedger([]));
-    expect(live).not.toContain(`| ${buildingById("railDepot").name} |`);
+    const part2Only = withFactors(
+      { ...PLAY_FACTORS, [SLICE_2_PART_3_OFF]: 1 },
+      () => renderLedger([]),
+    );
+    expect(part2Only).not.toContain(`| ${buildingById("railDepot").name} |`);
   });
 
   it("names the rows a fresh run moved, old and new", () => {

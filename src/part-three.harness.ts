@@ -50,18 +50,18 @@ export const slice2Part1 = <T>(
 ): T =>
   withFactors({ ...PLAY_FACTORS, [SLICE_2_PART_2_OFF]: 1, ...knobs }, body);
 
-/** Slice 2 Part 2 on (the live game since #780), plus any knobs. */
+/** Slice 2 Part 2 only (before Part 3, #780), plus any knobs. */
 export const slice2Part2 = <T>(
   body: () => T,
   knobs: Readonly<Record<string, number>> = {},
-): T => withFactors({ ...PLAY_FACTORS, ...knobs }, body);
+): T =>
+  withFactors({ ...PLAY_FACTORS, [SLICE_2_PART_3_OFF]: 1, ...knobs }, body);
 
-/** Slice 2 Part 3 on (off in play until #786), plus any knobs. */
+/** Slice 2 Part 3 on (the live game since #786), plus any knobs. */
 export const slice2Part3 = <T>(
   body: () => T,
   knobs: Readonly<Record<string, number>> = {},
-): T =>
-  withFactors({ ...PLAY_FACTORS, [SLICE_2_PART_3_OFF]: 0, ...knobs }, body);
+): T => withFactors({ ...PLAY_FACTORS, ...knobs }, body);
 
 /**
  * The knobs that put part 3's stages back as #724 built the cages on (#675

@@ -83,8 +83,7 @@ describe("Slice 2 Part 2 switch (#770, #772, #780)", () => {
   it("is on in PLAY_FACTORS and LAB_FACTORS, and requires slice2Part1On()", () => {
     expect(withFactors(PLAY_FACTORS, () => slice2Part2On())).toBe(true);
     expect(withFactors(LAB_FACTORS, () => slice2Part2On())).toBe(true);
-    // The lab plays Part 3 one part ahead of play (#782), so it no longer
-    // equals PLAY_FACTORS; its own Part 3 test lives in part3-lab.test.ts.
+    expect(LAB_FACTORS).toBe(PLAY_FACTORS);
     expect(
       withFactors(
         {

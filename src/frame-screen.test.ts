@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createUnconfiguredAuth } from "./auth";
 import { placeOrder } from "./city";
 import { holdFactors } from "./economy/factors";
-import { PLAY_FACTORS, SLICE_2_PART_3_OFF } from "./part-switch";
+import { PLAY_FACTORS } from "./part-switch";
 import { EMPTY_STOCK } from "./stock";
 import { mountFrameScreen } from "./frame-screen";
 import { PART_THREE_OFF, PART_TWO_OFF } from "./part-switch";
@@ -228,7 +228,7 @@ describe("frame screen", () => {
   });
 
   it("formats 3-good building requirements compactly in the order strip without clipping (#785)", () => {
-    holdFactors({ ...PLAY_FACTORS, [SLICE_2_PART_3_OFF]: 0 });
+    holdFactors(PLAY_FACTORS);
     try {
       const { root } = mount((m) => ({
         ...m,

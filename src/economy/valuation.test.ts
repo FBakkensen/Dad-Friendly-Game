@@ -104,7 +104,13 @@ describe("valuation steady-state helpers", () => {
       expect(forBuilding(targeted)).toBe(targeted);
 
       const finished = slice2Mine({
-        operational: ["lightTower", "warehouse", "foundry", "researchLab"],
+        operational: [
+          "lightTower",
+          "warehouse",
+          "foundry",
+          "researchLab",
+          "railDepot",
+        ],
         project: { kind: "unordered" },
       });
       expect(forBuilding(finished)).toBe(finished);
@@ -276,7 +282,13 @@ describe("valueOf unified multi-good spend scoring", () => {
       // When fleet far exceeds mine digging and no building is transport-limited,
       // another horse wagon adds 0 value.
       const plentyFleet = slice2Mine({
-        operational: ["lightTower", "warehouse", "foundry", "researchLab"],
+        operational: [
+          "lightTower",
+          "warehouse",
+          "foundry",
+          "researchLab",
+          "railDepot",
+        ],
         owned: {
           ...createMountain().owned,
           helper: 30,
@@ -349,7 +361,13 @@ describe("valueOf unified multi-good spend scoring", () => {
       // When every vehicle already has a driver and fleet caps the mine with no
       // building needing builders, hiring a helper cannot improve anything.
       const stuckOnFleet = slice2Mine({
-        operational: ["lightTower", "warehouse", "foundry", "researchLab"],
+        operational: [
+          "lightTower",
+          "warehouse",
+          "foundry",
+          "researchLab",
+          "railDepot",
+        ],
         fleet: { horseWagon: 1, truck: 0, train: 0 },
         jobs: {
           ...NO_JOBS,
@@ -415,7 +433,13 @@ describe("valueOf unified multi-good spend scoring", () => {
       const allBuiltKiln = valueOf(
         {
           ...litMine,
-          operational: ["lightTower", "warehouse", "foundry", "researchLab"],
+          operational: [
+            "lightTower",
+            "warehouse",
+            "foundry",
+            "researchLab",
+            "railDepot",
+          ],
         },
         { kind: "buyMaker", id: "kiln" },
         3600,
@@ -642,7 +666,13 @@ describe("valueOf unified multi-good spend scoring", () => {
       // startResearch skips priceFits, so a research project exceeding stockpileRoom
       // must NOT by itself give expandStockyard finite value.
       const researchOnlyOverRoom = slice2Mine({
-        operational: ["lightTower", "warehouse", "foundry", "researchLab"],
+        operational: [
+          "lightTower",
+          "warehouse",
+          "foundry",
+          "researchLab",
+          "railDepot",
+        ],
         stockyard: 0,
         owned: {
           ...createMountain().owned,
@@ -877,7 +907,13 @@ describe("valueOf unified multi-good spend scoring", () => {
     withFactors(PLAY_FACTORS, () => {
       // Research Lab open, all 5 goods flowing, and mine is transport-capped -> heavyCouplings (+40% transport) helps!
       const labMine = slice2Mine({
-        operational: ["lightTower", "warehouse", "foundry", "researchLab"],
+        operational: [
+          "lightTower",
+          "warehouse",
+          "foundry",
+          "researchLab",
+          "railDepot",
+        ],
         stockyard: 3,
         owned: {
           ...createMountain().owned,

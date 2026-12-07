@@ -80,6 +80,7 @@ describe("a fresh mine's run (#655)", () => {
         "warehouse",
         "foundry",
         "researchLab",
+        "railDepot",
       ] as const,
     };
     withFactors(PLAY_FACTORS, () => {

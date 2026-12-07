@@ -506,7 +506,7 @@ describe("the end card", () => {
   });
 
   it("in Slice 2 Part 2 the Foundry's roof opens Crystal Caves and the factory, and the Research Lab's ends Part 2 (#780)", () => {
-    holdFactors(PLAY_FACTORS);
+    holdFactors({ ...PLAY_FACTORS, [SLICE_2_PART_3_OFF]: 1 });
     const { card, press, progress } = mount({
       saved: { ...crew(NO_PROJECT), operational: ["lightTower", "warehouse"] },
       at: 1_000,
@@ -923,8 +923,8 @@ describe("the cards' words", () => {
     expect(crystal).not.toMatch(/bypass|spill/i);
   });
 
-  it("shows Research Lab built card and Rail Depot Slice 2 end card under Slice 2 Part 3 (#785)", () => {
-    holdFactors({ ...PLAY_FACTORS, [SLICE_2_PART_3_OFF]: 0 });
+  it("shows Research Lab built card and Rail Depot Slice 2 end card under Slice 2 Part 3 (#785, #786)", () => {
+    holdFactors(PLAY_FACTORS);
     const { card, press, progress } = mount({
       saved: {
         ...crew(NO_PROJECT),

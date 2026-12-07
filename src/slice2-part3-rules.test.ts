@@ -67,10 +67,12 @@ import {
   type RunId,
 } from "./transport";
 
-const PART_3_FACTORS = {
+const PART_2_ONLY_FACTORS = {
   ...PLAY_FACTORS,
-  [SLICE_2_PART_3_OFF]: 0,
+  [SLICE_2_PART_3_OFF]: 1,
 };
+
+const PART_3_FACTORS = PLAY_FACTORS;
 
 const ALL_PART_2_BUILDINGS = [
   "lightTower",
@@ -92,16 +94,16 @@ function withPart3Ready(overrides: Partial<Mountain> = {}): Mountain {
 
 describe("Slice 2 Part 3 switch, Rail Depot, and Trains (#781)", () => {
   describe("part-switch gating", () => {
-    it("is off in live play and turns on only when Part 2 and Part 3 are on", () => {
-      withFactors(PLAY_FACTORS, () => {
+    it("is on in live play and turns off when Part 2 or Part 3 switch is disabled", () => {
+      withFactors(PART_2_ONLY_FACTORS, () => {
         expect(slice2Part3On()).toBe(false);
       });
-      withFactors(PART_3_FACTORS, () => {
+      withFactors(PLAY_FACTORS, () => {
         expect(slice2Part3On()).toBe(true);
       });
       withFactors(
         {
-          ...PART_3_FACTORS,
+          ...PLAY_FACTORS,
           [SLICE_2_PART_2_OFF]: 1,
         },
         () => {
@@ -112,8 +114,8 @@ describe("Slice 2 Part 3 switch, Rail Depot, and Trains (#781)", () => {
   });
 
   describe("Building 5: The Rail Depot", () => {
-    it("stays hidden while Part 3 is off in play", () => {
-      withFactors(PLAY_FACTORS, () => {
+    it("stays hidden while Part 3 switch is off", () => {
+      withFactors(PART_2_ONLY_FACTORS, () => {
         expect(buildingsInPlay().map((b) => b.id)).not.toContain("railDepot");
         const afterLab = {
           ...createMountain(),
@@ -156,8 +158,8 @@ describe("Slice 2 Part 3 switch, Rail Depot, and Trains (#781)", () => {
   });
 
   describe("Trains (fleet.train)", () => {
-    it("stays closed and unbuyable while Part 3 is off in play", () => {
-      withFactors(PLAY_FACTORS, () => {
+    it("stays closed and unbuyable while Part 3 switch is off", () => {
+      withFactors(PART_2_ONLY_FACTORS, () => {
         const rich = withPart3Ready({
           stock: {
             ...createMountain().stock,
@@ -341,7 +343,7 @@ describe("Slice 2 Part 3 switch, Rail Depot, and Trains (#781)", () => {
         fleet: { horseWagon: 2, truck: 1, train: 0 },
         jobs: { ...createMountain().jobs, driving: 1 },
       });
-      withFactors(PLAY_FACTORS, () => {
+      withFactors(PART_2_ONLY_FACTORS, () => {
         expect(assignRunVehicles(base, "pitToStockyardStones", 1)).toBe(base);
       });
       withFactors(PART_3_FACTORS, () => {
@@ -391,7 +393,7 @@ describe("Slice 2 Part 3 switch, Rail Depot, and Trains (#781)", () => {
           pitTopsoilToKilns: 1,
         },
       });
-      withFactors(PLAY_FACTORS, () => {
+      withFactors(PART_2_ONLY_FACTORS, () => {
         expect(unassignRunVehicles(assigned, "pitTopsoilToKilns", 0)).toBe(
           assigned,
         );
@@ -409,8 +411,8 @@ describe("Slice 2 Part 3 switch, Rail Depot, and Trains (#781)", () => {
   });
 
   describe("BY_LOAD transportRunBudgets and buy monotonicity", () => {
-    it("ignores assignedRuns while Part 3 is off in play", () => {
-      withFactors(PLAY_FACTORS, () => {
+    it("ignores assignedRuns while Part 3 switch is off", () => {
+      withFactors(PART_2_ONLY_FACTORS, () => {
         const m = withPart3Ready({
           fleet: { horseWagon: 2, truck: 1, train: 0 },
           jobs: { ...createMountain().jobs, driving: 3 },
@@ -1346,13 +1348,13 @@ describe("Slice 2 Part 3 switch, Rail Depot, and Trains (#781)", () => {
   });
 
   describe("Economy actions (assignRunVehicle / unassignRunVehicle / Train) & field log", () => {
-    it("hides Part 3 actions in live play while still allowing unassignRunVehicle (no lock)", () => {
+    it("hides Part 3 actions while Part 3 switch is off while still allowing unassignRunVehicle (no lock)", () => {
       const m = withPart3Ready({
         fleet: { horseWagon: 2, truck: 1, train: 0 },
         makers: { ...createMountain().makers, kiln: 1 },
         assignedRuns: { pitTopsoilToKilns: 1 },
       });
-      withFactors(PLAY_FACTORS, () => {
+      withFactors(PART_2_ONLY_FACTORS, () => {
         const actions = listActions(m, 0);
         expect(
           actions.some(
