@@ -156,7 +156,7 @@ Each rule names the existing `src/` module it extends (or why a new module is ne
    - **2. The Warehouse** (Stone + Brick): Stockyard ×2 _(amended 3 Dec 2026 in `#818`: Trucks moved to The Light Tower; see `docs/decisions.md`)_.
    - **3. The Foundry** (Brick + Cut stone): Ends Part 1; in Part 2 its roof **opens Crystal Caves, Glassworks, and the steady-flow Factory (`Parts Press`, and `Precision Assembly` once Crystal Caves is sunk)**.
    - **4. The Research Lab** (Part 2; requires Brick + Cut stone + Parts across 3 steps): **Opens Research inside the City** as the single home for all lasting upgrades and gear; ends Part 2.
-   - **5. The Rail Depot** (Part 3; requires Cut stone + Glass + Parts across 3 steps): **Opens Trains** (`fleet.train`, at the foundation since the 4 Dec 2026 amendment in `#782`) and triggers **Slice 2's end card** (`The Rail Depot: operational`, copy open for Flemming's approval).
+   - **5. The Rail Depot** (Part 3; requires Cut stone + Glass + Parts across 3 steps): **Opens Trains** (`fleet.train`, at the foundation since the 4 Dec 2026 amendment in `#782`) and triggers **Slice 2's end card** (`The Rail Depot: operational`, copy approved by Flemming on 5 Dec 2026 in `docs/decisions.md`; live since `#786`).
 2. **Builders & per-good site cap (`src/building-site.ts`, #757).**
    - Replace the single shared total cap `SITE_HOLDS` with a **per-good cap `SITE_GOOD_CAP`** (updated in `src/building-site.ts` and `src/save-format.ts`) so one delivered good can never choke site room for another good.
    - Builders split `buildRate` across goods present on site via `shareOut` (`src/building-site.ts`); putting a project `onHold` pauses `stockToCity:*` runs while builders finish building in goods already on site.
@@ -269,7 +269,7 @@ Built in **three playable parts**, each going live on Flemming's phone. Every sl
 
 ### Part 3: Manual transport assignment & The Rail Depot (Trains)
 
-11. **Manual transport assignment (`−`/`+`) & Rail Depot / Trains rules, off in play (`src/transport.ts`, `src/city.ts`, `src/mountain.ts`, `src/save-format.ts`).** Activate `assignedRuns` (`BY_LOAD` dedication + shared remainder + ephemeral run cleanup), Building 5 (`railDepot`), and `fleet.train` (`cutStone` + `glass`) behind `slice2Part3`.
+11. **Manual transport assignment (`−`/`+`) & Rail Depot / Trains rules, off in play until sliver 15 (`#786`) (`src/transport.ts`, `src/city.ts`, `src/mountain.ts`, `src/save-format.ts`).** Activate `assignedRuns` (`BY_LOAD` dedication + shared remainder + ephemeral run cleanup), Building 5 (`railDepot`), and `fleet.train` (`cutStone` + `glass`) behind `slice2Part3` (switched on in play by sliver 15, `#786`).
 12. **Part 3 lab (`src/lab/`).** Add a lab policy using `assignedRuns` on starved runs vs. even-share, proving manual assignment pays without becoming a chore; tune Rail Depot & Trains; check `slice-five-days` guardrail; update `docs/pacing-ledger.md`.
 13. **Part 3 art — 2 separate issues, 1 asset per sitting (PixelLab, asked first):**
     - `13a`: **The Rail Depot** City building
