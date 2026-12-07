@@ -133,8 +133,8 @@ const BUILDING_ROWS = [
   },
   {
     // Slice 2 Part 3 (#781; spec rule 4.1): starting numbers for the Part 3
-    // lab (#782). Opens Trains (`fleet.train`); Slice 2's end card comes later
-    // (#785, copy pending Flemming's approval).
+    // lab (#782). Opens Trains (`fleet.train`); Slice 2's end card is live
+    // since #786 (copy approved by Flemming on 5 Dec 2026; docs/decisions.md).
     id: "railDepot",
     name: "The Rail Depot",
     part: 5,

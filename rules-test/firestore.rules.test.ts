@@ -36,8 +36,10 @@ import {
   MAX_EXPEDITIONS,
   type Expedition,
 } from "../src/expeditions";
+import { withFactors } from "../src/economy/factors";
 import { createMountain, type Mountain } from "../src/mountain";
 import { NO_LEVEL_MACHINES } from "../src/mine-levels";
+import { PLAY_FACTORS } from "../src/part-switch";
 import { readSave, serializeSave } from "../src/persist";
 import { effectiveRates } from "../src/rates";
 import { UPGRADES, type Upgrades } from "../src/upgrades";
@@ -261,6 +263,49 @@ describe("firestore.rules: games/{uid} (#558)", () => {
     await setDoc(ref(), payload);
     const read = readSave((await getDoc(ref())).data());
     expect(read.kind === "ok" && read.save.mountain).toEqual(part3);
+  });
+
+  it("accepts an in-progress 3-good railDepot project with fleet.train and assignedRuns (#786)", async () => {
+    await admin().doc("games/dad").delete();
+    const fresh = createMountain();
+    const inProgress: Mountain = {
+      ...fresh,
+      operational: ["lightTower", "warehouse", "foundry", "researchLab"],
+      fleet: { horseWagon: 2, truck: 2, train: 1 },
+      assignedRuns: {
+        pitCrystalToGlassworks: 1,
+        "stockToCity:parts": 1,
+      },
+      project: {
+        kind: "delivering",
+        site: {
+          building: "railDepot",
+          step: 1,
+          arrived: {
+            ...fresh.stock,
+            cutStone: 9_000_000,
+            glass: 4_000_000,
+            parts: 8_000_000,
+          },
+          onSite: {
+            ...fresh.stock,
+            cutStone: 240,
+            glass: 180,
+            parts: 320,
+          },
+        },
+      },
+    };
+    const payload = game(1, inProgress);
+    expect(
+      withFactors(PLAY_FACTORS, () =>
+        readSave(JSON.parse(JSON.stringify(payload))),
+      ).kind,
+    ).toBe("ok");
+    await setDoc(ref(), payload);
+    const snap = (await getDoc(ref())).data();
+    const read = withFactors(PLAY_FACTORS, () => readSave(snap));
+    expect(read.kind === "ok" && read.save.mountain).toEqual(inProgress);
   });
 
   it("creates only at rev 1, then moves one rev at a time", async () => {

@@ -247,6 +247,18 @@ export class Player {
         );
         await this.tapShown(".transport-sheet .frame-sheet-close");
         return;
+      case "assignRunVehicle":
+      case "unassignRunVehicle": {
+        const way = action.kind === "assignRunVehicle" ? "more" : "less";
+        await this.tapShown(".frame-transport");
+        for (let step = 0; step < action.count; step += 1) {
+          await this.tapShown(
+            `.transport-sheet .transport-run[data-run="${action.run}"] [data-run-way="${way}"]`,
+          );
+        }
+        await this.tapShown(".transport-sheet .frame-sheet-close");
+        return;
+      }
       case "sinkShaft":
         await this.site("mine");
         await this.tapShown(".mine-sink");

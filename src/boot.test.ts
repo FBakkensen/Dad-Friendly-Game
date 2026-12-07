@@ -48,13 +48,7 @@ describe("parseBootOptions", () => {
       previewSave: undefined,
       previewCopies: false,
       previewUpdate: false,
-      slice2Part3: false,
     });
-  });
-
-  it("reads slice2Part3=1 for dev preview only", () => {
-    expect(parseBootOptions("?slice2Part3=1").slice2Part3).toBe(true);
-    expect(parseBootOptions("?slice2Part3=true").slice2Part3).toBe(false);
   });
 
   it("reads update=shown, so play can see the update card", () => {
@@ -142,7 +136,7 @@ describe("createAppServices", () => {
     }
   });
 
-  it("plays part 3 and Slice 2 Parts 1 & 2 on every boot, in dev and in the build (#682, #769, #780)", async () => {
+  it("plays part 3 and Slice 2 Parts 1, 2 & 3 on every boot, in dev and in the build (#682, #769, #780, #786)", async () => {
     for (const devMode of [true, false]) {
       holdFactors({});
       const { progress } = await createAppServices({
@@ -153,30 +147,9 @@ describe("createAppServices", () => {
       expect(partThreeOn()).toBe(true);
       expect(slice2Part1On()).toBe(true);
       expect(slice2Part2On()).toBe(true);
-      expect(slice2Part3On()).toBe(false);
+      expect(slice2Part3On()).toBe(true);
       progress.dispose();
     }
-  });
-
-  it("previews Slice 2 Part 3 with ?slice2Part3=1 in dev only (#785)", async () => {
-    holdFactors({});
-    const dev = await createAppServices({
-      env: {},
-      search: "?slice2Part3=1",
-      devMode: true,
-    });
-    expect(slice2Part3On()).toBe(true);
-    dev.progress.dispose();
-
-    holdFactors({});
-    const prod = await createAppServices({
-      env: {},
-      search: "?slice2Part3=1",
-      devMode: false,
-    });
-    expect(slice2Part3On()).toBe(false);
-    expect(activeFactors()).toBe(PLAY_FACTORS);
-    prod.progress.dispose();
   });
 
   it("trouble=cave-in previews a cave-in while developing", async () => {

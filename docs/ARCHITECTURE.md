@@ -50,10 +50,9 @@ page is the map, plus the rules that keep it that way.
    `worker_threads` pool (`tools/lab-worker.ts`, `--jobs <n>` defaults to
    available CPUs and `1` runs in-process, #813), writes the report, and warns
    on a miss unless `LAB_STRICT=1`.
-   Since #737 it plays only the fresh mine, and since #782 it plays Slice 2
-   Part 3 one part ahead of play (`LAB_FACTORS` in `lab/run` is
-   `PLAY_FACTORS` plus `slice2Part3.off=0`; live play still holds Slice 2 Part 2
-   until #786). Since #739 the
+   Since #737 it plays only the fresh mine, and since #786 it plays Slice 2
+   Part 3 alongside live play (`LAB_FACTORS` in `lab/run` equals
+   `PLAY_FACTORS`, holding `slice2Part3.off=0`). Since #739 the
    fresh mine is the rules, so it refuses `fresh.off` and `line.off` by
    name. `TARGETS` holds one row since #675: the five-day floor for the whole
    slice (`slice-five-days`, `sliceDays` at least 5 for every player type;
@@ -318,9 +317,9 @@ paths are read-only.
   (`stones`, `brick`, `cutStone`, `glass`, `parts`), `levels` (Part 1 crew
   upgrade levels kept readable without reset and honored by Research: `boots`,
   `cartSyn`, `drillSyn`, `borerSyn`), `marks` (`seen`, `taught`, `finds`,
-  `operational` including `researchLab`), `run` (`rock`: rock dug, #664),
+  `operational` including `researchLab` and `railDepot`), `run` (`rock`: rock dug, #664),
   `engineers` (post `"tunnel"` while away), `expeditions` (each with the
-  `home` post), `fleet` (by vehicle id: `horseWagon`, `truck`, #654), `jobs`
+  `home` post), `fleet` (by vehicle id: `horseWagon`, `truck`, `train`, #654, #781, #786), `jobs`
   (workers by job, including Crystal Caves, Glassworks, Parts Press, and
   Precision Assembly, #689, #770, #771), `piles` (the drilled rock, the rock at
   the shaft and the rock at the kilns, whole and with no upper bound, #703,
@@ -338,15 +337,16 @@ paths are read-only.
   validated against `RESEARCH_IDS` and project prices, #771), `cycleMicros`
   (persisted integer micro-cycles `0..999_999` per maker/Factory line, refused
   on an unsunk level, #766, #771), `assignedRuns` (dedicated vehicles per
-  single-good run, reserved for Slice 2 Part 3 and validated
+  single-good run, live since Slice 2 Part 3 #786 and validated
   `sum <= fleetSize`, #766), `cages` (`assigned`, the hoists assigned to each
   level, never more than he owns together, and `carried`, what the cages carry
   by level and not where they are; each left out while all zero, #724) and
   `project` (the building, `state` `delivering` or `onHold`, `step` 0 to 2, the
   goods `arrived` and what of them is `onSite`, not yet built in (#690), bounded
   per good by `SITE_GOOD_CAP` (#766); left out while nothing is ordered), with
-  `operational` buildings in `marks`. Slice 2 Part 2 (#780) added its keys with
-  defaults on version 11 with **no save reset**. A project for a building that
+  `operational` buildings in `marks`. Slice 2 Part 2 (#780) and Slice 2 Part 3
+  (#786) added and switched on their play keys on version 11 with **no save
+  reset** (`?slice2Part3=1` preview hook removed in #786). A project for a building that
   already stands or is not the next one, a step past the roof, more on the site
   than arrived or than it holds, or a step whose goods are all built in reads
   `bad`.

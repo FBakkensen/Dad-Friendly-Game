@@ -96,7 +96,7 @@ const SAVES = {
     search: MEMORY,
   },
   done: {
-    note: "the Light Tower, Warehouse, Foundry and Research Lab operational, nothing to order",
+    note: "the Light Tower, Warehouse, Foundry, Research Lab and Rail Depot operational, nothing to order",
     save: () => sliceDoneSave(Date.now()),
     key: DEV_BACKUP_KEY,
     search: MEMORY,
@@ -168,7 +168,7 @@ const SAVES = {
     search: MEMORY,
   },
   researchroof: {
-    note: "slice 2 part 2: the Research Lab's roof goes on in the night, then Part 2's end card",
+    note: "slice 2 part 2: the Research Lab's roof goes on in the night, then Research opens",
     save: () => sliceResearchLabRoofSave(Date.now()),
     key: DEV_BACKUP_KEY,
     search: MEMORY,
@@ -216,16 +216,16 @@ const SAVES = {
     search: MEMORY,
   },
   part3: {
-    note: "slice 2 part 3 (dev preview): manual transport -/+ runs, +Train key, Rail Depot rising, Trains on road",
+    note: "slice 2 part 3: manual transport -/+ runs, +Train key, Rail Depot rising, Trains on road",
     save: () => slice2Part3Save(Date.now()),
     key: DEV_BACKUP_KEY,
-    search: `${MEMORY}&slice2Part3=1`,
+    search: MEMORY,
   },
   raildepotroof: {
-    note: "slice 2 part 3 (dev preview): Rail Depot roof goes on in the night, then Slice 2 end card",
+    note: "slice 2 part 3: Rail Depot roof goes on in the night, then Slice 2 end card",
     save: () => sliceRailDepotRoofSave(Date.now()),
     key: DEV_BACKUP_KEY,
-    search: `${MEMORY}&slice2Part3=1`,
+    search: MEMORY,
   },
 };
 

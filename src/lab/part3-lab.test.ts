@@ -109,11 +109,15 @@ describe("Slice 2 Part 3 lab (#782)", () => {
     resetAssignmentWeighing();
   });
 
-  it("plays Part 3 in the lab while live play stays on Part 2", () => {
-    expect(LAB_FACTORS[SLICE_2_PART_3_OFF]).toBe(0);
-    expect(withFactors(LAB_FACTORS, () => slice2Part3On())).toBe(true);
-    expect(PLAY_FACTORS[SLICE_2_PART_3_OFF]).toBeUndefined();
-    expect(withFactors(PLAY_FACTORS, () => slice2Part3On())).toBe(false);
+  it("plays Part 3 in both the lab and live play (#786)", () => {
+    expect(LAB_FACTORS).toBe(PLAY_FACTORS);
+    expect(PLAY_FACTORS[SLICE_2_PART_3_OFF]).toBe(0);
+    expect(withFactors(PLAY_FACTORS, () => slice2Part3On())).toBe(true);
+    expect(
+      withFactors({ ...PLAY_FACTORS, [SLICE_2_PART_3_OFF]: 1 }, () =>
+        slice2Part3On(),
+      ),
+    ).toBe(false);
   });
 
   it("discovers casual-assign as casual-2x10 with only the assignment habit changed", async () => {
@@ -284,7 +288,7 @@ describe("Slice 2 Part 3 lab (#782)", () => {
 
   it("does nothing with Part 3 off", () => {
     const m = railDepotOrderMountain();
-    const plan = withFactors(PLAY_FACTORS, () =>
+    const plan = withFactors({ ...PLAY_FACTORS, [SLICE_2_PART_3_OFF]: 1 }, () =>
       freshPlan(m, habits("starved"), 1),
     );
     expect(plan.some((action) => action.kind === "assignRunVehicle")).toBe(

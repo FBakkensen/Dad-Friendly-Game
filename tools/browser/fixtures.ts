@@ -133,9 +133,10 @@ export function sliceStructureSave(now: number): SeedSave {
 
 /**
  * After the last roof that is live (#662; part 2's in #672, part 3's in #682,
- * Slice 2 Part 2's in #780): the Granite shaft sunk, the Light Tower, the
- * Warehouse, the Foundry and the Research Lab operational and nothing to order,
- * so the city's card says the city is planning its next building.
+ * Slice 2 Part 2's in #780, Slice 2 Part 3's in #786): the Granite shaft sunk,
+ * the Light Tower, the Warehouse, the Foundry, the Research Lab and the Rail
+ * Depot operational and nothing to order, so the city's card says the city is
+ * planning its next building.
  */
 export function sliceDoneSave(now: number): SeedSave {
   return sliceSave(now, {
@@ -151,7 +152,13 @@ export function sliceDoneSave(now: number): SeedSave {
     },
     fleet: { horseWagon: 2 },
     marks: {
-      operational: ["lightTower", "warehouse", "foundry", "researchLab"],
+      operational: [
+        "lightTower",
+        "warehouse",
+        "foundry",
+        "researchLab",
+        "railDepot",
+      ],
     },
     makers: { kiln: 1 },
     mineLevels: { granite: {} },
@@ -291,9 +298,9 @@ export function sliceFoundryRoofSave(now: number): SeedSave {
 
 /**
  * The Research Lab's roof a thousand parts short, closed twelve hours ago
- * (#780): Granite sunk, the Light Tower, Warehouse and Foundry operational.
- * The night delivers the parts, the builders build the roof in, and the frame
- * opens on the report, then Part 2's end card.
+ * (#780, #786): Granite sunk, the Light Tower, Warehouse and Foundry
+ * operational. The night delivers the parts, the builders build the roof in,
+ * and the frame opens on the report, then the built card.
  */
 export function sliceResearchLabRoofSave(now: number): SeedSave {
   return sliceSave(now - 12 * HOUR, {

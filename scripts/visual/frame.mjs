@@ -568,8 +568,8 @@ function checkCard(facts, at, kind) {
  * The night saves, and the card behind each night's report: the Light
  * Tower's roof opens the refinery and trucks (#672, #818), the Warehouse's
  * doubles stockyard capacity (#682, #818), the Foundry's opens Crystal Caves
- * and the factory (#780), and the Research Lab's is the end of Slice 2 Part 2
- * (#780).
+ * and the factory (#780), the Research Lab's opens Research (#780, #786),
+ * and the Rail Depot's is the end of Slice 2 (#786).
  */
 const NIGHTS = [
   { name: "night", save: () => sliceNightSave(Date.now()) },
@@ -606,6 +606,14 @@ const NIGHTS = [
     name: "research lab roof",
     save: () => sliceResearchLabRoofSave(Date.now()),
     building: "The Research Lab",
+    behind: "built",
+    says: (words) =>
+      words.includes("Opens Research.") && !words.includes("later update"),
+  },
+  {
+    name: "rail depot roof",
+    save: () => sliceRailDepotRoofSave(Date.now()),
+    building: "The Rail Depot",
     behind: "end",
     says: (words) => words.includes("later update"),
   },
@@ -2080,7 +2088,7 @@ for (const size of SIZES) {
         `${at} factory: every key stands at least 8px apart (${facNear.join("; ")})`,
       );
 
-      // 4. City: 4-plot skyline + Research Lab door.
+      // 4. City: 5-plot skyline + Research Lab door.
       await tap(page, '.frame-site[data-site="city"]');
       await page.waitForSelector(".city:not([hidden])");
       await shot(page, `slice2-p2-city-${label}`);
@@ -2111,11 +2119,11 @@ for (const size of SIZES) {
       check(await noScroll(page), `${at} city does not scroll`);
       check(stacked(cityFrame), `${at} city frame rows stack above save line`);
       check(
-        cityInfo.tags.length === 4 &&
+        cityInfo.tags.length === 5 &&
           cityInfo.doorOpen &&
           cityInfo.doorLamp === "amber" &&
           cityInfo.doorH >= 47.5,
-        `${at} city shows 4 skyline tags and >=48px Research Lab door (${JSON.stringify(cityInfo)})`,
+        `${at} city shows 5 skyline tags and >=48px Research Lab door (${JSON.stringify(cityInfo)})`,
       );
       check(
         cityFrame.small.length === 0,
@@ -2194,7 +2202,7 @@ for (const size of SIZES) {
       size,
       slice2Part3Save(Date.now()),
       {
-        search: "?memorySave=1&slice2Part3=1",
+        search: "?memorySave=1",
         seedKey: DEV_BACKUP_KEY,
         stopClock: true,
       },
@@ -2342,7 +2350,7 @@ for (const size of SIZES) {
 
     // 3. Slice 2 end card (The Rail Depot: operational) + 5-building operational skyline.
     const roof = await openScreen(size, sliceRailDepotRoofSave(Date.now()), {
-      search: "?memorySave=1&slice2Part3=1",
+      search: "?memorySave=1",
       seedKey: DEV_BACKUP_KEY,
       stopClock: true,
     });

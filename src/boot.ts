@@ -12,7 +12,7 @@ import {
   type CloudSave,
 } from "./cloud-save";
 import { holdFactors } from "./economy/factors";
-import { PLAY_FACTORS, SLICE_2_PART_3_OFF } from "./part-switch";
+import { PLAY_FACTORS } from "./part-switch";
 import { createMountain, type Mountain } from "./mountain";
 import { createProgressStore, type ProgressStore } from "./progress-store";
 import { createBrowserTabWriter, type TabWriter } from "./tab-writer";
@@ -40,8 +40,6 @@ export function parseBootOptions(search: string): {
   previewCopies: boolean;
   /** Dev-only layout hook: the update card, as a newer service worker opens it. */
   previewUpdate: boolean;
-  /** Dev-only: Slice 2 Part 3 rules and screens before #786 switches them on (#785). */
-  slice2Part3: boolean;
 } {
   const params = new URLSearchParams(search);
   const save = params.get("save");
@@ -52,7 +50,6 @@ export function parseBootOptions(search: string): {
     previewSave: save === "loading" || save === "error" ? save : undefined,
     previewCopies: params.get("copies") === "shelf",
     previewUpdate: params.get("update") === "shown",
-    slice2Part3: params.get("slice2Part3") === "1",
   };
 }
 
@@ -77,13 +74,8 @@ export async function createAppServices({
   devMode?: boolean;
 }): Promise<AppServices> {
   const options = parseBootOptions(search);
-  // Slice 2 Part 2 is switched on (#780): every page plays PLAY_FACTORS.
-  // `?slice2Part3=1` previews Slice 2 Part 3 on a dev page (#785) until #786 switches it on.
-  holdFactors(
-    devMode && options.slice2Part3
-      ? { ...PLAY_FACTORS, [SLICE_2_PART_3_OFF]: 0 }
-      : PLAY_FACTORS,
-  );
+  // Slice 2 Part 3 is switched on (#786): every page plays PLAY_FACTORS.
+  holdFactors(PLAY_FACTORS);
   const user = devMode ? memoryUser(options) : undefined;
   let services =
     user === undefined

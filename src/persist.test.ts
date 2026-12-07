@@ -296,4 +296,99 @@ describe("the version 11 save (#558, #769)", () => {
       expect(readSave(stored(reserialized))).toEqual(loaded);
     });
   });
+
+  it("keeps SAVE_VERSION at 11 and round-trips v11 Part 2 & Part 3 saves with Rail Depot, Trains, and assignedRuns under PLAY_FACTORS (#786)", () => {
+    expect(SAVE_VERSION).toBe(11);
+    withFactors(PLAY_FACTORS, () => {
+      const part2Doc = {
+        version: 11,
+        lastSeen: 1_700_000_000_000,
+        rev: 6,
+        deviceId: "device-dad-1234",
+        game: {
+          owned: { helper: 42, cart: 4, drill: 3, hoist: 4 },
+          stock: {
+            stones: 3_000_000,
+            brick: 600_000,
+            cutStone: 400_000,
+            glass: 120_000,
+            parts: 80_000,
+          },
+          marks: {
+            operational: ["lightTower", "warehouse", "foundry", "researchLab"],
+          },
+          makers: { kiln: 2, saw: 2, glassworks: 1, partsPress: 1 },
+          mineLevels: { granite: {}, crystal: {} },
+          jobs: {
+            drilling: 4,
+            haulage: 3,
+            hoisting: 6,
+            graniteDrilling: 3,
+            graniteHaulage: 2,
+            crystalDrilling: 3,
+            crystalHaulage: 2,
+            driving: 3,
+            kilns: 2,
+            saws: 2,
+            glassworks: 2,
+            partsPress: 2,
+          },
+          fleet: { horseWagon: 2, truck: 2 },
+        },
+      };
+      const loadedPart2 = readSave(stored(part2Doc));
+      expect(loadedPart2.kind).toBe("ok");
+      if (loadedPart2.kind !== "ok") {
+        return;
+      }
+      const reserializedPart2 = serializeSave({
+        mountain: loadedPart2.save.mountain,
+        lastSeen: loadedPart2.save.lastSeen ?? 0,
+        rev: loadedPart2.save.rev,
+        deviceId: loadedPart2.save.deviceId,
+      });
+      expect(reserializedPart2.version).toBe(11);
+      expect(readSave(stored(reserializedPart2))).toEqual(loadedPart2);
+
+      const part3Doc = {
+        ...part2Doc,
+        game: {
+          ...part2Doc.game,
+          fleet: { horseWagon: 2, truck: 2, train: 1 },
+          assignedRuns: {
+            pitCrystalToGlassworks: 1,
+            "stockToCity:parts": 1,
+          },
+          project: {
+            building: "railDepot",
+            state: "delivering",
+            step: 1,
+            arrived: {
+              cutStone: 9_000_000,
+              glass: 4_000_000,
+              parts: 8_000_000,
+            },
+            onSite: {
+              cutStone: 240,
+              glass: 180,
+              parts: 320,
+            },
+          },
+        },
+      };
+      const loadedPart3 = readSave(stored(part3Doc));
+      expect(loadedPart3.kind).toBe("ok");
+      if (loadedPart3.kind !== "ok") {
+        return;
+      }
+      const reserializedPart3 = serializeSave({
+        mountain: loadedPart3.save.mountain,
+        lastSeen: loadedPart3.save.lastSeen ?? 0,
+        rev: loadedPart3.save.rev,
+        deviceId: loadedPart3.save.deviceId,
+      });
+      expect(reserializedPart3.version).toBe(11);
+      expect(readSave(stored(reserializedPart3))).toEqual(loadedPart3);
+    });
+  });
 });
