@@ -104,7 +104,7 @@ test("Slice 2 Part 2: Research Lab honors installed work, lossless cancel refund
 
   // Open Research sheet from City's Research Lab door.
   await player.site("city");
-  await expect(player.page.locator(".city-tag")).toHaveCount(4);
+  await expect(player.page.locator(".city-tag")).toHaveCount(5);
   await player.page.locator(".city-research-door").tap();
   await expect(player.page.locator(".research-sheet")).toBeVisible();
   await expect(

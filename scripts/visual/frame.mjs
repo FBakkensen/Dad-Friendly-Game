@@ -606,6 +606,14 @@ const NIGHTS = [
     name: "research lab roof",
     save: () => sliceResearchLabRoofSave(Date.now()),
     building: "The Research Lab",
+    behind: "built",
+    says: (words) =>
+      words.includes("Opens Research.") && !words.includes("later update"),
+  },
+  {
+    name: "rail depot roof",
+    save: () => sliceRailDepotRoofSave(Date.now()),
+    building: "The Rail Depot",
     behind: "end",
     says: (words) => words.includes("later update"),
   },
@@ -2111,11 +2119,11 @@ for (const size of SIZES) {
       check(await noScroll(page), `${at} city does not scroll`);
       check(stacked(cityFrame), `${at} city frame rows stack above save line`);
       check(
-        cityInfo.tags.length === 4 &&
+        cityInfo.tags.length === 5 &&
           cityInfo.doorOpen &&
           cityInfo.doorLamp === "amber" &&
           cityInfo.doorH >= 47.5,
-        `${at} city shows 4 skyline tags and >=48px Research Lab door (${JSON.stringify(cityInfo)})`,
+        `${at} city shows 5 skyline tags and >=48px Research Lab door (${JSON.stringify(cityInfo)})`,
       );
       check(
         cityFrame.small.length === 0,
@@ -2194,7 +2202,7 @@ for (const size of SIZES) {
       size,
       slice2Part3Save(Date.now()),
       {
-        search: "?memorySave=1&slice2Part3=1",
+        search: "?memorySave=1",
         seedKey: DEV_BACKUP_KEY,
         stopClock: true,
       },
@@ -2342,7 +2350,7 @@ for (const size of SIZES) {
 
     // 3. Slice 2 end card (The Rail Depot: operational) + 5-building operational skyline.
     const roof = await openScreen(size, sliceRailDepotRoofSave(Date.now()), {
-      search: "?memorySave=1&slice2Part3=1",
+      search: "?memorySave=1",
       seedKey: DEV_BACKUP_KEY,
       stopClock: true,
     });
