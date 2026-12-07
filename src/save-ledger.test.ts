@@ -16,8 +16,14 @@ import { withFactors } from "./economy/factors";
 import { factoryOpen } from "./factory";
 import { effectiveRates } from "./rates";
 import { researchAvailable, researchDone } from "./research";
-import { nextBuilding } from "./city";
+import { nextBuilding, placeOrder } from "./city";
 import { readGame, shippedFacts, writeGame } from "./save-format";
+import {
+  assignRunVehicles,
+  buyVehicle,
+  unassignRunVehicles,
+  vehicleOpen,
+} from "./transport";
 import { buyUpgrade } from "./upgrades";
 
 /**
@@ -949,6 +955,148 @@ describe("Slice 2 Part 1 -> Part 2 v11 save continuity (#780)", () => {
         live: true,
       });
       expect(tickedAfter.mountain.rockDug).toBeGreaterThan(sunk.rockDug);
+    });
+  });
+});
+
+describe("Slice 2 Part 2 -> Part 3 v11 save continuity (#786)", () => {
+  it("loads a v11 Part 2 save under PLAY_FACTORS with no save reset, opens Rail Depot & Trains, and round-trips Part 3 state", () => {
+    withFactors(PLAY_FACTORS, () => {
+      const part2Raw = {
+        owned: { helper: 50, cart: 4, drill: 3, hoist: 4 },
+        stock: {
+          stones: 5_000_000,
+          brick: 2_000_000,
+          cutStone: 4_000_000,
+          glass: 1_500_000,
+          parts: 600_000,
+        },
+        jobs: {
+          drilling: 6,
+          haulage: 5,
+          hoisting: 6,
+          graniteDrilling: 4,
+          graniteHaulage: 3,
+          crystalDrilling: 4,
+          crystalHaulage: 3,
+          driving: 4,
+          building: 3,
+          kilns: 2,
+          saws: 2,
+          glassworks: 2,
+          partsPress: 2,
+        },
+        fleet: { horseWagon: 2, truck: 2 },
+        makers: {
+          kiln: 2,
+          saw: 2,
+          glassworks: 1,
+          partsPress: 1,
+        },
+        marks: {
+          operational: ["lightTower", "warehouse", "foundry", "researchLab"],
+        },
+        mineLevels: { granite: {}, crystal: {} },
+        pithead: { topsoil: 150, granite: 120, crystal: 90 },
+        makerBuffers: {
+          kiln: { topsoilRock: 120 },
+          saw: { graniteRock: 90 },
+          glassworks: { crystalRock: 100, stones: 80 },
+          partsPress: { brick: 140, cutStone: 100 },
+        },
+        factoryOutput: { parts: 60 },
+        research: { done: ["workBoots"] },
+        stockyard: 3,
+      };
+      const loaded = readGame(part2Raw, 0);
+      expect(loaded.kind).toBe("ok");
+      if (loaded.kind !== "ok") {
+        return;
+      }
+      const m = loaded.mountain;
+      const written = writeGame(m);
+      expect(written.assignedRuns).toBeUndefined();
+      expect(written.fleet?.train).toBeUndefined();
+      expect(readGame(JSON.parse(JSON.stringify(written)), 0)).toEqual({
+        kind: "ok",
+        mountain: m,
+      });
+
+      expect(nextBuilding(m)?.id).toBe("railDepot");
+      expect(vehicleOpen(m, "train")).toBe(false);
+
+      const ordered = placeOrder(m);
+      expect(ordered.project.kind).toBe("delivering");
+      if (ordered.project.kind === "delivering") {
+        expect(ordered.project.site.building).toBe("railDepot");
+      }
+      expect(vehicleOpen(ordered, "train")).toBe(false);
+
+      const foundationDone: Mountain =
+        ordered.project.kind === "delivering"
+          ? {
+              ...ordered,
+              project: {
+                ...ordered.project,
+                site: { ...ordered.project.site, step: 1 },
+              },
+            }
+          : ordered;
+      expect(vehicleOpen(foundationDone, "train")).toBe(true);
+
+      const withTrain = buyVehicle(foundationDone, "train");
+      expect(withTrain.fleet.train).toBe(1);
+
+      const dedicated = assignRunVehicles(
+        withTrain,
+        "pitCrystalToGlassworks",
+        1,
+      );
+      expect(dedicated.assignedRuns.pitCrystalToGlassworks).toBe(1);
+      const released = unassignRunVehicles(
+        dedicated,
+        "pitCrystalToGlassworks",
+        1,
+      );
+      expect(released.assignedRuns.pitCrystalToGlassworks).toBeUndefined();
+
+      const ticked = accrue({
+        mountain: dedicated,
+        from: 0,
+        to: 30_000,
+        live: true,
+      });
+      expect(ticked.mountain.rockDug).toBeGreaterThan(dedicated.rockDug);
+
+      // Existing v11 Part 3 save round-trips cleanly under PLAY_FACTORS.
+      const part3Raw = {
+        ...part2Raw,
+        fleet: { horseWagon: 2, truck: 2, train: 1 },
+        assignedRuns: { pitCrystalToGlassworks: 1 },
+        marks: {
+          operational: [
+            "lightTower",
+            "warehouse",
+            "foundry",
+            "researchLab",
+            "railDepot",
+          ],
+        },
+      };
+      const part3Read = readGame(part3Raw, 0);
+      expect(part3Read.kind).toBe("ok");
+      if (part3Read.kind === "ok") {
+        expect(part3Read.mountain.fleet.train).toBe(1);
+        expect(part3Read.mountain.assignedRuns).toEqual({
+          pitCrystalToGlassworks: 1,
+        });
+        expect(
+          readGame(
+            JSON.parse(JSON.stringify(writeGame(part3Read.mountain))),
+            0,
+          ),
+        ).toEqual(part3Read);
+      }
     });
   });
 });
