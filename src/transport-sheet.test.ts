@@ -6,18 +6,28 @@ import { createMemoryCloudSave } from "./cloud-save";
 import { mountFrameScreen } from "./frame-screen";
 import type { FrameState } from "./frame-state";
 import type { Mountain } from "./mountain";
-import { levels, slice2Part1 } from "./part-three.harness";
+import type { BuyAmount } from "./tiers";
+import {
+  levels,
+  slice2Part1,
+  slice2Part2,
+  slice2Part3,
+} from "./part-three.harness";
 import { createProgressStore } from "./progress-store";
+import { EMPTY_STOCK } from "./stock";
 import { createTransportSheet } from "./transport-sheet";
+import { NO_UNASSIGNED_VEHICLE } from "./transport-view";
+import { NO_FREE_WORKER } from "./workforce-view";
 
 function stateOf(
   mountain: Mountain,
   dispatch: (move: unknown) => Promise<void>,
+  amount: () => BuyAmount = () => "one",
 ): FrameState {
   return {
     progress: { dispatch },
     mountain: () => mountain,
-    amount: () => "one",
+    amount,
     advanceAmount: vi.fn(),
   } as unknown as FrameState;
 }
@@ -125,6 +135,175 @@ describe("global Transport sheet & Frame integration (#768)", () => {
         job: "driving",
         count: 1,
       });
+    });
+  });
+
+  it("omits per-run steppers and +Train key when Part 3 is off, and renders + dispatches them under slice2Part3 (#785)", () => {
+    const base = levels({
+      sunk: true,
+      operational: ["lightTower", "warehouse", "foundry", "researchLab"],
+      topsoil: 2,
+      granite: 2,
+      hoisting: 2,
+      driving: 3,
+      building: 2,
+      kilns: 1,
+      saws: 1,
+      pithead: { topsoil: 100, granite: 100 },
+      stock: {
+        stones: 100_000,
+        brick: 200_000,
+        cutStone: 5_000_000,
+        glass: 2_000_000,
+      },
+    });
+    const m: Mountain = {
+      ...base,
+      fleet: { horseWagon: 2, truck: 1, train: 1 },
+      project: {
+        kind: "delivering",
+        site: {
+          building: "railDepot",
+          step: 1,
+          arrived: EMPTY_STOCK,
+          onSite: EMPTY_STOCK,
+        },
+      },
+      assignedRuns: { pitTopsoilToKilns: 1 },
+    };
+
+    slice2Part2(() => {
+      const dispatch = vi.fn(() => Promise.resolve());
+      const sheet = createTransportSheet(stateOf(m, dispatch));
+      sheet.open();
+      sheet.paint(m);
+      expect(sheet.root.querySelectorAll("[data-run-way]")).toHaveLength(0);
+      expect(
+        sheet.root.querySelector<HTMLButtonElement>(
+          '.transport-key[data-vehicle="train"]',
+        )?.hidden,
+      ).toBe(true);
+    });
+
+    slice2Part3(() => {
+      const dispatch = vi.fn(() => Promise.resolve());
+      let curAmount: BuyAmount = "one";
+      let curMountain = m;
+      const state: FrameState = {
+        progress: { dispatch },
+        mountain: () => curMountain,
+        amount: () => curAmount,
+        advanceAmount: vi.fn(),
+      } as unknown as FrameState;
+      const sheet = createTransportSheet(state);
+      sheet.open();
+      sheet.paint(curMountain);
+
+      // +Train key shows 2 price icons (cutStone + glass) and dispatches buyVehicle.
+      const trainKey = sheet.root.querySelector<HTMLButtonElement>(
+        '.transport-key[data-vehicle="train"]',
+      );
+      expect(trainKey?.hidden).toBe(false);
+      expect(trainKey?.classList.contains("can")).toBe(true);
+      expect(trainKey?.querySelectorAll(".mine-key-icon")).toHaveLength(2);
+      trainKey?.click();
+      expect(dispatch).toHaveBeenCalledWith({
+        kind: "buyVehicle",
+        id: "train",
+      });
+
+      // Per-run −/+ steppers respect BuyAmount (one, ten, max).
+      const kilnsMore = sheet.root.querySelector<HTMLButtonElement>(
+        '.transport-run[data-run="pitTopsoilToKilns"] [data-run-way="more"]',
+      );
+      const kilnsLess = sheet.root.querySelector<HTMLButtonElement>(
+        '.transport-run[data-run="pitTopsoilToKilns"] [data-run-way="less"]',
+      );
+      const stoneLess = sheet.root.querySelector<HTMLButtonElement>(
+        '.transport-run[data-run="pitToStockyardStones"] [data-run-way="less"]',
+      );
+      expect(kilnsMore).not.toBeNull();
+      expect(kilnsLess).not.toBeNull();
+      expect(
+        sheet.root.querySelector(
+          '.transport-run[data-run="pitTopsoilToKilns"] .transport-run-ded',
+        )?.textContent,
+      ).toBe("1");
+
+      // Clicking − at 0 dispatches nothing.
+      dispatch.mockClear();
+      stoneLess?.click();
+      expect(dispatch).not.toHaveBeenCalled();
+
+      // Clicking + under "one" assigns 1; under "ten" assigns 10; under "max" assigns all unassigned (3).
+      kilnsMore?.click();
+      expect(dispatch).toHaveBeenLastCalledWith({
+        kind: "assignRunVehicle",
+        run: "pitTopsoilToKilns",
+        count: 1,
+      });
+
+      curAmount = "ten";
+      sheet.paint(curMountain);
+      kilnsMore?.click();
+      expect(dispatch).toHaveBeenLastCalledWith({
+        kind: "assignRunVehicle",
+        run: "pitTopsoilToKilns",
+        count: 10,
+      });
+
+      curAmount = "max";
+      sheet.paint(curMountain);
+      kilnsMore?.click();
+      expect(dispatch).toHaveBeenLastCalledWith({
+        kind: "assignRunVehicle",
+        run: "pitTopsoilToKilns",
+        count: 3,
+      });
+      kilnsLess?.click();
+      expect(dispatch).toHaveBeenLastCalledWith({
+        kind: "unassignRunVehicle",
+        run: "pitTopsoilToKilns",
+        count: 1,
+      });
+
+      // Clicking + when 0 unassigned vehicles flashes NO_UNASSIGNED_VEHICLE without breaking NO_FREE_WORKER.
+      curMountain = {
+        ...m,
+        owned: { ...m.owned, helper: m.owned.helper + 2 },
+        assignedRuns: { pitTopsoilToKilns: 4 },
+      };
+      curAmount = "one";
+      sheet.paint(curMountain);
+      dispatch.mockClear();
+      kilnsMore?.click();
+      expect(dispatch).not.toHaveBeenCalled();
+      const note = sheet.root.querySelector<HTMLElement>(".frame-sheet-note");
+      expect(note?.hidden).toBe(false);
+      expect(note?.textContent).toBe(NO_UNASSIGNED_VEHICLE);
+
+      // Re-painting while canPlace is true and unassigned is still 0 keeps NO_UNASSIGNED_VEHICLE visible.
+      sheet.paint(curMountain);
+      expect(note?.hidden).toBe(false);
+      expect(note?.textContent).toBe(NO_UNASSIGNED_VEHICLE);
+
+      // With 0 free workers, clicking driver + flashes NO_FREE_WORKER.
+      const totalAssigned = Object.values(curMountain.jobs).reduce(
+        (sum, n) => sum + n,
+        0,
+      );
+      curMountain = {
+        ...curMountain,
+        owned: { ...curMountain.owned, helper: totalAssigned },
+      };
+      sheet.paint(curMountain);
+      const driverMore = sheet.root.querySelector<HTMLButtonElement>(
+        '.transport-controls .frame-step[data-way="place"]',
+      );
+      expect(driverMore).not.toBeNull();
+      driverMore?.click();
+      expect(note?.hidden).toBe(false);
+      expect(note?.textContent).toBe(NO_FREE_WORKER);
     });
   });
 });

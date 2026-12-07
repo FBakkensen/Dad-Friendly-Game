@@ -110,6 +110,10 @@
   text-transform: uppercase;
 }
 
+.city.five-plots .city-tag b {
+  letter-spacing: 0;
+}
+
 .city-tag small {
   font-size: var(--frame-type-12);
   color: var(--frame-tool);

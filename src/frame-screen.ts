@@ -12,12 +12,14 @@ import type { AuthController } from "./auth";
 import { createSaveLine } from "./board-save";
 import { el, hide, icon, mark, setAttr, write } from "./board-dom";
 import { deviceAmount, type DeviceStorage } from "./buys-amount";
+import { formatCompact } from "./format";
 import {
   hireKey,
   orderStrip,
   stockpiles,
   workersView,
   type Pip,
+  type Requirement,
   type Stockpile,
 } from "./frame-view";
 import type { Mountain } from "./mountain";
@@ -106,6 +108,18 @@ function paintPips(pips: readonly HTMLElement[], states: readonly Pip[]): void {
   }
 }
 
+function orderRequiresLine(requires: readonly Requirement[]): string {
+  if (requires.length < 3) {
+    return `Requires ${requires.map((need) => need.line).join(" · ")}`;
+  }
+  return requires
+    .map(
+      (need) =>
+        `${need.good === "cutStone" ? "Cut" : need.name} ${formatCompact(need.built)}/${formatCompact(need.requires)}`,
+    )
+    .join(" · ");
+}
+
 function paintOrder(parts: OrderParts, mountain: Mountain): void {
   const strip = orderStrip(mountain);
   paintPips(parts.pips, strip.pips);
@@ -113,17 +127,20 @@ function paintOrder(parts: OrderParts, mountain: Mountain): void {
   setAttr(parts.root, "data-order", strip.kind);
   hide(parts.top, strip.kind === "planning");
   if (strip.kind === "planning") {
+    setAttr(parts.root, "data-compact", undefined);
     write(parts.name, "");
     write(parts.step, "");
     write(parts.line, strip.line);
     return;
   }
+  setAttr(
+    parts.root,
+    "data-compact",
+    strip.requires.length >= 3 ? "1" : undefined,
+  );
   write(parts.name, strip.name);
   write(parts.step, strip.step);
-  write(
-    parts.line,
-    `Requires ${strip.requires.map((need) => need.line).join(" · ")}`,
-  );
+  write(parts.line, orderRequiresLine(strip.requires));
 }
 
 /** A stockpile in the top row: its count, and once the stockyard opens its room and bar (#671). */

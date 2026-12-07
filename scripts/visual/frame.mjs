@@ -36,6 +36,8 @@ import {
   slice2Part1Save,
   slice2Part1PitheadFullSave,
   slice2Part2Save,
+  slice2Part3Save,
+  sliceRailDepotRoofSave,
 } from "../../tools/browser/fixtures.ts";
 import { targetsCloserThan } from "../../src/ui-audit-measure.ts";
 import { check, section } from "./registry.mjs";
@@ -1581,7 +1583,7 @@ async function transportSheetFacts(page) {
       .filter((b) => b.w < 47.5 || b.h < 47.5);
     const cut = [
       ...sheet.querySelectorAll(
-        ".frame-sheet-title, .transport-drivers, .transport-rate, .transport-fleet, .transport-rule, .transport-key, .transport-hint, .transport-run-route, .transport-run-good, .transport-run-badge, .transport-run-rate, .transport-run-source, .transport-run-dest, .transport-run-share",
+        ".frame-sheet-title, .transport-drivers, .transport-rate, .transport-fleet, .transport-rule, .transport-key, .transport-hint, .transport-run-route, .transport-run-good, .transport-run-badge, .transport-run-rate, .transport-run-source, .transport-run-dest, .transport-run-share, .transport-run-ded-label, .transport-run-ded",
       ),
     ]
       .filter(shown)
@@ -2184,6 +2186,199 @@ for (const size of SIZES) {
       check(await noScroll(page), `${at} workforce sheet does not scroll page`);
     } finally {
       await close();
+    }
+  });
+
+  section(`${label} slice 2 part 3 screens`, async () => {
+    const { page, close } = await openScreen(
+      size,
+      slice2Part3Save(Date.now()),
+      {
+        search: "?memorySave=1&slice2Part3=1",
+        seedKey: DEV_BACKUP_KEY,
+        stopClock: true,
+      },
+    );
+    try {
+      await page.waitForSelector(".mine-levels:not([hidden])");
+      const at = `${label} slice 2 part 3:`;
+
+      // 1. Transport sheet: +Train 2-good key, Part 3 rule line, per-run −/+ steppers.
+      await tap(page, ".frame-transport");
+      await page.waitForSelector(".transport-sheet:not([hidden])");
+      await shot(page, `slice2-p3-transport-${label}`);
+      const sheet = await transportSheetFacts(page);
+      const part3Sheet = await page.evaluate(() => {
+        const train = document.querySelector(
+          '.transport-key[data-vehicle="train"]',
+        );
+        const stepRows = document.querySelectorAll(
+          ".transport-run .transport-run-steps",
+        ).length;
+        const crystalDed =
+          document.querySelector(
+            '.transport-run[data-run="pitCrystalToGlassworks"] .transport-run-ded',
+          )?.textContent ?? "";
+        const rule =
+          document.querySelector(".transport-rule")?.textContent ?? "";
+        return {
+          trainShown: train !== null && !train.hidden,
+          trainIcons: train?.querySelectorAll(".mine-key-icon").length ?? 0,
+          stepRows,
+          crystalDed,
+          rule,
+        };
+      });
+      check(await noScroll(page), `${at} transport sheet does not scroll page`);
+      check(
+        sheet.open &&
+          sheet.inside &&
+          part3Sheet.trainShown &&
+          part3Sheet.trainIcons === 2 &&
+          part3Sheet.stepRows === sheet.runs &&
+          part3Sheet.crystalDed === "1" &&
+          part3Sheet.rule ===
+            "2 dedicated · 3 unassigned share evenly across active runs.",
+        `${at} transport sheet shows +Train (2 icons), rule line, and per-run −/+ steppers (${JSON.stringify({ sheet, part3Sheet })})`,
+      );
+      check(
+        sheet.small.length === 0,
+        `${at} transport sheet: every key is at least 48px (${JSON.stringify(sheet.small)})`,
+      );
+      check(
+        sheet.cut.length === 0,
+        `${at} transport sheet: no word is cut (${sheet.cut.join(", ")})`,
+      );
+      const sheetNear = await keyGaps(page, ".transport-sheet:not([hidden])");
+      check(
+        sheetNear.length === 0,
+        `${at} transport sheet: every key stands at least 8px apart (${sheetNear.join("; ")})`,
+      );
+
+      // Tap + on pitCrystalToGlassworks and confirm dedicated count climbs 1 -> 2, then − back to 1.
+      await tap(
+        page,
+        '.transport-run[data-run="pitCrystalToGlassworks"] [data-run-way="more"]',
+      );
+      const afterMore = await page.$eval(
+        '.transport-run[data-run="pitCrystalToGlassworks"] .transport-run-ded',
+        (el) => el.textContent ?? "",
+      );
+      check(
+        afterMore === "2",
+        `${at} tapping + dedicates a vehicle (${afterMore})`,
+      );
+      await tap(
+        page,
+        '.transport-run[data-run="pitCrystalToGlassworks"] [data-run-way="less"]',
+      );
+      const afterLess = await page.$eval(
+        '.transport-run[data-run="pitCrystalToGlassworks"] .transport-run-ded',
+        (el) => el.textContent ?? "",
+      );
+      check(
+        afterLess === "1",
+        `${at} tapping − releases a dedicated vehicle (${afterLess})`,
+      );
+
+      // 2. City screen: 5-plot Rail Depot skyline, foundation line, Trains on road.
+      await tap(page, ".transport-sheet .frame-sheet-close");
+      await tap(page, '.frame-site[data-site="city"]');
+      await page.waitForSelector(".city:not([hidden])");
+      await shot(page, `slice2-p3-city-${label}`);
+      const cityFrame = await frameFacts(page);
+      const cityInfo = await page.evaluate(() => {
+        const board = globalThis.__board();
+        const tags = [...document.querySelectorAll(".city-tag")].map((el) => {
+          const r = el.getBoundingClientRect();
+          return {
+            text: el.textContent ?? "",
+            l: (r.left - board.left) / board.scale,
+            r: (r.right - board.left) / board.scale,
+            cut: el.scrollWidth > el.clientWidth + 1,
+          };
+        });
+        const overlap = tags.some(
+          (tag, idx) => idx > 0 && tag.l < tags[idx - 1].r - 0.5,
+        );
+        return {
+          tags,
+          overlap,
+          completion:
+            document.querySelector(".city-completion")?.textContent ?? "",
+          bars: document.querySelectorAll(".city-bar").length,
+          fivePlots:
+            document.querySelector(".city")?.classList.contains("five-plots") ??
+            false,
+        };
+      });
+      check(await noScroll(page), `${at} city does not scroll`);
+      check(stacked(cityFrame), `${at} city frame rows stack above save line`);
+      check(
+        cityInfo.tags.length === 5 &&
+          cityInfo.fivePlots &&
+          !cityInfo.overlap &&
+          cityInfo.tags.every((t) => !t.cut) &&
+          cityInfo.bars === 3 &&
+          cityInfo.completion === "On foundation: Opens trains in Transport.",
+        `${at} city shows 5 non-overlapping skyline tags, 3-good Rail Depot bars, and foundation line (${JSON.stringify(cityInfo)})`,
+      );
+      check(
+        cityFrame.small.length === 0,
+        `${at} city: every key is at least 48px (${JSON.stringify(cityFrame.small)})`,
+      );
+      check(
+        cityFrame.cut.length === 0,
+        `${at} city: no word is cut (${cityFrame.cut.join(", ")})`,
+      );
+      const cityNear = await keyGaps(page, FRAME_KEYS);
+      check(
+        cityNear.length === 0,
+        `${at} city: every key stands at least 8px apart (${cityNear.join("; ")})`,
+      );
+    } finally {
+      await close();
+    }
+
+    // 3. Slice 2 end card (The Rail Depot: operational) + 5-building operational skyline.
+    const roof = await openScreen(size, sliceRailDepotRoofSave(Date.now()), {
+      search: "?memorySave=1&slice2Part3=1",
+      seedKey: DEV_BACKUP_KEY,
+      stopClock: true,
+    });
+    try {
+      const at = `${label} slice 2 part 3 end card:`;
+      await roof.page.waitForSelector(
+        '.frame-card[data-card="report"]:not([hidden])',
+      );
+      await tap(roof.page, ".frame-card-key");
+      await roof.page.waitForSelector(
+        '.frame-card[data-card="end"]:not([hidden])',
+      );
+      const end = await cardFacts(roof.page);
+      await shot(roof.page, `slice2-p3-end-card-${label}`);
+      checkCard(end, at, "end");
+      check(
+        /The Rail Depot: operational/i.test(end.words) &&
+          end.words.includes(
+            "The city is planning its next building. It comes in a later update.",
+          ) &&
+          end.words.includes("Continue"),
+        `${at} Slice 2 end card names The Rail Depot operational with Continue`,
+      );
+      check(await noScroll(roof.page), `${at} end card does not scroll page`);
+      await tap(roof.page, ".frame-card-key");
+      await tap(roof.page, '.frame-site[data-site="city"]');
+      await roof.page.waitForSelector(".city:not([hidden])");
+      await shot(roof.page, `slice2-p3-city-done-${label}`);
+      const doneFrame = await frameFacts(roof.page);
+      check(await noScroll(roof.page), `${at} post-roof city does not scroll`);
+      check(
+        doneFrame.cut.length === 0,
+        `${at} post-roof city: no word is cut (${doneFrame.cut.join(", ")})`,
+      );
+    } finally {
+      await roof.close();
     }
   });
 }

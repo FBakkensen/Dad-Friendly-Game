@@ -13,7 +13,11 @@ import {
   type StepIndex,
 } from "./city";
 import { etaShort, formatCompact } from "./format";
-import { opensWords, powerWords } from "./frame-cards-words";
+import {
+  foundationOpensWords,
+  opensWords,
+  powerWords,
+} from "./frame-cards-words";
 import {
   GOOD_WORDS,
   STEP_NAMES,
@@ -21,12 +25,18 @@ import {
   requirements,
   type Pip,
 } from "./frame-view";
+import type { KeyPricePart } from "./mine-site";
 import type { Mountain } from "./mountain";
-import { partThreeOn, slice2Part1On, slice2Part2On } from "./part-switch";
+import {
+  partThreeOn,
+  slice2Part1On,
+  slice2Part2On,
+  slice2Part3On,
+} from "./part-switch";
 import { transportResearchMultiplier } from "./research";
 import { slice2LiveSnapshot, slice2OrderRates } from "./slice2-flow";
+import { canPay, type GoodId } from "./stock";
 import type { BuyAmount } from "./tiers";
-import type { GoodId } from "./stock";
 import { effectiveRates } from "./rates";
 import {
   VEHICLE_KEYS,
@@ -45,7 +55,7 @@ import {
   orderNumbers,
   vehicleCarries,
   vehicleOpen,
-  vehicleQuote,
+  vehiclePriceQuote,
   vehicleRecord,
   type Vehicle,
   type VehicleId,
@@ -110,14 +120,15 @@ export function transportPlate(mountain: Mountain): TransportPlate {
 /** A key for more vehicles at the amount key's amount, in the mine keys' form (#715). */
 export type VehicleKey = {
   readonly id: VehicleId;
-  /** What it is bought with: stone for a wagon, brick for a truck. */
+  /** What it is bought with: stone for a wagon, brick for a truck, cut stone + glass for a train. */
   readonly good: GoodId;
   readonly count: number;
-  readonly cost: number;
   readonly can: boolean;
-  /** "+Wagon · 9/s", "+10 Wagons · 90/s". */
+  /** "+Wagon · 9/s", "+10 Wagons · 90/s", "+Train · 800/s". */
   readonly face: string;
   readonly price: string;
+  /** Present only for 2-good vehicle prices (`+Train`, #785). */
+  readonly priceParts?: readonly KeyPricePart[];
   /** "1 to run": a vehicle runs with one driver (rule 2.7). */
   readonly staff: string;
   readonly label: string;
@@ -125,7 +136,8 @@ export type VehicleKey = {
 
 /**
  * Part 1 sells horse wagons; trucks come with part 3 and the Light Tower, for
- * brick, and have no key before then (#754, #818).
+ * brick (#754, #818); trains come with Slice 2 Part 3 after The Rail Depot's
+ * foundation, for cut stone and glass (#782, #785).
  */
 export function vehicleKeys(
   mountain: Mountain,
@@ -134,42 +146,57 @@ export function vehicleKeys(
   const mult = transportResearchMultiplier(mountain);
   return VEHICLES.filter((vehicle) => vehicleOpen(mountain, vehicle.id)).map(
     (vehicle) => {
-      const { count, cost } = vehicleQuote(mountain, vehicle.id, amount);
+      const quote = vehiclePriceQuote(mountain, vehicle.id, amount);
+      const count = quote.count;
       const one = count === 1;
       const moves = `${formatSpeed(vehicleCarries(vehicle, mult) * count)}/s`;
       const key = plural(count, VEHICLE_KEYS[vehicle.id]);
       const words = plural(count, VEHICLE_WORDS[vehicle.id]);
-      const price = formatCompact(cost);
-      const good = GOOD_WORDS[vehicle.good];
+      const priceParts: readonly KeyPricePart[] = quote.price.map((line) => ({
+        good: line.good,
+        text: formatCompact(line.amount),
+      }));
+      const price = priceParts[0]?.text ?? "0";
+      const priceWords = priceParts
+        .map((part) => `${part.text} ${GOOD_WORDS[part.good]}`)
+        .join(" and ");
       return {
         id: vehicle.id,
         good: vehicle.good,
         count,
-        cost,
-        can: cost <= mountain.stock[vehicle.good],
+        can: canPay(mountain.stock, quote.price),
         face: one
           ? `+${key} · ${moves}`
           : `+${String(count)} ${key} · ${moves}`,
         price,
+        ...(priceParts.length > 1 ? { priceParts } : {}),
         staff: `${String(count)} to run`,
         label: one
-          ? `Buy a ${words} for ${price} ${good}. It carries ${moves} and takes 1 to run.`
-          : `Buy ${String(count)} ${words} for ${price} ${good}. They carry ${moves} and take ${String(count)} to run.`,
+          ? `Buy a ${words} for ${priceWords}. It carries ${moves} and takes 1 to run.`
+          : `Buy ${String(count)} ${words} for ${priceWords}. They carry ${moves} and take ${String(count)} to run.`,
       };
     },
   );
 }
 
 /**
- * The dark cell in the trucks' key's place while the Light Tower is the
- * project in hand in part 3 (#754, #818): it says when trucks come and buys
- * nothing. Undefined before part 3, and once the Light Tower is operational
- * and the key itself shows.
+ * The dark cell in a locked vehicle key's place: trucks while the Light Tower
+ * is in hand in part 3 (#754, #818), and trains while The Rail Depot waits for
+ * its foundation in Slice 2 Part 3 (#782, #785).
  */
 export function vehicleHint(mountain: Mountain): string | undefined {
-  return partThreeOn() && inHand(mountain) === "lightTower"
-    ? "Trucks: after the Light Tower"
-    : undefined;
+  const hand = inHand(mountain);
+  if (partThreeOn() && hand === "lightTower") {
+    return "Trucks: after the Light Tower";
+  }
+  if (
+    slice2Part3On() &&
+    hand === "railDepot" &&
+    !vehicleOpen(mountain, "train")
+  ) {
+    return "Trains: after the Rail Depot foundation";
+  }
+  return undefined;
 }
 
 /** How far the building in hand has risen: its step and the share of it built in. */
@@ -199,11 +226,12 @@ export type Plot = {
   readonly risen: number;
 };
 
-/** The skyline has three plots in Part 1 and four (adding The Research Lab) in Slice 2 Part 2 (#779). */
+/** The skyline has 3 plots in Part 1, 4 in Part 2 (#779), and 5 with Rail Depot in Part 3 (#785). */
 const PLOTS_PART_1 = 3;
 const PLOTS_PART_2 = 4;
+const PLOTS_PART_3 = 5;
 
-/** Compact plot tag names when 4 buildings share the skyline so no tag clips at 424px. */
+/** Compact plot tag names when 4 or 5 buildings share the skyline so no tag clips at 424px. */
 function plotLabel(name: string, compact: boolean): string {
   return compact ? name.replace(/^The /, "") : name;
 }
@@ -221,7 +249,11 @@ export function plots(mountain: Mountain): readonly Plot[] {
   const project = mountain.project;
   const step = project.kind === "unordered" ? 0 : project.site.step;
   const part2 = slice2Part2On();
-  const count = part2 ? PLOTS_PART_2 : PLOTS_PART_1;
+  const count = slice2Part3On()
+    ? PLOTS_PART_3
+    : part2
+      ? PLOTS_PART_2
+      : PLOTS_PART_1;
   return Array.from({ length: count }, (_, at): Plot => {
     const building = BUILDINGS[at];
     if (building !== undefined && mountain.operational.includes(building.id)) {
@@ -403,6 +435,10 @@ export type ProjectCard =
 
 /** The power a building gives, as the card says it, and what it opens. */
 function completion(id: BuildingId): string {
+  const foundation = foundationOpensWords(id);
+  if (foundation !== "") {
+    return `On foundation: ${foundation}`;
+  }
   const words = powerWords(id);
   const opened = opensWords(id);
   if (words.length === 0 && opened === "") {

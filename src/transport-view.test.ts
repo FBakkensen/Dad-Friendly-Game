@@ -8,7 +8,12 @@ import { pitheadRoom } from "./mine-piles";
 import { pileWords, stageRows } from "./mine-view";
 import { createMountain, type Mountain } from "./mountain";
 import { nextView, siteCounts, siteOpen } from "./next-view";
-import { levels, slice2Part1, slice2Part2 } from "./part-three.harness";
+import {
+  levels,
+  slice2Part1,
+  slice2Part2,
+  slice2Part3,
+} from "./part-three.harness";
 import { NO_GRANITE_PILES, NO_LEVEL_MACHINES } from "./mine-levels";
 import { makerInputRoom } from "./makers";
 import { researchPrice, startResearch } from "./research";
@@ -539,6 +544,157 @@ describe("transport-view (#768)", () => {
         multiView.runs.find((r) => r.id === "pitCrystalToGlassworks")
           ?.sourceText,
       ).toBe("Crystal pithead 40 rock");
+    });
+  });
+
+  it("adds Part 3 manual assignment view, mixed-fleet shares, no-vehicle badge, and idle-dedicated amber lamp (#785)", () => {
+    const base = levels({
+      sunk: true,
+      operational: ["lightTower", "warehouse", "foundry", "researchLab"],
+      topsoil: 4,
+      granite: 4,
+      hoisting: 4,
+      driving: 3,
+      building: 2,
+      kilns: 1,
+      saws: 1,
+      pithead: { topsoil: 200, granite: 200, crystal: 200 },
+      stock: {
+        stones: 100_000,
+        brick: 100_000,
+        cutStone: 100_000,
+        glass: 100_000,
+        parts: 100_000,
+      },
+    });
+    const part3Mine: Mountain = {
+      ...base,
+      fleet: { horseWagon: 2, truck: 0, train: 1 },
+      mineLevels: {
+        ...base.mineLevels,
+        crystal: { machines: NO_LEVEL_MACHINES, piles: NO_GRANITE_PILES },
+      },
+      makers: { ...base.makers, glassworks: 1 },
+      jobs: { ...base.jobs, glassworks: 2 },
+      assignedRuns: { pitCrystalToGlassworks: 1 },
+    };
+
+    // Part 2 (Part 3 off): no per-run assign view, Part 1 rule line.
+    slice2Part2(() => {
+      const view = transportSheetView(part3Mine, "one");
+      expect(view.rule).toBe(TRANSPORT_RULE_PART_1);
+      expect(view.runs.every((r) => r.assign === undefined)).toBe(true);
+    });
+
+    // Part 3 on: rule counts dedicated + unassigned, Train (1 ded) separated from shared wagons.
+    slice2Part3(() => {
+      const view = transportSheetView(part3Mine, "one");
+      expect(view.rule).toBe(
+        "1 dedicated · 2 unassigned share evenly across active runs.",
+      );
+      const crystal = view.runs.find((r) => r.id === "pitCrystalToGlassworks");
+      const stone = view.runs.find((r) => r.id === "pitToStockyardStones");
+      expect(crystal?.assign).toEqual({
+        count: 1,
+        staffed: 1,
+        canLess: true,
+        canMore: true,
+      });
+      expect(crystal?.shareText).toBe("1 ded");
+      expect(stone?.assign).toEqual({
+        count: 0,
+        staffed: 0,
+        canLess: false,
+        canMore: true,
+      });
+      // 2 wagons shared across 4 unassigned active runs -> 0.5 veh each (not diluted by Train's 800/s).
+      expect(stone?.shareText).toBe("0.5 veh");
+
+      // All staffed vehicles dedicated: unassigned run with source+room shows "no vehicle", not "src empty".
+      const allDedicated: Mountain = {
+        ...part3Mine,
+        assignedRuns: {
+          pitTopsoilToKilns: 1,
+          pitGraniteToSaws: 1,
+          pitCrystalToGlassworks: 1,
+        },
+      };
+      const allDedView = transportSheetView(allDedicated, "one");
+      const stoneUnassigned = allDedView.runs.find(
+        (r) => r.id === "pitToStockyardStones",
+      );
+      expect(stoneUnassigned?.status).toBe("noVehicles");
+      expect(stoneUnassigned?.statusText).toBe("no vehicle");
+      expect(stoneUnassigned?.assign?.canMore).toBe(false);
+
+      // Dedicated slot without enough drivers shows "0/1 ded" and "no driver".
+      // Unassigned runs when unassigned vehicles exist (2 unassigned, 0 shared drivers)
+      // also show "no driver", never "no vehicle".
+      const shortDrivers: Mountain = {
+        ...part3Mine,
+        jobs: { ...part3Mine.jobs, driving: 1 },
+        assignedRuns: { pitTopsoilToKilns: 1, pitCrystalToGlassworks: 1 },
+      };
+      const shortView = transportSheetView(shortDrivers, "one");
+      const unstaffedDed = shortView.runs.find(
+        (r) => r.id === "pitCrystalToGlassworks",
+      );
+      expect(unstaffedDed?.shareText).toBe("0/1 ded");
+      expect(unstaffedDed?.status).toBe("noDrivers");
+      expect(unstaffedDed?.statusText).toBe("no driver");
+
+      const oneDedShortDrivers: Mountain = {
+        ...part3Mine,
+        jobs: { ...part3Mine.jobs, driving: 1 },
+        assignedRuns: { pitTopsoilToKilns: 1 },
+      };
+      const oneDedView = transportSheetView(oneDedShortDrivers, "one");
+      const unassignedShort = oneDedView.runs.find(
+        (r) => r.id === "pitToStockyardStones",
+      );
+      expect(unassignedShort?.status).toBe("noDrivers");
+      expect(unassignedShort?.statusText).toBe("no driver");
+
+      // Top-strip chip: all vehicles staffed + active dedicated run -> green (affordable wagon);
+      // dedicated run standing idle (srcEmpty, destFull, or onHold) -> amber even when wagon is affordable.
+      expect(transportChip(part3Mine).lamp).toBe("green");
+      const idleDedicated: Mountain = {
+        ...part3Mine,
+        pithead: { ...part3Mine.pithead, crystal: 0 },
+      };
+      expect(transportChip(idleDedicated).lamp).toBe("amber");
+      const destFullDedicated: Mountain = {
+        ...part3Mine,
+        jobs: { ...part3Mine.jobs, glassworks: 0 },
+        makerBuffers: {
+          ...part3Mine.makerBuffers,
+          glassworks: { crystalRock: 1_000_000 },
+        },
+      };
+      expect(transportChip(destFullDedicated).lamp).toBe("amber");
+      const onHoldDedicated: Mountain = {
+        ...part3Mine,
+        project: {
+          kind: "onHold",
+          site: {
+            building: "railDepot",
+            step: 0,
+            arrived: { ...EMPTY_STOCK },
+            onSite: { ...EMPTY_STOCK },
+          },
+        },
+        assignedRuns: { "stockToCity:cutStone": 1 },
+      };
+      expect(transportChip(onHoldDedicated).lamp).toBe("amber");
+    });
+
+    // Part 3 off: idle assignedRuns are ignored by the top-strip chip.
+    slice2Part2(() => {
+      const idleDedicated: Mountain = {
+        ...part3Mine,
+        pithead: { ...part3Mine.pithead, crystal: 0 },
+      };
+      expect(transportChip(idleDedicated).lamp).toBe("green");
     });
   });
 });

@@ -326,10 +326,11 @@ describe("Slice 2 Part 3 switch, Rail Depot, and Trains (#781)", () => {
       }
     });
 
-    it("ignores un-drawn vehicles cleanly in roadVehicles until Train art lands (#784)", () => {
+    it("draws trains first in roadVehicles ahead of trucks and wagons (#784, #785)", () => {
       expect(roadVehicles({ horseWagon: 1, truck: 1, train: 2 }, 3)).toEqual([
+        "train",
+        "train",
         "truck",
-        "horseWagon",
       ]);
     });
   });

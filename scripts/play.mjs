@@ -53,6 +53,8 @@ import {
   slice2Part1PitheadFullSave,
   slice2Part2Save,
   slice2Part2CrystalUnsunkSave,
+  slice2Part3Save,
+  sliceRailDepotRoofSave,
 } from "../tools/browser/fixtures.ts";
 
 /**
@@ -212,6 +214,18 @@ const SAVES = {
     save: () => slice2Part2Save(Date.now()),
     key: DEV_BACKUP_KEY,
     search: MEMORY,
+  },
+  part3: {
+    note: "slice 2 part 3 (dev preview): manual transport -/+ runs, +Train key, Rail Depot rising, Trains on road",
+    save: () => slice2Part3Save(Date.now()),
+    key: DEV_BACKUP_KEY,
+    search: `${MEMORY}&slice2Part3=1`,
+  },
+  raildepotroof: {
+    note: "slice 2 part 3 (dev preview): Rail Depot roof goes on in the night, then Slice 2 end card",
+    save: () => sliceRailDepotRoofSave(Date.now()),
+    key: DEV_BACKUP_KEY,
+    search: `${MEMORY}&slice2Part3=1`,
   },
 };
 

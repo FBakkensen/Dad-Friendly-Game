@@ -751,6 +751,10 @@
   font-size: var(--board-type-14);
 }
 
+.frame.slice2-part1 .frame-order[data-compact="1"] .frame-order-line {
+  font-size: var(--frame-type-12);
+}
+
 .frame.slice2-part1 .frame-top {
   display: grid;
   grid-template-columns: repeat(6, 1fr);
@@ -960,12 +964,15 @@
 .transport-controls {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: stretch;
   gap: var(--target-gap);
 }
 
 .transport-driver-count {
-  width: calc(var(--art) * 12);
+  width: calc(var(--art) * 10);
+  display: flex;
+  align-items: center;
+  justify-content: center;
   font-size: var(--board-type-20);
   font-weight: 400;
   text-align: center;
@@ -980,7 +987,7 @@
   flex-direction: column;
   justify-content: center;
   align-items: center;
-  padding: calc(var(--art) * 1) calc(var(--art) * 3);
+  padding: calc(var(--art) * 1) calc(var(--art) * 2);
   background: var(--frame-key);
   box-shadow: inset 0 0 0 var(--art) var(--frame-edge);
   color: var(--frame-quiet);
@@ -991,6 +998,11 @@
   background: var(--frame-go);
   box-shadow: inset 0 0 0 var(--art) var(--frame-green);
   color: var(--frame-go-ink);
+}
+
+/* 2-good +Train key gets a full row so both icons and counts stay clear at 424px (#785). */
+.frame-sheet .transport-key[data-vehicle="train"] {
+  flex-basis: 100%;
 }
 
 .frame-sheet .transport-key[hidden],
@@ -1119,6 +1131,52 @@
 
 .transport-run-track.full .transport-run-fill {
   background: var(--frame-red);
+}
+
+/* Slice 2 Part 3 per-run dedicated vehicle −/+ steppers (#785). */
+.transport-run[data-dedicated="1"] {
+  border-color: var(--frame-amber);
+}
+
+.transport-run-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--target-gap);
+  margin-top: var(--art);
+}
+
+.transport-run-ded-wrap {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: calc(var(--art) * 2);
+  min-width: 0;
+}
+
+.transport-run-ded-label {
+  font-size: var(--frame-type-12);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--frame-quiet);
+}
+
+.transport-run[data-dedicated="1"] .transport-run-ded-label {
+  color: var(--frame-amber);
+}
+
+.transport-run-steps {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--target-gap);
+}
+
+.transport-run-ded {
+  width: calc(var(--art) * 10);
+  font-size: var(--board-type-20);
+  font-weight: 400;
+  text-align: center;
+  color: var(--board-ink-bare);
 }
 
 /* Research Lab sheet (Slice 2 Part 2, #779). */

@@ -12,7 +12,7 @@ import { withFactors } from "./economy/factors";
 import { formatCompact } from "./format";
 import { orderStrip } from "./frame-view";
 import { PART_THREE_OFF, PART_TWO_OFF } from "./part-switch";
-import { slice2Part1, slice2Part2 } from "./part-three.harness";
+import { slice2Part1, slice2Part2, slice2Part3 } from "./part-three.harness";
 import { createMountain, type Mountain } from "./mountain";
 import { EMPTY_STOCK } from "./stock";
 
@@ -518,6 +518,129 @@ describe("what a building opens, in part 2 (#671)", () => {
         "Foundry",
         "Research Lab",
       ]);
+    });
+  });
+
+  it("quotes 2-good +Train key and Rail Depot foundation hint only under Slice 2 Part 3 (#785)", () => {
+    const preFoundation: Mountain = {
+      ...start(),
+      operational: ["lightTower", "warehouse", "foundry", "researchLab"],
+    };
+    slice2Part2(() => {
+      expect(vehicleKeys(preFoundation, "one").map((k) => k.id)).toEqual([
+        "horseWagon",
+        "truck",
+      ]);
+      expect(vehicleHint(preFoundation)).toBeUndefined();
+    });
+    slice2Part3(() => {
+      expect(vehicleHint(preFoundation)).toBe(
+        "Trains: after the Rail Depot foundation",
+      );
+      expect(vehicleKeys(preFoundation, "one").map((k) => k.id)).toEqual([
+        "horseWagon",
+        "truck",
+      ]);
+
+      // Foundation built (step 1): hint disappears and +Train opens with 2-good cutStone + glass price.
+      const structureRailDepot: Mountain = {
+        ...preFoundation,
+        stock: { ...EMPTY_STOCK, cutStone: 20_000_000, glass: 0 },
+        project: {
+          kind: "delivering",
+          site: {
+            building: "railDepot",
+            step: 1,
+            arrived: EMPTY_STOCK,
+            onSite: EMPTY_STOCK,
+          },
+        },
+      };
+      expect(vehicleHint(structureRailDepot)).toBeUndefined();
+      const shortGlass = vehicleKeys(structureRailDepot, "one").find(
+        (k) => k.id === "train",
+      );
+      expect(shortGlass).toMatchObject({
+        id: "train",
+        good: "cutStone",
+        count: 1,
+        can: false,
+        face: "+Train · 800/s",
+        staff: "1 to run",
+        priceParts: [
+          { good: "cutStone", text: "2M" },
+          { good: "glass", text: "500K" },
+        ],
+      });
+      expect(shortGlass?.label).toBe(
+        "Buy a train for 2M cut stone and 500K glass. It carries 800/s and takes 1 to run.",
+      );
+
+      // Enough cutStone for many trains, but glass only covers 2 (500K + 590K = 1.09M, 3rd adds 696.2K).
+      const richEnough: Mountain = {
+        ...structureRailDepot,
+        stock: { ...EMPTY_STOCK, cutStone: 50_000_000, glass: 1_200_000 },
+      };
+      const one = vehicleKeys(richEnough, "one").find((k) => k.id === "train");
+      expect(one?.can).toBe(true);
+      const max = vehicleKeys(richEnough, "max").find((k) => k.id === "train");
+      expect(max?.count).toBe(2);
+      expect(max?.can).toBe(true);
+      expect(max?.face).toBe("+2 Trains · 1,600/s");
+      expect(max?.priceParts).toHaveLength(2);
+    });
+  });
+
+  it("adds Rail Depot as the 5th skyline plot, foundation completion line, and post-roof planning card under Part 3 (#785)", () => {
+    const fourDone: Mountain = {
+      ...start(),
+      operational: ["lightTower", "warehouse", "foundry", "researchLab"],
+    };
+    slice2Part2(() => {
+      expect(plots(fourDone)).toHaveLength(4);
+      expect(projectCard(fourDone).kind).toBe("planning");
+    });
+    slice2Part3(() => {
+      const five = plots(fourDone);
+      expect(five).toHaveLength(5);
+      expect(five.map((p) => p.name)).toEqual([
+        "Light Tower",
+        "Warehouse",
+        "Foundry",
+        "Research Lab",
+        "Rail Depot",
+      ]);
+      const card = projectCard(fourDone);
+      expect(card.kind).toBe("project");
+      if (card.kind === "project") {
+        expect(card.name).toBe("The Rail Depot");
+        expect(card.bars.map((b) => b.good)).toEqual([
+          "cutStone",
+          "glass",
+          "parts",
+        ]);
+        expect(card.completion).toBe(
+          "On foundation: Opens trains in Transport.",
+        );
+      }
+      const allDone: Mountain = {
+        ...fourDone,
+        operational: [
+          "lightTower",
+          "warehouse",
+          "foundry",
+          "researchLab",
+          "railDepot",
+        ],
+      };
+      const planning = projectCard(allDone);
+      expect(planning.kind).toBe("planning");
+      if (planning.kind === "planning") {
+        expect(planning.name).toBe("The Rail Depot");
+        expect(planning.line).toBe(
+          "The Rail Depot is operational · the city is planning its next building",
+        );
+      }
     });
   });
 });
