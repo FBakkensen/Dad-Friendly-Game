@@ -12,13 +12,16 @@ import {
   SLICE_2_PART_3_OFF,
   slice2Part3On,
 } from "../part-switch";
+import { EMPTY_STOCK } from "../stock";
 import { unassignedVehicles, runSnapshots } from "../transport";
 import {
   assignPlan,
   assignmentKey,
+  bestVehicle,
   freshPlan,
   resetAssignmentWeighing,
 } from "./fresh-dad";
+import { pays, weighed } from "./fresh-kit";
 import type { FreshHabits } from "./policy";
 import { discover } from "./registry";
 import { parsePolicyExport } from "./policy";
@@ -294,5 +297,68 @@ describe("Slice 2 Part 3 lab (#782)", () => {
     expect(plan.some((action) => action.kind === "assignRunVehicle")).toBe(
       false,
     );
+  });
+
+  it("weighed prices a spare-stone horse wagon at full production cost rather than 0s (#821)", () => {
+    const base = railDepotOrderMountain();
+    const lateWagonState: Mountain = {
+      ...base,
+      owned: { ...base.owned, helper: 150 },
+      fleet: { horseWagon: 40, truck: 0, train: 0 },
+      jobs: { ...base.jobs, driving: 40 },
+      stock: { ...base.stock, stones: 200_000_000 },
+    };
+    const wagonPlan = [
+      { kind: "buyVehicle" as const, id: "horseWagon" as const },
+      { kind: "buyTier" as const, id: "helper" as const },
+      { kind: "placeWorker" as const, job: "driving" as const, count: 1 },
+    ];
+    const weigh = withFactors(LAB_FACTORS, () =>
+      weighed(lateWagonState, wagonPlan),
+    );
+    expect(weigh.earn).toBeGreaterThan(0);
+    expect(pays(weigh)).toBe(false);
+  });
+
+  it("bestVehicle ranks Train over Truck and Horse Wagon when Rail Depot foundation opens (#821)", () => {
+    const base = railDepotOrderMountain();
+    const depotFoundation: Mountain = {
+      ...base,
+      project: {
+        kind: "delivering",
+        site: {
+          building: "railDepot",
+          step: 1,
+          arrived: EMPTY_STOCK,
+          onSite: EMPTY_STOCK,
+        },
+      },
+      // All 230 workers placed (0 freeWorkers) so every new vehicle must hire a driver.
+      owned: { ...base.owned, helper: 230 },
+      fleet: { horseWagon: 20, truck: 10, train: 0 },
+      jobs: { ...base.jobs, drilling: 115, driving: 30 },
+      stock: {
+        stones: 500_000_000,
+        brick: 500_000_000,
+        cutStone: 20_000_000,
+        glass: 10_000_000,
+        parts: 10_000_000,
+      },
+    };
+    const picked = withFactors(LAB_FACTORS, () => bestVehicle(depotFoundation));
+    expect(picked?.[0]).toEqual({ kind: "buyVehicle", id: "train" });
+
+    // Even when every open vehicle costs 0s in zero-income stock, larger carry breaks ties (train > truck > horseWagon).
+    const zeroEarnState: Mountain = {
+      ...depotFoundation,
+      owned: { ...depotFoundation.owned, helper: 202 },
+      fleet: { horseWagon: 1, truck: 1, train: 0 },
+      jobs: { ...depotFoundation.jobs, driving: 2 },
+      cages: { assigned: { topsoil: 0, granite: 0, crystal: 0 }, trips: {} },
+    };
+    const zeroPicked = withFactors(LAB_FACTORS, () =>
+      bestVehicle(zeroEarnState),
+    );
+    expect(zeroPicked?.[0]).toEqual({ kind: "buyVehicle", id: "train" });
   });
 });

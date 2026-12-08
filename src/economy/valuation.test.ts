@@ -17,6 +17,7 @@ import {
   grossRockThroughput,
   helperBill,
   priceEarnSeconds,
+  productionEarnSeconds,
   scheduleShare,
   waitSeconds,
 } from "./valuation";
@@ -146,6 +147,43 @@ describe("valuation steady-state helpers", () => {
       expect(priceEarnSeconds(m, [{ good: "brick", amount: 100 }])).toBe(
         Infinity,
       );
+    });
+  });
+
+  it("productionEarnSeconds charges produced spare goods in full and uses stock cover only at zero steady income", () => {
+    withFactors(PLAY_FACTORS, () => {
+      const m = slice2Mine({
+        operational: ["lightTower", "warehouse"],
+        fleet: { horseWagon: 5, truck: 0, train: 0 },
+        jobs: {
+          ...NO_JOBS,
+          drilling: 3,
+          haulage: 3,
+          hoisting: 3,
+          driving: 5,
+        },
+        stock: { ...EMPTY_STOCK, stones: 100_000, brick: 500 },
+      });
+      const income = goodsIncome(m);
+      expect(income.stones ?? 0).toBeGreaterThan(0);
+      expect(income.brick ?? 0).toBe(0);
+      // Spare good with positive income (stones, Foundry is next): never subtracts stock.
+      expect(
+        productionEarnSeconds(m, [{ good: "stones", amount: 1_000 }]),
+      ).toBeCloseTo(1_000 / (income.stones ?? 1), 6);
+      // Zero-income good covered by stock costs 0s; uncovered costs Infinity.
+      expect(productionEarnSeconds(m, [{ good: "brick", amount: 100 }])).toBe(
+        0,
+      );
+      expect(productionEarnSeconds(m, [{ good: "brick", amount: 600 }])).toBe(
+        Infinity,
+      );
+      expect(
+        productionEarnSeconds(m, [
+          { good: "stones", amount: 1_000 },
+          { good: "brick", amount: 100 },
+        ]),
+      ).toBeCloseTo(1_000 / (income.stones ?? 1), 6);
     });
   });
 

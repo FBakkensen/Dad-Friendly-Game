@@ -324,6 +324,31 @@ export function priceEarnSeconds(mountain: Mountain, price: Price): number {
 }
 
 /**
+ * Full production time across `price` using steady income (`rate > RATE_DUST`)
+ * without subtracting current stock; falls back to stock cover (`0` if held,
+ * `Infinity` if short) only when steady net income is zero (#821).
+ */
+export function productionEarnSeconds(
+  mountain: Mountain,
+  price: Price,
+): number {
+  const income = goodsIncome(mountain);
+  let seconds = 0;
+  for (const line of price) {
+    if (line.amount <= 0) {
+      continue;
+    }
+    const rate = income[line.good] ?? 0;
+    if (rate > RATE_DUST) {
+      seconds += line.amount / rate;
+    } else if (mountain.stock[line.good] < line.amount) {
+      return Infinity;
+    }
+  }
+  return seconds;
+}
+
+/**
  * Seconds until `mountain.stock` covers every line of `price` at current
  * steady income (`0` when already covered, `Infinity` if any lacking good has
  * zero steady income).

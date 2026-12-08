@@ -9,6 +9,7 @@ import {
   levelsRates,
   madeSeconds,
   orderRates,
+  productionEarnSeconds,
   secondsSooner,
   withPocket,
 } from "../economy/valuation";
@@ -28,6 +29,7 @@ export {
   goodsIncome,
   levelsRates,
   orderRates,
+  productionEarnSeconds,
   secondsSooner,
   withPocket,
 };
@@ -181,7 +183,7 @@ export function weighed(mountain: Mountain, plan: Plan): Weighed {
     plan,
     price,
     saved,
-    earn: earnSeconds(mountain, price),
+    earn: productionEarnSeconds(mountain, price),
     covered: coversPrice(mountain, price, 1),
   };
 }

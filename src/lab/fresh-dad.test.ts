@@ -7,6 +7,7 @@ import { effectiveRates } from "../rates";
 import { PILE_HOLDS } from "../mine-piles";
 import { fleetSize } from "../transport";
 import { NO_JOBS, type JobId, type Jobs } from "../workforce";
+import { EMPTY_STOCK } from "../stock";
 import {
   bestRaise,
   drainsTheMine,
@@ -292,6 +293,37 @@ describe("raising the line (#655)", () => {
       const rich = { ...start, stock: { ...start.stock, stones: cost * 3 } };
       expect(freshPlan(rich, ONCE, 2)).toEqual(raise?.plan);
       expect(freshPlan(rich, ONCE, 4)).not.toEqual(raise?.plan);
+    });
+  });
+
+  it("does not buy a raise or hold when payback exceeds remaining build time (#821)", () => {
+    fresh(() => {
+      // Nearly finished Light Tower roof (500 stones left) on hold, while the next raise
+      // costs thousands of seconds (many helpers already hired).
+      const base = mine(
+        {
+          drilling: 25,
+          haulage: 25,
+          hoisting: 25,
+          driving: 3,
+          building: 3,
+          kilns: 0,
+        },
+        { wagons: 3, pocket: 500_000 },
+      );
+      const held: Mountain = {
+        ...base,
+        project: {
+          kind: "onHold",
+          site: {
+            building: "lightTower",
+            step: 2,
+            arrived: { ...EMPTY_STOCK, stones: 999_500 },
+            onSite: EMPTY_STOCK,
+          },
+        },
+      };
+      expect(freshPlan(held, ONCE, 1)).toEqual([{ kind: "resumeOrder" }]);
     });
   });
 });
