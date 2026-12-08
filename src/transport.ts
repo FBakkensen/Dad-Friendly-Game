@@ -875,7 +875,7 @@ export function factoryRunId(good: FactoryInputGood): RunId {
   return good === "cutStone" ? "stockToFactoryCutStone" : "stockToFactoryGlass";
 }
 
-function makerRunForLevel(level: MineLevelId): RunId {
+export function makerRunForLevel(level: MineLevelId): RunId {
   if (level === "topsoil") {
     return "pitTopsoilToKilns";
   }
@@ -1705,6 +1705,7 @@ type RateState = {
   readonly runRates: Record<RunId, number>;
   readonly pitheadDrain: Record<MineLevelId, number>;
   readonly stoneFromPithead: Record<MineLevelId, number>;
+  readonly dedStoneFromPithead: Record<MineLevelId, number>;
 };
 
 function rateWant(state: RateState, id: RunId): number {
@@ -1798,7 +1799,9 @@ function resolveDedicatedPitheadRatePass(
     }
     const cap = state.remPit[level];
     const scale = Number.isFinite(cap) && total > cap ? cap / total : 1;
-    moved += takePitheadStoneRate(state, level, sWant * scale);
+    const sTake = takePitheadStoneRate(state, level, sWant * scale);
+    state.dedStoneFromPithead[level] += sTake;
+    moved += sTake;
     const mTake = takePitheadMakerRate(state, level, mDed * scale);
     remMaker[level] -= mTake;
     moved += mTake;
@@ -2022,6 +2025,7 @@ export function allocateRunRates(
   readonly runRates: Readonly<Record<RunId, number>>;
   readonly pitheadDrain: Readonly<Record<MineLevelId, number>>;
   readonly stoneFromPithead: Readonly<Record<MineLevelId, number>>;
+  readonly dedStoneFromPithead: Readonly<Record<MineLevelId, number>>;
 } {
   const state: RateState = {
     open,
@@ -2034,6 +2038,7 @@ export function allocateRunRates(
     runRates: runRecord(0),
     pitheadDrain: { topsoil: 0, granite: 0, crystal: 0 },
     stoneFromPithead: { topsoil: 0, granite: 0, crystal: 0 },
+    dedStoneFromPithead: { topsoil: 0, granite: 0, crystal: 0 },
   };
   if (budgets !== undefined) {
     runBudgetedRatePasses(state, budgets, assigned ?? NO_ASSIGNED_RUNS);
@@ -2041,6 +2046,7 @@ export function allocateRunRates(
       runRates: state.runRates,
       pitheadDrain: state.pitheadDrain,
       stoneFromPithead: state.stoneFromPithead,
+      dedStoneFromPithead: state.dedStoneFromPithead,
     };
   }
   let left = fleetRateTotal;
@@ -2071,6 +2077,7 @@ export function allocateRunRates(
     runRates: state.runRates,
     pitheadDrain: state.pitheadDrain,
     stoneFromPithead: state.stoneFromPithead,
+    dedStoneFromPithead: state.dedStoneFromPithead,
   };
 }
 

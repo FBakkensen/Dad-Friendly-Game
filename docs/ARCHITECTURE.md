@@ -68,8 +68,10 @@ page is the map, plus the rules that keep it that way.
    the builders' pace) says it shortens the step, and one dedication at a time
    keeps it a few taps. `assignMoves` reports the assignment taps a sitting takes and
    `railDepotDays` is report-only. Trains open once The Rail Depot's
-   foundation is built (Flemming, 4 Dec 2026), though no player type buys one
-   yet (#821, the late wagon rut); the gate's lab step runs with `--no-log`
+   foundation is built (Flemming, 4 Dec 2026), and non-mover player types buy
+   them once the foundation opens (#821: Option A Refinery-first pithead
+   priority, `productionEarnSeconds` valuation, raise-payback/vehicle-ranking
+   fixes, and tuned `SLICE_2_VEHICLES` curves); the gate's lab step runs with `--no-log`
    (#782), since the NDJSON log is the design workbench's and Part 3 made it
    15x the run's cost. Today's mountain's player types (`lab/policies`), their `decide`, the
    band report and the sensitivity sweep went in #737.

@@ -36,6 +36,8 @@ import {
   startResearch,
 } from "./research";
 import {
+  accrueSlice2Live,
+  accrueSlice2Stretches,
   slice2GrossRockRate,
   slice2OrderRates,
   stretchSlice2,
@@ -1415,6 +1417,69 @@ describe("Slice 2 Part 3 switch, Rail Depot, and Trains (#781)", () => {
           live: true,
         });
         expect(resumed.mountain.stock.stones).toBeGreaterThan(0);
+      });
+    });
+
+    it("matches live Option A pithead priority in offline stretches when pitToStockyardStones combines dedicated and shared capacity", () => {
+      withFactors(PART_3_FACTORS, () => {
+        const kilnBase = withPart3Ready({
+          fleet: { horseWagon: 10, truck: 0, train: 0 },
+          makers: { ...createMountain().makers, kiln: 2 },
+          jobs: { ...createMountain().jobs, driving: 10, kilns: 2 },
+          pithead: { topsoil: 50, granite: 0, crystal: 0 },
+        });
+        const kilnRoom = makerInputRoom(kilnBase, "kiln", "topsoilRock");
+        const mSharedKilns: Mountain = {
+          ...kilnBase,
+          makerBuffers: {
+            ...kilnBase.makerBuffers,
+            kiln: { topsoilRock: kilnRoom - 48 },
+          },
+          assignedRuns: { pitToStockyardStones: 1 },
+        };
+
+        const live1 = accrueSlice2Live(mSharedKilns, 0, 1_000, 1);
+        const away1 = accrueSlice2Stretches(mSharedKilns, 0, 1_000, 1);
+        expect(live1.gained.stones).toBe(18);
+        expect(away1.gained.stones).toBe(18);
+        expect(live1.gained.brick).toBe(24);
+        expect(away1.gained.brick).toBe(24);
+        expect(away1.mountain.pithead.topsoil).toBe(
+          live1.mountain.pithead.topsoil,
+        );
+        expect(away1.mountain.makerBuffers.kiln.topsoilRock).toBe(
+          live1.mountain.makerBuffers.kiln.topsoilRock,
+        );
+
+        // Both dedicated (18/s each) + remaining 144/s shared: 18 dedicated stone, 32 to kilns, 0 pithead left
+        const mBothDed: Mountain = {
+          ...mSharedKilns,
+          assignedRuns: {
+            pitToStockyardStones: 1,
+            pitTopsoilToKilns: 1,
+          },
+        };
+        const live2 = accrueSlice2Live(mBothDed, 0, 1_000, 1);
+        const away2 = accrueSlice2Stretches(mBothDed, 0, 1_000, 1);
+        expect(live2.gained.stones).toBe(18);
+        expect(away2.gained.stones).toBe(18);
+        expect(away2.mountain.pithead.topsoil).toBe(0);
+        expect(away2.mountain.makerBuffers.kiln.topsoilRock).toBe(
+          live2.mountain.makerBuffers.kiln.topsoilRock,
+        );
+
+        // Scarce pithead (20) with both dedicated (18/s each): splits 10/10 proportionally on both live and offline
+        const mScarce: Mountain = {
+          ...mBothDed,
+          pithead: { topsoil: 20, granite: 0, crystal: 0 },
+        };
+        const live3 = accrueSlice2Live(mScarce, 0, 1_000, 1);
+        const away3 = accrueSlice2Stretches(mScarce, 0, 1_000, 1);
+        expect(live3.gained.stones).toBe(10);
+        expect(away3.gained.stones).toBe(10);
+        expect(away3.mountain.makerBuffers.kiln.topsoilRock).toBe(
+          live3.mountain.makerBuffers.kiln.topsoilRock,
+        );
       });
     });
   });
