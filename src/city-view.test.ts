@@ -568,18 +568,18 @@ describe("what a building opens, in part 2 (#671)", () => {
         face: "+Train · 800/s",
         staff: "1 to run",
         priceParts: [
-          { good: "cutStone", text: "2M" },
-          { good: "glass", text: "500K" },
+          { good: "cutStone", text: "400K" },
+          { good: "glass", text: "100K" },
         ],
       });
       expect(shortGlass?.label).toBe(
-        "Buy a train for 2M cut stone and 500K glass. It carries 800/s and takes 1 to run.",
+        "Buy a train for 400K cut stone and 100K glass. It carries 800/s and takes 1 to run.",
       );
 
-      // Enough cutStone for many trains, but glass only covers 2 (500K + 590K = 1.09M, 3rd adds 696.2K).
+      // Enough cutStone for many trains, but glass only covers 2 (100K + 118K = 218K, 3rd adds 139.24K).
       const richEnough: Mountain = {
         ...structureRailDepot,
-        stock: { ...EMPTY_STOCK, cutStone: 50_000_000, glass: 1_200_000 },
+        stock: { ...EMPTY_STOCK, cutStone: 50_000_000, glass: 240_000 },
       };
       const one = vehicleKeys(richEnough, "one").find((k) => k.id === "train");
       expect(one?.can).toBe(true);

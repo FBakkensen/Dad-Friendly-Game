@@ -244,10 +244,11 @@ export function fleetSize(mountain: Pick<Mountain, "fleet">): number {
 }
 
 /**
- * Slice 2 vehicle tuning (#767 / #757 / #818 / #781): horse wagons carry pithead
- * rock and City orders until The Light Tower opens brick-priced trucks;
- * trucks carry 200/s at ×1.18 to clear the early rut while leaving headroom
- * for Slice 2 Part 3 trains (`800/s`, starting values for #782 lab).
+ * Slice 2 vehicle tuning (#767 / #757 / #818 / #781 / #821): horse wagons carry
+ * pithead rock and City orders until The Light Tower opens brick-priced trucks;
+ * steeper wagon (×1.4) and truck (×1.65 at 100K brick) growth caps the early
+ * wagon/truck spree so Part 3 trains (`800/s`, `400K cutStone + 100K glass` at
+ * ×1.18) win once The Rail Depot's foundation opens.
  */
 const SLICE_2_VEHICLES: Readonly<
   Record<
@@ -261,18 +262,18 @@ const SLICE_2_VEHICLES: Readonly<
 > = {
   horseWagon: {
     price: [{ good: "stones", firstCost: 500 }],
-    growth: 1.26,
+    growth: 1.4,
     carries: 18,
   },
   truck: {
     price: [{ good: "brick", firstCost: 100_000 }],
-    growth: 1.18,
+    growth: 1.65,
     carries: 200,
   },
   train: {
     price: [
-      { good: "cutStone", firstCost: 2_000_000 },
-      { good: "glass", firstCost: 500_000 },
+      { good: "cutStone", firstCost: 400_000 },
+      { good: "glass", firstCost: 100_000 },
     ],
     growth: 1.18,
     carries: 800,

@@ -755,8 +755,8 @@ describe("valueOf unified multi-good spend scoring", () => {
       expect(noNeed.gainPerSec).toBe(0);
       expect(noNeed.paybackSec).toBe(Infinity);
 
-      // Unblocks a capped spend: with 45 horse wagons owned on a transport-capped
-      // mine, the next horse wagon costs ~13M stones (exceeds level-0 stockyard
+      // Unblocks a capped spend: with 31 horse wagons owned on a transport-capped
+      // mine, the next horse wagon costs ~12.1M stones (exceeds level-0 stockyard
       // room of 6M stones before Warehouse) and fits after expanding (18M stones).
       const needsRoomForWagon = slice2Mine({
         operational: ["lightTower"],
@@ -767,7 +767,7 @@ describe("valueOf unified multi-good spend scoring", () => {
           hoist: 10,
           drill: 10,
         },
-        fleet: { horseWagon: 45, truck: 0, train: 0 },
+        fleet: { horseWagon: 31, truck: 0, train: 0 },
         makers: { ...createMountain().makers, kiln: 3 },
         jobs: {
           ...NO_JOBS,

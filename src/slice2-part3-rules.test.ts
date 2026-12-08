@@ -204,16 +204,16 @@ describe("Slice 2 Part 3 switch, Rail Depot, and Trains (#781)", () => {
         const ready = withPart3Ready();
         expect(vehicleOpen(ready, "train")).toBe(true);
         expect(vehiclePrice(ready, "train")).toEqual([
-          { good: "cutStone", amount: 2_000_000 },
-          { good: "glass", amount: 500_000 },
+          { good: "cutStone", amount: 400_000 },
+          { good: "glass", amount: 100_000 },
         ]);
 
         const oneOwned = withPart3Ready({
           fleet: { ...vehicleRecord(0), horseWagon: 1, train: 1 },
         });
         expect(vehiclePrice(oneOwned, "train")).toEqual([
-          { good: "cutStone", amount: Math.ceil(2_000_000 * 1.18) },
-          { good: "glass", amount: Math.ceil(500_000 * 1.18) },
+          { good: "cutStone", amount: Math.ceil(400_000 * 1.18) },
+          { good: "glass", amount: Math.ceil(100_000 * 1.18) },
         ]);
 
         const trainRow = VEHICLES.find((v) => v.id === "train");
@@ -232,20 +232,20 @@ describe("Slice 2 Part 3 switch, Rail Depot, and Trains (#781)", () => {
           },
           () => {
             expect(vehiclePrice(ready, "train")).toEqual([
-              { good: "cutStone", amount: 4_000_000 },
-              { good: "glass", amount: 1_000_000 },
+              { good: "cutStone", amount: 800_000 },
+              { good: "glass", amount: 200_000 },
             ]);
             expect(vehiclePrice(oneOwned, "train")).toEqual([
               {
                 good: "cutStone",
                 amount: Math.ceil(
-                  Number((4_000_000 * (1.18 * 1.5)).toPrecision(12)),
+                  Number((800_000 * (1.18 * 1.5)).toPrecision(12)),
                 ),
               },
               {
                 good: "glass",
                 amount: Math.ceil(
-                  Number((1_000_000 * (1.18 * 1.5)).toPrecision(12)),
+                  Number((200_000 * (1.18 * 1.5)).toPrecision(12)),
                 ),
               },
             ]);
@@ -257,20 +257,20 @@ describe("Slice 2 Part 3 switch, Rail Depot, and Trains (#781)", () => {
           stock: {
             ...createMountain().stock,
             cutStone: 50_000_000,
-            glass: 1_100_000,
+            glass: 240_000,
           },
         });
         const quote = vehiclePriceQuote(glassLimited, "train", "max");
         expect(quote.count).toBe(2);
         expect(quote.price).toEqual([
-          { good: "cutStone", amount: 2_000_000 + Math.ceil(2_000_000 * 1.18) },
-          { good: "glass", amount: 500_000 + Math.ceil(500_000 * 1.18) },
+          { good: "cutStone", amount: 400_000 + Math.ceil(400_000 * 1.18) },
+          { good: "glass", amount: 100_000 + Math.ceil(100_000 * 1.18) },
         ]);
 
         const bought = buyVehicle(glassLimited, "train");
         expect(bought.fleet.train).toBe(1);
-        expect(bought.stock.cutStone).toBe(50_000_000 - 2_000_000);
-        expect(bought.stock.glass).toBe(1_100_000 - 500_000);
+        expect(bought.stock.cutStone).toBe(50_000_000 - 400_000);
+        expect(bought.stock.glass).toBe(240_000 - 100_000);
       });
     });
 
@@ -1580,8 +1580,8 @@ describe("Slice 2 Part 3 switch, Rail Depot, and Trains (#781)", () => {
         const buyTrain = { kind: "buyVehicle" as const, id: "train" as const };
         expect(actions).toContainEqual(buyTrain);
         expect(actionPrice(m, buyTrain)).toEqual([
-          { good: "cutStone", amount: 2_000_000 },
-          { good: "glass", amount: 500_000 },
+          { good: "cutStone", amount: 400_000 },
+          { good: "glass", amount: 100_000 },
         ]);
         const withGlassLine: Mountain = {
           ...m,
