@@ -46,9 +46,11 @@ import { stockpileRoom } from "./stockyard";
 import { tierById, tierCost } from "./tiers";
 import {
   RUN_ORDER,
+  allocateRunRates,
   applyTransportTransfer,
   fleetRate,
   planTransportTransfer,
+  runRecord,
   runSnapshots,
   vehiclePrice,
 } from "./transport";
@@ -375,7 +377,7 @@ describe("physical transport runs: water-filling & source contention (#766, rule
     });
   });
 
-  it("splits scarce shared pithead proportionally between Stone and Kilns without overdrawing", () => {
+  it("serves Refinery maker pithead runs before unassigned Stone without overdrawing (#821)", () => {
     slice2Part1(() => {
       const m = levels({
         sunk: false,
@@ -388,8 +390,8 @@ describe("physical transport runs: water-filling & source contention (#766, rule
       expect(
         transfer.moved.pitToStockyardStones + transfer.moved.pitTopsoilToKilns,
       ).toBe(10);
-      expect(transfer.moved.pitToStockyardStones).toBe(5);
-      expect(transfer.moved.pitTopsoilToKilns).toBe(5);
+      expect(transfer.moved.pitTopsoilToKilns).toBe(10);
+      expect(transfer.moved.pitToStockyardStones).toBe(0);
       const applied = applyTransportTransfer(m, transfer);
       expect(applied.mountain.pithead.topsoil).toBe(0);
     });
@@ -429,6 +431,58 @@ describe("physical transport runs: water-filling & source contention (#766, rule
         moved: Readonly<Record<(typeof RUN_ORDER)[number], number>>,
       ) => RUN_ORDER.reduce((acc, id) => acc + moved[id], 0);
       expect(sum(high.moved)).toBeGreaterThanOrEqual(sum(low.moved));
+    });
+  });
+
+  it("never lowers Refinery pithead runs when adding fleet capacity (#821)", () => {
+    slice2Part1(() => {
+      const base = levels({
+        sunk: true,
+        kilns: 1,
+        saws: 1,
+        pithead: { topsoil: 80, granite: 60 },
+        stock: { stones: 0, brick: 0 },
+        driving: 2,
+      });
+      const sawCap = makerInputRoom(base, "saw", "graniteRock");
+      const m: Mountain = {
+        ...base,
+        makerBuffers: {
+          ...base.makerBuffers,
+          saw: { graniteRock: sawCap - 40 },
+        },
+      };
+      const low = planTransportTransfer(m, 120);
+      const high = planTransportTransfer(m, 920);
+      expect(high.moved.pitTopsoilToKilns).toBeGreaterThanOrEqual(
+        low.moved.pitTopsoilToKilns,
+      );
+      expect(high.moved.pitGraniteToSaws).toBeGreaterThanOrEqual(
+        low.moved.pitGraniteToSaws,
+      );
+
+      const open = runRecord(false);
+      open.pitToStockyardStones = true;
+      open.pitTopsoilToKilns = true;
+      open.pitGraniteToSaws = true;
+      const destCaps = runRecord(0);
+      destCaps.pitToStockyardStones = Infinity;
+      destCaps.pitTopsoilToKilns = Infinity;
+      destCaps.pitGraniteToSaws = 40;
+      const sources = {
+        openLvls: ["topsoil", "granite"] as const,
+        pitheadCap: { topsoil: 80, granite: 60, crystal: 0 },
+        pitheadWeight: { topsoil: 80, granite: 60, crystal: 0 },
+        stockCap: { stones: 0, brick: 0, cutStone: 0, glass: 0, parts: 0 },
+      };
+      const lowRates = allocateRunRates(120, open, destCaps, sources);
+      const highRates = allocateRunRates(920, open, destCaps, sources);
+      expect(highRates.runRates.pitTopsoilToKilns).toBeGreaterThanOrEqual(
+        lowRates.runRates.pitTopsoilToKilns,
+      );
+      expect(highRates.runRates.pitGraniteToSaws).toBeGreaterThanOrEqual(
+        lowRates.runRates.pitGraniteToSaws,
+      );
     });
   });
 });

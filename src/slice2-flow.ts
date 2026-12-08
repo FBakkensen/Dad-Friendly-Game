@@ -1703,6 +1703,28 @@ function spillMakerCapToStone(
   }
 }
 
+function splitLevelStretchPithead(
+  avail: number,
+  wantStone: number,
+  wantMaker: number,
+  stoneDed: boolean,
+  makerDed: boolean,
+): { readonly stone: number; readonly maker: number } {
+  if (!stoneDed) {
+    const maker = Math.min(avail, wantMaker);
+    return { stone: Math.min(avail - maker, wantStone), maker };
+  }
+  if (!makerDed) {
+    const stone = Math.min(avail, wantStone);
+    return { stone, maker: Math.min(avail - stone, wantMaker) };
+  }
+  const split = shareProportional(avail, ["stone", "maker"], {
+    stone: wantStone,
+    maker: wantMaker,
+  });
+  return { stone: split.stone ?? 0, maker: split.maker ?? 0 };
+}
+
 /** Moves pithead rock into Stone and Refinery rock buffers over a multi-second stretch. */
 function moveStretchPithead(
   mountain: Mountain,
@@ -1720,14 +1742,25 @@ function moveStretchPithead(
     granite: 0,
     crystal: 0,
   };
+  const sDed =
+    slice2Part3On() && (mountain.assignedRuns.pitToStockyardStones ?? 0) > 0;
   for (const level of openLvls) {
-    const split = shareProportional(
+    const mRun: RunId =
+      level === "topsoil"
+        ? "pitTopsoilToKilns"
+        : level === "granite"
+          ? "pitGraniteToSaws"
+          : "pitCrystalToGlassworks";
+    const mDed = slice2Part3On() && (mountain.assignedRuns[mRun] ?? 0) > 0;
+    const split = splitLevelStretchPithead(
       mountain.pithead[level],
-      ["stone", "maker"],
-      { stone: wantStone[level], maker: wantMaker[level] },
+      wantStone[level],
+      wantMaker[level],
+      sDed,
+      mDed,
     );
-    stoneFrom[level] = split.stone ?? 0;
-    makerMoved[level] = split.maker ?? 0;
+    stoneFrom[level] = split.stone;
+    makerMoved[level] = split.maker;
   }
   const gainedStones =
     stoneFrom.topsoil + stoneFrom.granite + stoneFrom.crystal;
@@ -2875,6 +2908,7 @@ function steadyPart2Solve(
   includeStock: boolean,
 ): {
   readonly income: Partial<Stock>;
+  readonly gross: Partial<Stock>;
   readonly cityCarry: number;
   readonly runRates: Readonly<Record<RunId, number>>;
 } {
@@ -2920,6 +2954,7 @@ function steadyPart2Solve(
       ),
       parts: state.gross.parts,
     },
+    gross: state.gross,
     cityCarry: cityCarryFromRates(base.budgets, state.runRates),
     runRates: state.runRates,
   };
@@ -2960,26 +2995,40 @@ export function slice2GrossRockRate(mountain: Mountain): number {
   );
 }
 
+function slice2IncomeRates(mountain: Mountain): {
+  readonly income: Partial<Stock>;
+  readonly gross: Partial<Stock>;
+} {
+  const base = steadyBase(mountain);
+  if (base.fleet <= 0) {
+    const empty = { ...EMPTY_STOCK };
+    return { income: empty, gross: empty };
+  }
+  if (slice2Part2On() && hasPart2Maker(mountain)) {
+    const solved = steadyPart2Solve(mountain, base, NO_CITY_OPEN, 0, false);
+    return { income: solved.income, gross: solved.gross };
+  }
+  const income = incomeFromRunRates(
+    runSteadyAlloc(mountain, base, NO_CITY_OPEN, ZERO_STOCK_CAP, ZERO_STOCK_CAP)
+      .runRates,
+  );
+  return { income, gross: income };
+}
+
 /**
  * Steady-state good income/s into the stockyard under Slice 2 physical
  * transport (pithead -> stockyard/makers only, ignoring full stockpiles).
  */
 export function slice2SteadyIncome(mountain: Mountain): Partial<Stock> {
-  const base = steadyBase(mountain);
-  if (base.fleet <= 0) {
-    return { ...EMPTY_STOCK };
-  }
-  if (slice2Part2On() && hasPart2Maker(mountain)) {
-    return steadyPart2Solve(mountain, base, NO_CITY_OPEN, 0, false).income;
-  }
-  const alloc = runSteadyAlloc(
-    mountain,
-    base,
-    NO_CITY_OPEN,
-    ZERO_STOCK_CAP,
-    ZERO_STOCK_CAP,
-  );
-  return incomeFromRunRates(alloc.runRates);
+  return slice2IncomeRates(mountain).income;
+}
+
+/**
+ * Steady-state gross production/s before downstream maker/Factory consumption
+ * under Slice 2 physical transport (#821).
+ */
+export function slice2GrossIncome(mountain: Mountain): Partial<Stock> {
+  return slice2IncomeRates(mountain).gross;
 }
 
 function steadyPart1OrderRates(

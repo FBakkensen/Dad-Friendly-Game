@@ -888,44 +888,23 @@ describe("Slice 2 Part 3 switch, Rail Depot, and Trains (#781)", () => {
       });
     });
 
-    it("splits shared pithead contention proportionally by total proposed rate (dedicated + shared)", () => {
+    it("serves Refinery runs before shared Stone overflow even when a Truck is unassigned (#821)", () => {
       withFactors(PART_3_FACTORS, () => {
-        // pitTopsoilToKilns has 1 dedicated truck (200); pitToStockyardStones gets 1 shared wagon (18 -> Wait: use 200 vs 200 or 200 vs 50)
-        // With 1 truck (200) dedicated to pitTopsoilToKilns and 1 truck (200) shared (unassigned -> goes to pitToStockyardStones):
-        // Actually use 1 train (800) dedicated to pitTopsoilToKilns and 1 truck (200) shared -> 800:200 = 4:1 on 100 topsoil!
         const m = withPart3Ready({
           fleet: { horseWagon: 0, truck: 1, train: 1 },
           jobs: { ...createMountain().jobs, driving: 2 },
           makers: { ...createMountain().makers, kiln: 10 },
-          pithead: { topsoil: 100, granite: 0, crystal: 0 },
+          pithead: { topsoil: 500, granite: 0, crystal: 0 },
           assignedRuns: { pitTopsoilToKilns: 1 },
         });
         const budgets = transportRunBudgets(m);
-        // Note: on pass 1, wants are both 100 (capped by topsoil=100), so dedProp=100, sharedProp=100 -> 50/50 if topsoil=100!
-        // To test true 800:200 proportional contention without want capping, use topsoil = 500? Wait: runWant caps at pithead (500):
-        // With topsoil = 500, dedProp = min(800, 500) = 500, sharedProp = min(200, 500) = 200 -> 500:200 = 5:2 -> ~357 vs ~143!
-        const mContend = {
-          ...m,
-          pithead: { topsoil: 500, granite: 0, crystal: 0 },
-        };
-        const t = planTransportTransfer(
-          mContend,
-          fleetRate(mContend),
-          undefined,
-          0,
-          {
-            dedicatedCap: budgets.dedicatedRate,
-            sharedCap: budgets.sharedRate,
-            assigned: mContend.assignedRuns,
-          },
-        );
-        expect(t.moved.pitTopsoilToKilns + t.moved.pitToStockyardStones).toBe(
-          500,
-        );
-        expect(t.moved.pitTopsoilToKilns).toBe(Math.round((500 * 500) / 700));
-        expect(t.moved.pitToStockyardStones).toBe(
-          500 - t.moved.pitTopsoilToKilns,
-        );
+        const t = planTransportTransfer(m, fleetRate(m), undefined, 0, {
+          dedicatedCap: budgets.dedicatedRate,
+          sharedCap: budgets.sharedRate,
+          assigned: m.assignedRuns,
+        });
+        expect(t.moved.pitTopsoilToKilns).toBe(500);
+        expect(t.moved.pitToStockyardStones).toBe(0);
 
         const open = runRecord(false);
         open.pitToStockyardStones = true;
@@ -934,7 +913,7 @@ describe("Slice 2 Part 3 switch, Rail Depot, and Trains (#781)", () => {
         destCaps.pitToStockyardStones = Infinity;
         destCaps.pitTopsoilToKilns = Infinity;
         const rates = allocateRunRates(
-          fleetRate(mContend),
+          fleetRate(m),
           open,
           destCaps,
           {
@@ -944,13 +923,106 @@ describe("Slice 2 Part 3 switch, Rail Depot, and Trains (#781)", () => {
             stockCap: { stones: 0, brick: 0, cutStone: 0, glass: 0, parts: 0 },
           },
           budgets,
-          mContend.assignedRuns,
+          m.assignedRuns,
         );
-        expect(rates.runRates.pitTopsoilToKilns).toBeCloseTo(
+        expect(rates.runRates.pitTopsoilToKilns).toBeCloseTo(500, 4);
+        expect(rates.runRates.pitToStockyardStones).toBeCloseTo(0, 4);
+      });
+    });
+
+    it("lets explicitly dedicated Stone draw before unassigned Refinery runs (#821)", () => {
+      withFactors(PART_3_FACTORS, () => {
+        // 1 Truck (200) dedicated to pitToStockyardStones, 1 Truck (200) unassigned (goes to Kilns).
+        const m = withPart3Ready({
+          fleet: { horseWagon: 0, truck: 2, train: 0 },
+          jobs: { ...createMountain().jobs, driving: 2 },
+          makers: { ...createMountain().makers, kiln: 10 },
+          pithead: { topsoil: 300, granite: 0, crystal: 0 },
+          assignedRuns: { pitToStockyardStones: 1 },
+        });
+        const budgets = transportRunBudgets(m);
+        const t = planTransportTransfer(m, fleetRate(m), undefined, 0, {
+          dedicatedCap: budgets.dedicatedRate,
+          sharedCap: budgets.sharedRate,
+          assigned: m.assignedRuns,
+        });
+        expect(t.moved.pitToStockyardStones).toBe(200);
+        expect(t.moved.pitTopsoilToKilns).toBe(100);
+
+        const open = runRecord(false);
+        open.pitToStockyardStones = true;
+        open.pitTopsoilToKilns = true;
+        const destCaps = runRecord(0);
+        destCaps.pitToStockyardStones = Infinity;
+        destCaps.pitTopsoilToKilns = Infinity;
+        const rates = allocateRunRates(
+          fleetRate(m),
+          open,
+          destCaps,
+          {
+            openLvls: ["topsoil"],
+            pitheadCap: { topsoil: 300, granite: 0, crystal: 0 },
+            pitheadWeight: { topsoil: 300, granite: 0, crystal: 0 },
+            stockCap: { stones: 0, brick: 0, cutStone: 0, glass: 0, parts: 0 },
+          },
+          budgets,
+          m.assignedRuns,
+        );
+        expect(rates.runRates.pitToStockyardStones).toBeCloseTo(200, 4);
+        expect(rates.runRates.pitTopsoilToKilns).toBeCloseTo(100, 4);
+      });
+    });
+
+    it("splits shared pithead proportionally when both Stone and Refinery have dedicated capacity (#821)", () => {
+      withFactors(PART_3_FACTORS, () => {
+        // RUN_ORDER assigns Train (800) to pitToStockyardStones and Truck (200) to pitTopsoilToKilns.
+        const m = withPart3Ready({
+          fleet: { horseWagon: 0, truck: 1, train: 1 },
+          jobs: { ...createMountain().jobs, driving: 2 },
+          makers: { ...createMountain().makers, kiln: 10 },
+          pithead: { topsoil: 500, granite: 0, crystal: 0 },
+          assignedRuns: { pitToStockyardStones: 1, pitTopsoilToKilns: 1 },
+        });
+        const budgets = transportRunBudgets(m);
+        const t = planTransportTransfer(m, fleetRate(m), undefined, 0, {
+          dedicatedCap: budgets.dedicatedRate,
+          sharedCap: budgets.sharedRate,
+          assigned: m.assignedRuns,
+        });
+        expect(t.moved.pitToStockyardStones + t.moved.pitTopsoilToKilns).toBe(
+          500,
+        );
+        expect(t.moved.pitToStockyardStones).toBe(
+          Math.round((500 * 500) / 700),
+        );
+        expect(t.moved.pitTopsoilToKilns).toBe(
+          500 - t.moved.pitToStockyardStones,
+        );
+
+        const open = runRecord(false);
+        open.pitToStockyardStones = true;
+        open.pitTopsoilToKilns = true;
+        const destCaps = runRecord(0);
+        destCaps.pitToStockyardStones = Infinity;
+        destCaps.pitTopsoilToKilns = Infinity;
+        const rates = allocateRunRates(
+          fleetRate(m),
+          open,
+          destCaps,
+          {
+            openLvls: ["topsoil"],
+            pitheadCap: { topsoil: 500, granite: 0, crystal: 0 },
+            pitheadWeight: { topsoil: 500, granite: 0, crystal: 0 },
+            stockCap: { stones: 0, brick: 0, cutStone: 0, glass: 0, parts: 0 },
+          },
+          budgets,
+          m.assignedRuns,
+        );
+        expect(rates.runRates.pitToStockyardStones).toBeCloseTo(
           (500 * 500) / 700,
           4,
         );
-        expect(rates.runRates.pitToStockyardStones).toBeCloseTo(
+        expect(rates.runRates.pitTopsoilToKilns).toBeCloseTo(
           (500 * 200) / 700,
           4,
         );

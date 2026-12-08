@@ -14,6 +14,7 @@ import {
   earnSeconds,
   forBuilding,
   goodsIncome,
+  grossGoodsIncome,
   grossRockThroughput,
   helperBill,
   priceEarnSeconds,
@@ -184,6 +185,50 @@ describe("valuation steady-state helpers", () => {
           { good: "brick", amount: 100 },
         ]),
       ).toBeCloseTo(1_000 / (income.stones ?? 1), 6);
+    });
+  });
+
+  it("productionEarnSeconds prices brick by gross production when Factory lines consume all kiln output", () => {
+    withFactors(PLAY_FACTORS, () => {
+      const m = slice2Mine({
+        operational: ["lightTower", "warehouse", "foundry"],
+        owned: {
+          ...createMountain().owned,
+          helper: 60,
+          cart: 6,
+          hoist: 6,
+          drill: 6,
+        },
+        fleet: { horseWagon: 0, truck: 10, train: 0 },
+        makers: { ...createMountain().makers, kiln: 2, saw: 2, partsPress: 4 },
+        mineLevels: { granite: levelState({ drill: 4, cart: 4 }) },
+        jobs: {
+          ...NO_JOBS,
+          drilling: 6,
+          haulage: 6,
+          graniteDrilling: 8,
+          graniteHaulage: 8,
+          hoisting: 6,
+          kilns: 2,
+          saws: 2,
+          partsPress: 8,
+          driving: 10,
+          building: 4,
+        },
+        stock: {
+          ...EMPTY_STOCK,
+          stones: 100_000,
+          brick: 500_000,
+          cutStone: 500_000,
+        },
+      });
+      const net = goodsIncome(m);
+      const gross = grossGoodsIncome(m);
+      expect(net.brick ?? 0).toBe(0);
+      expect(gross.brick ?? 0).toBeGreaterThan(0);
+      expect(
+        productionEarnSeconds(m, [{ good: "brick", amount: 100_000 }]),
+      ).toBeCloseTo(100_000 / (gross.brick ?? 1), 6);
     });
   });
 

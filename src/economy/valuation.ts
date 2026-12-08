@@ -35,6 +35,7 @@ import {
   type ResearchId,
 } from "../research";
 import {
+  slice2GrossIncome,
   slice2GrossRockRate,
   slice2OrderRates,
   slice2SteadyIncome,
@@ -166,6 +167,12 @@ function perMountain<T>(
 export const goodsIncome: (mountain: Mountain) => Partial<Stock> =
   /* @__PURE__ */ perMountain((mountain) =>
     slice2Part1On() ? slice2SteadyIncome(mountain) : steadyIncome(mountain),
+  );
+
+/** Gross steady-state production/s before downstream maker/Factory consumption (#821). */
+export const grossGoodsIncome: (mountain: Mountain) => Partial<Stock> =
+  /* @__PURE__ */ perMountain((mountain) =>
+    slice2Part1On() ? slice2GrossIncome(mountain) : goodsIncome(mountain),
   );
 
 /** Production income and City delivery carry rate for the current order. */
@@ -324,21 +331,24 @@ export function priceEarnSeconds(mountain: Mountain, price: Price): number {
 }
 
 /**
- * Full production time across `price` using steady income (`rate > RATE_DUST`)
- * without subtracting current stock; falls back to stock cover (`0` if held,
- * `Infinity` if short) only when steady net income is zero (#821).
+ * Full production time across `price` using steady net income (`net > RATE_DUST`)
+ * or gross production when downstream makers/Factory consume the surplus,
+ * never subtracting current stock; falls back to stock cover (`0` if held,
+ * `Infinity` if short) only when both net and gross production are zero (#821).
  */
 export function productionEarnSeconds(
   mountain: Mountain,
   price: Price,
 ): number {
   const income = goodsIncome(mountain);
+  const gross = grossGoodsIncome(mountain);
   let seconds = 0;
   for (const line of price) {
     if (line.amount <= 0) {
       continue;
     }
-    const rate = income[line.good] ?? 0;
+    const net = income[line.good] ?? 0;
+    const rate = net > RATE_DUST ? net : (gross[line.good] ?? 0);
     if (rate > RATE_DUST) {
       seconds += line.amount / rate;
     } else if (mountain.stock[line.good] < line.amount) {
