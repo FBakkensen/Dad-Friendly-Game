@@ -3,6 +3,7 @@ import path from "node:path";
 import { placeOrder } from "../city";
 import { applyAction } from "../economy/actions";
 import { withFactors } from "../economy/factors";
+import { productionEarnSeconds } from "../economy/valuation";
 import { slice2LiveSnapshot } from "../slice2-flow";
 import type { Mountain } from "../mountain";
 import { createMountain } from "../mountain";
@@ -13,7 +14,7 @@ import {
   slice2Part3On,
 } from "../part-switch";
 import { EMPTY_STOCK } from "../stock";
-import { unassignedVehicles, runSnapshots } from "../transport";
+import { unassignedVehicles, runSnapshots, vehiclePrice } from "../transport";
 import {
   assignPlan,
   assignmentKey,
@@ -353,12 +354,23 @@ describe("Slice 2 Part 3 lab (#782)", () => {
       ...depotFoundation,
       owned: { ...depotFoundation.owned, helper: 202 },
       fleet: { horseWagon: 1, truck: 1, train: 0 },
-      jobs: { ...depotFoundation.jobs, driving: 2 },
+      jobs: {
+        ...depotFoundation.jobs,
+        drilling: 121,
+        hoisting: 0,
+        driving: 2,
+      },
       cages: { assigned: { topsoil: 0, granite: 0, crystal: 0 }, trips: {} },
     };
-    const zeroPicked = withFactors(LAB_FACTORS, () =>
-      bestVehicle(zeroEarnState),
-    );
+    const zeroPicked = withFactors(LAB_FACTORS, () => {
+      expect(
+        productionEarnSeconds(
+          zeroEarnState,
+          vehiclePrice(zeroEarnState, "train"),
+        ),
+      ).toBe(0);
+      return bestVehicle(zeroEarnState);
+    });
     expect(zeroPicked?.[0]).toEqual({ kind: "buyVehicle", id: "train" });
   });
 });

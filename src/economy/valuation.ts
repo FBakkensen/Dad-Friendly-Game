@@ -330,11 +330,43 @@ export function priceEarnSeconds(mountain: Mountain, price: Price): number {
   return seconds;
 }
 
+function goodProductionRate(
+  mountain: Mountain,
+  gross: Partial<Stock>,
+  good: GoodId,
+): number {
+  return good === "stones"
+    ? Math.max(gross.stones ?? 0, grossRockThroughput(mountain))
+    : (gross[good] ?? 0);
+}
+
+function goodEarnSeconds(
+  mountain: Mountain,
+  income: Partial<Stock>,
+  gross: Partial<Stock>,
+  good: GoodId,
+  amount: number,
+): number {
+  if (amount <= 0) {
+    return 0;
+  }
+  const held = Math.min(amount, mountain.stock[good]);
+  const short = amount - held;
+  const rate = held > 0 ? goodProductionRate(mountain, gross, good) : 0;
+  const heldSec = rate > RATE_DUST ? held / rate : 0;
+  if (short <= 0) {
+    return heldSec;
+  }
+  const net = income[good] ?? 0;
+  return net > RATE_DUST ? heldSec + short / net : Infinity;
+}
+
 /**
- * Full production time across `price` using steady net income (`net > RATE_DUST`)
- * or gross production when downstream makers/Factory consume the surplus,
- * never subtracting current stock; falls back to stock cover (`0` if held,
- * `Infinity` if short) only when both net and gross production are zero (#821).
+ * Production time across `price` without double-charging held stock as free:
+ * charges held stock (`min(amount, stock)`) at gross production (or gross rock
+ * throughput for `stones`) and any shortfall at steady net income (`Infinity`
+ * if net income is zero), falling back to `0` held cost only when both net
+ * and gross production are zero (#821).
  */
 export function productionEarnSeconds(
   mountain: Mountain,
@@ -344,16 +376,17 @@ export function productionEarnSeconds(
   const gross = grossGoodsIncome(mountain);
   let seconds = 0;
   for (const line of price) {
-    if (line.amount <= 0) {
-      continue;
-    }
-    const net = income[line.good] ?? 0;
-    const rate = net > RATE_DUST ? net : (gross[line.good] ?? 0);
-    if (rate > RATE_DUST) {
-      seconds += line.amount / rate;
-    } else if (mountain.stock[line.good] < line.amount) {
+    const lineSec = goodEarnSeconds(
+      mountain,
+      income,
+      gross,
+      line.good,
+      line.amount,
+    );
+    if (!Number.isFinite(lineSec)) {
       return Infinity;
     }
+    seconds += lineSec;
   }
   return seconds;
 }
