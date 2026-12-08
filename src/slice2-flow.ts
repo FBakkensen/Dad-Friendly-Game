@@ -3052,26 +3052,7 @@ function hasPart2Maker(mountain: Mountain): boolean {
   );
 }
 
-/**
- * Steady-state gross rock/s carried off all pitheads (pithead -> stockyard and
- * pithead -> refinery makers), before glassworks stone consumption and Factory
- * deductions (#805).
- */
-export function slice2GrossRockRate(mountain: Mountain): number {
-  const base = steadyBase(mountain);
-  if (base.fleet <= 0) {
-    return 0;
-  }
-  const runRates =
-    slice2Part2On() && hasPart2Maker(mountain)
-      ? steadyPart2Solve(mountain, base, NO_CITY_OPEN, 0, false).runRates
-      : runSteadyAlloc(
-          mountain,
-          base,
-          NO_CITY_OPEN,
-          ZERO_STOCK_CAP,
-          ZERO_STOCK_CAP,
-        ).runRates;
+function pitheadRockTotal(runRates: Readonly<Record<RunId, number>>): number {
   return (
     runRates.pitToStockyardStones +
     runRates.pitTopsoilToKilns +
@@ -3080,24 +3061,46 @@ export function slice2GrossRockRate(mountain: Mountain): number {
   );
 }
 
-function slice2IncomeRates(mountain: Mountain): {
+/**
+ * Steady-state net income, gross production (before Glassworks/Factory
+ * consumption), and gross pithead rock throughput/s in one steady solve (#821).
+ */
+export function slice2IncomeRates(mountain: Mountain): {
   readonly income: Partial<Stock>;
   readonly gross: Partial<Stock>;
+  readonly grossRock: number;
 } {
   const base = steadyBase(mountain);
   if (base.fleet <= 0) {
     const empty = { ...EMPTY_STOCK };
-    return { income: empty, gross: empty };
+    return { income: empty, gross: empty, grossRock: 0 };
   }
   if (slice2Part2On() && hasPart2Maker(mountain)) {
     const solved = steadyPart2Solve(mountain, base, NO_CITY_OPEN, 0, false);
-    return { income: solved.income, gross: solved.gross };
+    return {
+      income: solved.income,
+      gross: solved.gross,
+      grossRock: pitheadRockTotal(solved.runRates),
+    };
   }
-  const income = incomeFromRunRates(
-    runSteadyAlloc(mountain, base, NO_CITY_OPEN, ZERO_STOCK_CAP, ZERO_STOCK_CAP)
-      .runRates,
+  const { runRates } = runSteadyAlloc(
+    mountain,
+    base,
+    NO_CITY_OPEN,
+    ZERO_STOCK_CAP,
+    ZERO_STOCK_CAP,
   );
-  return { income, gross: income };
+  const income = incomeFromRunRates(runRates);
+  return { income, gross: income, grossRock: pitheadRockTotal(runRates) };
+}
+
+/**
+ * Steady-state gross rock/s carried off all pitheads (pithead -> stockyard and
+ * pithead -> refinery makers), before glassworks stone consumption and Factory
+ * deductions (#805).
+ */
+export function slice2GrossRockRate(mountain: Mountain): number {
+  return slice2IncomeRates(mountain).grossRock;
 }
 
 /**
