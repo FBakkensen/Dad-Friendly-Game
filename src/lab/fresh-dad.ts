@@ -96,6 +96,7 @@ import {
   orderRates,
   pays,
   planPrice,
+  productionEarnSeconds,
   raiseChain,
   secondsSooner,
   staffed,
@@ -1146,15 +1147,19 @@ function raisePlan(
   // With the stone stockpile nearly full, a faster line only stands
   // sooner: he raises it again once there is room.
   const best = stoneFilling(mountain) ? undefined : bestRaise(mountain, habits);
-  if (best !== undefined && !fits(mountain, best, hoardK)) {
+  const worthBuying =
+    best !== undefined &&
+    (mountain.project.kind === "unordered" ||
+      best.cost / best.gain < buildingSeconds(asDelivering(mountain, habits)));
+  if (worthBuying && !fits(mountain, best, hoardK)) {
     // Too big for the stone stockpile: he makes room for it, and does not
     // hold the order for a buy he cannot make.
     return yardPlan(mountain, true, hoardK);
   }
-  if (best !== undefined && covers(mountain, best, hoardK)) {
+  if (worthBuying && covers(mountain, best, hoardK)) {
     return best.plan;
   }
-  return holdPlan(mountain, habits, best);
+  return holdPlan(mountain, habits, worthBuying ? best : undefined);
 }
 
 /** Each good of a price, with his hoard, fits below the line where he stops raising (`fits`, good by good). */
@@ -1294,16 +1299,24 @@ function goodFix(
   );
 }
 
-/** The open vehicle, with its driver, that adds most to what transport carries for the income its price takes. */
-function bestVehicle(mountain: Mountain): Plan | undefined {
-  let best: { plan: Plan; worth: number } | undefined;
+/** The open vehicle, with its driver, that adds most to what transport carries for the income its price takes. Exported for lab tests (#821). */
+export function bestVehicle(mountain: Mountain): Plan | undefined {
+  let best: { plan: Plan; worth: number; gain: number } | undefined;
   const carry = fleetRate(mountain);
   for (const id of VEHICLE_IDS.filter((open) => vehicleOpen(mountain, open))) {
     const plan = vehicleBuy(mountain, id).plan;
     const gain = fleetRate(applied(funded(mountain), plan)) - carry;
-    const value = gain / earnSeconds(mountain, planPrice(mountain, plan));
-    if (value > 0 && (best === undefined || value > best.worth)) {
-      best = { plan, worth: value };
+    const earn = productionEarnSeconds(mountain, planPrice(mountain, plan));
+    if (gain <= FRESH_DUST || !Number.isFinite(earn)) {
+      continue;
+    }
+    const value = gain / Math.max(1, earn);
+    if (
+      best === undefined ||
+      value > best.worth ||
+      (value === best.worth && gain > best.gain)
+    ) {
+      best = { plan, worth: value, gain };
     }
   }
   return best?.plan;
@@ -1424,7 +1437,8 @@ function crystalBootstrapWeighed(
     const precPlan = makerBuy(afterGlass, "precisionAssembly").plan;
     const precCost = planPrice(afterGlass, precPlan);
     const totalEarn =
-      earnSeconds(mountain, bootstrapCost) + earnSeconds(afterGlass, precCost);
+      productionEarnSeconds(mountain, bootstrapCost) +
+      productionEarnSeconds(afterGlass, precCost);
     const rich = withPocket(mountain, [...bootstrapCost, ...precCost]);
     const saved = secondsSooner(
       buildingSeconds(rich),
@@ -1457,7 +1471,8 @@ function crystalBootstrapWeighed(
     const precPlan = makerBuy(afterGlass, "precisionAssembly").plan;
     const precCost = planPrice(afterGlass, precPlan);
     const totalEarn =
-      earnSeconds(mountain, stepCost) + earnSeconds(afterGlass, precCost);
+      productionEarnSeconds(mountain, stepCost) +
+      productionEarnSeconds(afterGlass, precCost);
     const rich = withPocket(mountain, [...stepCost, ...precCost]);
     const saved = secondsSooner(
       buildingSeconds(rich),

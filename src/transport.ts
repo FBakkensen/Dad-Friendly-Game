@@ -244,10 +244,11 @@ export function fleetSize(mountain: Pick<Mountain, "fleet">): number {
 }
 
 /**
- * Slice 2 vehicle tuning (#767 / #757 / #818 / #781): horse wagons carry pithead
- * rock and City orders until The Light Tower opens brick-priced trucks;
- * trucks carry 200/s at ×1.18 to clear the early rut while leaving headroom
- * for Slice 2 Part 3 trains (`800/s`, starting values for #782 lab).
+ * Slice 2 vehicle tuning (#767 / #757 / #818 / #781 / #821): horse wagons carry
+ * pithead rock and City orders until The Light Tower opens brick-priced trucks;
+ * steeper wagon (×1.4) and truck (×1.65 at 100K brick) growth caps the early
+ * wagon/truck spree so Part 3 trains (`800/s`, `400K cutStone + 100K glass` at
+ * ×1.18) win once The Rail Depot's foundation opens.
  */
 const SLICE_2_VEHICLES: Readonly<
   Record<
@@ -261,18 +262,18 @@ const SLICE_2_VEHICLES: Readonly<
 > = {
   horseWagon: {
     price: [{ good: "stones", firstCost: 500 }],
-    growth: 1.26,
+    growth: 1.4,
     carries: 18,
   },
   truck: {
     price: [{ good: "brick", firstCost: 100_000 }],
-    growth: 1.18,
+    growth: 1.65,
     carries: 200,
   },
   train: {
     price: [
-      { good: "cutStone", firstCost: 2_000_000 },
-      { good: "glass", firstCost: 500_000 },
+      { good: "cutStone", firstCost: 400_000 },
+      { good: "glass", firstCost: 100_000 },
     ],
     growth: 1.18,
     carries: 800,
@@ -874,7 +875,7 @@ export function factoryRunId(good: FactoryInputGood): RunId {
   return good === "cutStone" ? "stockToFactoryCutStone" : "stockToFactoryGlass";
 }
 
-function makerRunForLevel(level: MineLevelId): RunId {
+export function makerRunForLevel(level: MineLevelId): RunId {
   if (level === "topsoil") {
     return "pitTopsoilToKilns";
   }
@@ -1144,41 +1145,108 @@ function runWant(state: TransferState, id: RunId): number {
     : Math.min(state.stock[good], state.destRoom[id]);
 }
 
+function takePitheadStone(
+  state: TransferState,
+  level: MineLevelId,
+  amount: number,
+): number {
+  const take = Math.min(
+    amount,
+    state.pithead[level],
+    state.destRoom.pitToStockyardStones,
+  );
+  if (take <= 0) {
+    return 0;
+  }
+  state.pithead[level] -= take;
+  state.stoneFromPithead[level] += take;
+  state.moved.pitToStockyardStones += take;
+  state.destRoom.pitToStockyardStones -= take;
+  return take;
+}
+
+function takePitheadMaker(
+  state: TransferState,
+  level: MineLevelId,
+  amount: number,
+): number {
+  const makerRun = makerRunForLevel(level);
+  const take = Math.min(amount, state.pithead[level], state.destRoom[makerRun]);
+  if (take <= 0) {
+    return 0;
+  }
+  state.pithead[level] -= take;
+  state.moved[makerRun] += take;
+  state.destRoom[makerRun] -= take;
+  return take;
+}
+
+/**
+ * Resolves pithead rock draws in Option A priority (#821):
+ * 1) explicitly dedicated Stone vs dedicated Refinery runs split proportionally;
+ * 2) remaining Refinery runs (`Kilns`, `Saws`, `Glassworks`) draw before
+ * 3) unassigned / overflow `pitToStockyardStones`.
+ */
 function resolvePitheadPass(
   state: TransferState,
   proposed: Readonly<Partial<Record<RunId, number>>>,
   tieOffset: number,
+  dedProp?: Readonly<Partial<Record<RunId, number>>>,
 ): number {
   const stoneProp = proposed.pitToStockyardStones ?? 0;
-  const stoneSplit = shareProportional(
-    stoneProp,
-    state.openLvls,
-    state.pithead,
-    tieOffset,
-  );
+  const sDedProp = Math.min(stoneProp, dedProp?.pitToStockyardStones ?? 0);
+  const remMaker: Record<MineLevelId, number> = {
+    topsoil: proposed.pitTopsoilToKilns ?? 0,
+    granite: proposed.pitGraniteToSaws ?? 0,
+    crystal: proposed.pitCrystalToGlassworks ?? 0,
+  };
   let total = 0;
-  for (const level of state.openLvls) {
-    const makerRun = makerRunForLevel(level);
-    const sWant = stoneSplit[level] ?? 0;
-    const mWant = proposed[makerRun] ?? 0;
-    if (sWant + mWant <= 0) {
-      continue;
-    }
-    const split = shareProportional(
-      state.pithead[level],
-      ["stone", "maker"],
-      { stone: sWant, maker: mWant },
+  if (sDedProp > 0) {
+    const sDedSplit = shareProportional(
+      sDedProp,
+      state.openLvls,
+      state.pithead,
       tieOffset,
     );
-    const sTake = split.stone ?? 0;
-    const mTake = split.maker ?? 0;
-    state.pithead[level] -= sTake + mTake;
-    state.stoneFromPithead[level] += sTake;
-    state.moved.pitToStockyardStones += sTake;
-    state.destRoom.pitToStockyardStones -= sTake;
-    state.moved[makerRun] += mTake;
-    state.destRoom[makerRun] -= mTake;
-    total += sTake + mTake;
+    for (const level of state.openLvls) {
+      const sWant = sDedSplit[level] ?? 0;
+      const mDed = Math.min(
+        remMaker[level],
+        dedProp?.[makerRunForLevel(level)] ?? 0,
+      );
+      if (sWant > 0 && mDed > 0) {
+        const split = shareProportional(
+          state.pithead[level],
+          ["stone", "maker"],
+          { stone: sWant, maker: mDed },
+          tieOffset,
+        );
+        total += takePitheadStone(state, level, split.stone ?? 0);
+        const mTake = takePitheadMaker(state, level, split.maker ?? 0);
+        remMaker[level] -= mTake;
+        total += mTake;
+      } else if (sWant > 0) {
+        total += takePitheadStone(state, level, sWant);
+      }
+    }
+  }
+  for (const level of state.openLvls) {
+    total += takePitheadMaker(state, level, remMaker[level]);
+  }
+  const sShared = Math.min(
+    Math.max(0, stoneProp - sDedProp),
+    state.destRoom.pitToStockyardStones,
+  );
+  if (sShared > 0) {
+    const split = shareProportional(
+      sShared,
+      state.openLvls,
+      state.pithead,
+      tieOffset,
+    );
+    for (const level of state.openLvls) {
+      total += takePitheadStone(state, level, split[level] ?? 0);
+    }
   }
   return total;
 }
@@ -1304,7 +1372,10 @@ function proposeIntBudgetedPass(
   remShared: number,
   assigned: AssignedRuns,
   tieOffset: number,
-): Partial<Record<RunId, number>> {
+): {
+  readonly prop: Partial<Record<RunId, number>>;
+  readonly dedProp: Partial<Record<RunId, number>>;
+} {
   const { dedProp, unassWants } = splitIntDedicatedAndUnassigned(
     wants,
     remDed,
@@ -1335,7 +1406,7 @@ function proposeIntBudgetedPass(
       prop[id] = total;
     }
   }
-  return prop;
+  return { prop, dedProp };
 }
 
 function consumeIntPass(
@@ -1369,7 +1440,7 @@ function runBudgetedIntPasses(
   let remShared = Math.max(0, Math.floor(budgets.sharedCap));
   for (let pass = 0; pass < RUN_ORDER.length; pass += 1) {
     const wants = collectIntWants(state);
-    const proposed = proposeIntBudgetedPass(
+    const { prop: proposed, dedProp } = proposeIntBudgetedPass(
       wants,
       remDed,
       remShared,
@@ -1378,7 +1449,7 @@ function runBudgetedIntPasses(
     );
     const prevMoved = { ...state.moved };
     const movedNow =
-      resolvePitheadPass(state, proposed, tieOffset) +
+      resolvePitheadPass(state, proposed, tieOffset, dedProp) +
       resolveFactoryOutPass(state, proposed) +
       resolveStockPass(state, proposed, tieOffset);
     if (movedNow <= 0) {
@@ -1634,6 +1705,7 @@ type RateState = {
   readonly runRates: Record<RunId, number>;
   readonly pitheadDrain: Record<MineLevelId, number>;
   readonly stoneFromPithead: Record<MineLevelId, number>;
+  readonly dedStoneFromPithead: Record<MineLevelId, number>;
 };
 
 function rateWant(state: RateState, id: RunId): number {
@@ -1662,9 +1734,52 @@ function rateWant(state: RateState, id: RunId): number {
     : Math.min(state.remStock[good], state.remDest[id]);
 }
 
-function resolvePitheadRatePass(
+function takePitheadStoneRate(
   state: RateState,
-  prop: Readonly<Record<RunId, number>>,
+  level: MineLevelId,
+  amount: number,
+): number {
+  const take = Math.min(
+    amount,
+    state.remPit[level],
+    state.remDest.pitToStockyardStones,
+  );
+  if (take <= RATE_EPS) {
+    return 0;
+  }
+  state.runRates.pitToStockyardStones += take;
+  state.pitheadDrain[level] += take;
+  state.stoneFromPithead[level] += take;
+  state.remPit[level] = subCap(state.remPit[level], take);
+  state.remDest.pitToStockyardStones = subCap(
+    state.remDest.pitToStockyardStones,
+    take,
+  );
+  return take;
+}
+
+function takePitheadMakerRate(
+  state: RateState,
+  level: MineLevelId,
+  amount: number,
+): number {
+  const mRun = makerRunForLevel(level);
+  const take = Math.min(amount, state.remPit[level], state.remDest[mRun]);
+  if (take <= RATE_EPS) {
+    return 0;
+  }
+  state.runRates[mRun] += take;
+  state.pitheadDrain[level] += take;
+  state.remPit[level] = subCap(state.remPit[level], take);
+  state.remDest[mRun] = subCap(state.remDest[mRun], take);
+  return take;
+}
+
+function resolveDedicatedPitheadRatePass(
+  state: RateState,
+  sDedProp: number,
+  dedProp: Readonly<Partial<Record<RunId, number>>>,
+  remMaker: Record<MineLevelId, number>,
 ): number {
   const fracs = pitheadSplitFractions(
     state.openLvls,
@@ -1672,29 +1787,78 @@ function resolvePitheadRatePass(
     state.pitheadWeight,
   );
   let moved = 0;
-  for (const l of state.openLvls) {
-    const mRun = makerRunForLevel(l);
-    const sWant = prop.pitToStockyardStones * fracs[l];
-    const mWant = prop[mRun];
-    const total = sWant + mWant;
+  for (const level of state.openLvls) {
+    const sWant = sDedProp * fracs[level];
+    const mDed = Math.min(
+      remMaker[level],
+      dedProp[makerRunForLevel(level)] ?? 0,
+    );
+    const total = sWant + mDed;
     if (total <= RATE_EPS) {
       continue;
     }
-    const cap = state.remPit[l];
+    const cap = state.remPit[level];
     const scale = Number.isFinite(cap) && total > cap ? cap / total : 1;
-    const sTake = sWant * scale;
-    const mTake = mWant * scale;
-    state.runRates.pitToStockyardStones += sTake;
-    state.runRates[mRun] += mTake;
-    state.pitheadDrain[l] += sTake + mTake;
-    state.stoneFromPithead[l] += sTake;
-    state.remPit[l] = subCap(cap, sTake + mTake);
-    state.remDest.pitToStockyardStones = subCap(
-      state.remDest.pitToStockyardStones,
-      sTake,
+    const sTake = takePitheadStoneRate(state, level, sWant * scale);
+    state.dedStoneFromPithead[level] += sTake;
+    moved += sTake;
+    const mTake = takePitheadMakerRate(state, level, mDed * scale);
+    remMaker[level] -= mTake;
+    moved += mTake;
+  }
+  return moved;
+}
+
+/**
+ * Continuous mirror of `resolvePitheadPass` (Option A, #821): dedicated
+ * Stone vs dedicated Refinery runs split proportionally first, then remaining
+ * Refinery runs draw before unassigned / overflow `pitToStockyardStones`.
+ */
+function resolvePitheadRatePass(
+  state: RateState,
+  prop: Readonly<Record<RunId, number>>,
+  dedProp?: Readonly<Partial<Record<RunId, number>>>,
+): number {
+  const sDedProp = Math.min(
+    prop.pitToStockyardStones,
+    dedProp?.pitToStockyardStones ?? 0,
+  );
+  const remMaker: Record<MineLevelId, number> = {
+    topsoil: prop.pitTopsoilToKilns,
+    granite: prop.pitGraniteToSaws,
+    crystal: prop.pitCrystalToGlassworks,
+  };
+  let moved =
+    sDedProp > RATE_EPS && dedProp !== undefined
+      ? resolveDedicatedPitheadRatePass(state, sDedProp, dedProp, remMaker)
+      : 0;
+  for (const level of state.openLvls) {
+    moved += takePitheadMakerRate(state, level, remMaker[level]);
+  }
+  const sShared = Math.min(
+    Math.max(0, prop.pitToStockyardStones - sDedProp),
+    state.remDest.pitToStockyardStones,
+  );
+  if (sShared > RATE_EPS) {
+    const remWeight: Record<MineLevelId, number> = {
+      topsoil: Number.isFinite(state.remPit.topsoil)
+        ? state.remPit.topsoil
+        : Math.max(0, state.pitheadWeight.topsoil - state.pitheadDrain.topsoil),
+      granite: Number.isFinite(state.remPit.granite)
+        ? state.remPit.granite
+        : Math.max(0, state.pitheadWeight.granite - state.pitheadDrain.granite),
+      crystal: Number.isFinite(state.remPit.crystal)
+        ? state.remPit.crystal
+        : Math.max(0, state.pitheadWeight.crystal - state.pitheadDrain.crystal),
+    };
+    const fracs = pitheadSplitFractions(
+      state.openLvls,
+      state.remPit,
+      remWeight,
     );
-    state.remDest[mRun] = subCap(state.remDest[mRun], mTake);
-    moved += sTake + mTake;
+    for (const level of state.openLvls) {
+      moved += takePitheadStoneRate(state, level, sShared * fracs[level]);
+    }
   }
   return moved;
 }
@@ -1755,15 +1919,20 @@ function proposeRateBudgetedPass(
   remShared: number,
   assigned: AssignedRuns,
   prop: Record<RunId, number>,
-): void {
+): Partial<Record<RunId, number>> {
   const wants: number[] = [];
-  const dedProp: number[] = [];
+  const dedPropList: number[] = [];
+  const dedProp: Partial<Record<RunId, number>> = {};
   const unassWants: number[] = [];
   for (const id of RUN_ORDER) {
     const want = rateWant(state, id);
     wants.push(want);
     const hasDed = (assigned[id] ?? 0) > 0;
-    dedProp.push(hasDed ? Math.min(remDed[id], want) : 0);
+    const dCap = hasDed ? Math.min(remDed[id], want) : 0;
+    dedPropList.push(dCap);
+    if (dCap > RATE_EPS) {
+      dedProp[id] = dCap;
+    }
     unassWants.push(hasDed ? 0 : want);
   }
   const sharedUnass =
@@ -1774,7 +1943,7 @@ function proposeRateBudgetedPass(
   }
   const residWants = RUN_ORDER.map((id, idx) =>
     (assigned[id] ?? 0) > 0
-      ? Math.max(0, (wants[idx] ?? 0) - (dedProp[idx] ?? 0))
+      ? Math.max(0, (wants[idx] ?? 0) - (dedPropList[idx] ?? 0))
       : 0,
   );
   const sharedDed =
@@ -1783,9 +1952,12 @@ function proposeRateBudgetedPass(
     const id = RUN_ORDER[idx];
     if (id !== undefined) {
       prop[id] =
-        (dedProp[idx] ?? 0) + (sharedUnass[idx] ?? 0) + (sharedDed[idx] ?? 0);
+        (dedPropList[idx] ?? 0) +
+        (sharedUnass[idx] ?? 0) +
+        (sharedDed[idx] ?? 0);
     }
   }
+  return dedProp;
 }
 
 function consumeRatePass(
@@ -1816,10 +1988,16 @@ function runBudgetedRatePasses(
   let remShared = Math.max(0, budgets.sharedRate);
   const prop = runRecord(0);
   for (let pass = 0; pass < RUN_ORDER.length; pass += 1) {
-    proposeRateBudgetedPass(state, remDed, remShared, assigned, prop);
+    const dedProp = proposeRateBudgetedPass(
+      state,
+      remDed,
+      remShared,
+      assigned,
+      prop,
+    );
     const prevRates = { ...state.runRates };
     const moved =
-      resolvePitheadRatePass(state, prop) +
+      resolvePitheadRatePass(state, prop, dedProp) +
       resolveFactoryOutRatePass(state, prop) +
       resolveStockRatePass(state, prop);
     if (moved <= RATE_EPS) {
@@ -1847,6 +2025,7 @@ export function allocateRunRates(
   readonly runRates: Readonly<Record<RunId, number>>;
   readonly pitheadDrain: Readonly<Record<MineLevelId, number>>;
   readonly stoneFromPithead: Readonly<Record<MineLevelId, number>>;
+  readonly dedStoneFromPithead: Readonly<Record<MineLevelId, number>>;
 } {
   const state: RateState = {
     open,
@@ -1859,6 +2038,7 @@ export function allocateRunRates(
     runRates: runRecord(0),
     pitheadDrain: { topsoil: 0, granite: 0, crystal: 0 },
     stoneFromPithead: { topsoil: 0, granite: 0, crystal: 0 },
+    dedStoneFromPithead: { topsoil: 0, granite: 0, crystal: 0 },
   };
   if (budgets !== undefined) {
     runBudgetedRatePasses(state, budgets, assigned ?? NO_ASSIGNED_RUNS);
@@ -1866,6 +2046,7 @@ export function allocateRunRates(
       runRates: state.runRates,
       pitheadDrain: state.pitheadDrain,
       stoneFromPithead: state.stoneFromPithead,
+      dedStoneFromPithead: state.dedStoneFromPithead,
     };
   }
   let left = fleetRateTotal;
@@ -1896,6 +2077,7 @@ export function allocateRunRates(
     runRates: state.runRates,
     pitheadDrain: state.pitheadDrain,
     stoneFromPithead: state.stoneFromPithead,
+    dedStoneFromPithead: state.dedStoneFromPithead,
   };
 }
 

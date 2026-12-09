@@ -34,11 +34,7 @@ import {
   researchPrice,
   type ResearchId,
 } from "../research";
-import {
-  slice2GrossRockRate,
-  slice2OrderRates,
-  slice2SteadyIncome,
-} from "../slice2-flow";
+import { slice2IncomeRates, slice2OrderRates } from "../slice2-flow";
 import {
   GOOD_IDS,
   pay as payStock,
@@ -157,6 +153,10 @@ function perMountain<T>(
   };
 }
 
+const steadySlice2Rates = /* @__PURE__ */ perMountain((mountain: Mountain) =>
+  slice2IncomeRates(mountain),
+);
+
 /**
  * What the mine brings of each good a second at full output: the running
  * makers take their rock/goods and make their good of it, and the rest is
@@ -165,7 +165,15 @@ function perMountain<T>(
  */
 export const goodsIncome: (mountain: Mountain) => Partial<Stock> =
   /* @__PURE__ */ perMountain((mountain) =>
-    slice2Part1On() ? slice2SteadyIncome(mountain) : steadyIncome(mountain),
+    slice2Part1On()
+      ? steadySlice2Rates(mountain).income
+      : steadyIncome(mountain),
+  );
+
+/** Gross steady-state production/s before downstream maker/Factory consumption (#821). */
+export const grossGoodsIncome: (mountain: Mountain) => Partial<Stock> =
+  /* @__PURE__ */ perMountain((mountain) =>
+    slice2Part1On() ? steadySlice2Rates(mountain).gross : goodsIncome(mountain),
   );
 
 /** Production income and City delivery carry rate for the current order. */
@@ -184,13 +192,13 @@ export const levelsRates: typeof steadyLevels =
 
 /**
  * Gross rock/s carried off all open pitheads (under Slice 2 Part 1, via
- * `slice2GrossRockRate`), or total steady rock lifted across open levels
+ * `slice2IncomeRates`), or total steady rock lifted across open levels
  * before Slice 2.
  */
 export const grossRockThroughput: (mountain: Mountain) => number =
   /* @__PURE__ */ perMountain((mountain) => {
     if (slice2Part1On()) {
-      return slice2GrossRockRate(mountain);
+      return steadySlice2Rates(mountain).grossRock;
     }
     const levels = levelsRates(mountain);
     let total = 0;
@@ -319,6 +327,67 @@ export function priceEarnSeconds(mountain: Mountain, price: Price): number {
       return Infinity;
     }
     seconds += line.amount / rate;
+  }
+  return seconds;
+}
+
+function goodProductionRate(
+  mountain: Mountain,
+  gross: Partial<Stock>,
+  good: GoodId,
+): number {
+  return good === "stones"
+    ? Math.max(gross.stones ?? 0, grossRockThroughput(mountain))
+    : (gross[good] ?? 0);
+}
+
+function goodEarnSeconds(
+  mountain: Mountain,
+  income: Partial<Stock>,
+  gross: Partial<Stock>,
+  good: GoodId,
+  amount: number,
+): number {
+  if (amount <= 0) {
+    return 0;
+  }
+  const held = Math.min(amount, mountain.stock[good]);
+  const short = amount - held;
+  const rate = held > 0 ? goodProductionRate(mountain, gross, good) : 0;
+  const heldSec = rate > RATE_DUST ? held / rate : 0;
+  if (short <= 0) {
+    return heldSec;
+  }
+  const net = income[good] ?? 0;
+  return net > RATE_DUST ? heldSec + short / net : Infinity;
+}
+
+/**
+ * Production time across `price` without double-charging held stock as free:
+ * charges held stock (`min(amount, stock)`) at gross production (or gross rock
+ * throughput for `stones`) and any shortfall at steady net income (`Infinity`
+ * if net income is zero), falling back to `0` held cost only when both net
+ * and gross production are zero (#821).
+ */
+export function productionEarnSeconds(
+  mountain: Mountain,
+  price: Price,
+): number {
+  const income = goodsIncome(mountain);
+  const gross = grossGoodsIncome(mountain);
+  let seconds = 0;
+  for (const line of price) {
+    const lineSec = goodEarnSeconds(
+      mountain,
+      income,
+      gross,
+      line.good,
+      line.amount,
+    );
+    if (!Number.isFinite(lineSec)) {
+      return Infinity;
+    }
+    seconds += lineSec;
   }
   return seconds;
 }

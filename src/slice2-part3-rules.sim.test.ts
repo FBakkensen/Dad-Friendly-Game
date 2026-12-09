@@ -438,4 +438,50 @@ describe("8-hour live vs. offline parity under Part 3 manual assignment & Trains
       );
     });
   }, 60_000);
+
+  it("matches within 1% over 8 hours with dedicated pitToStockyardStones alongside Refinery runs and shared fleet (#821)", () => {
+    slice2Part3(() => {
+      const base = part3BaseMountain();
+      const m: Mountain = {
+        ...base,
+        stockyard: 2,
+        stock: {
+          stones: 100_000,
+          brick: 100_000,
+          cutStone: 100_000,
+          glass: 100_000,
+          parts: 0,
+        },
+        fleet: { horseWagon: 6, truck: 2, train: 0 },
+        jobs: { ...base.jobs, driving: 8 },
+        pithead: { topsoil: 2_000, granite: 2_000, crystal: 2_000 },
+        assignedRuns: {
+          pitToStockyardStones: 1,
+        },
+      };
+
+      const live = accrueSlice2Live(m, 0, EIGHT_HOURS, 1);
+      const away = accrueSlice2Stretches(m, 0, EIGHT_HOURS, 1);
+
+      expect(live.gained.brick ?? 0).toBeGreaterThan(0);
+      assertWithinPercent(
+        live.gained.brick ?? 0,
+        away.gained.brick ?? 0,
+        1,
+        "brick gained with dedicated Stone + Refinery contention",
+      );
+      assertWithinPercent(
+        live.gained.cutStone ?? 0,
+        away.gained.cutStone ?? 0,
+        1,
+        "cutStone gained with dedicated Stone + Refinery contention",
+      );
+      assertWithinPercent(
+        live.mountain.stock.stones,
+        away.mountain.stock.stones,
+        1,
+        "stock stones with dedicated Stone + Refinery contention",
+      );
+    });
+  }, 60_000);
 });

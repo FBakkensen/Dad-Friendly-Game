@@ -72,6 +72,7 @@ import {
   factoryRunId,
   fleetRate,
   isMakerBufferOpen,
+  makerRunForLevel,
   openRunMap,
   planTransportTransfer,
   priceOf,
@@ -130,6 +131,7 @@ type CoupledRates = {
   readonly dedicatedRate: Readonly<Record<RunId, number>>;
   readonly pitheadDrain: Readonly<Record<MineLevelId, number>>;
   readonly stoneFromPithead: Readonly<Record<MineLevelId, number>>;
+  readonly dedStoneFromPithead: Readonly<Record<MineLevelId, number>>;
   readonly makerOut: Readonly<Record<MakerId, number>>;
   readonly factorySplits: FactorySplitMap;
   readonly build: Readonly<Record<CityRunGood, number>>;
@@ -1078,6 +1080,15 @@ function dampRecord<K extends string>(
   ) as Record<K, number>;
 }
 
+function maybeDamp<K extends string>(
+  damp: boolean,
+  keys: readonly K[],
+  prev: Readonly<Record<K, number>>,
+  next: Readonly<Record<K, number>>,
+): Readonly<Record<K, number>> {
+  return damp ? dampRecord(keys, prev, next) : next;
+}
+
 function scaleRunBudgets(
   budgets: TransportRunBudgets,
   pay: number,
@@ -1118,6 +1129,11 @@ function coupledRates(
     crystal: 0,
   };
   let stoneFromPithead: Readonly<Record<MineLevelId, number>> = {
+    topsoil: 0,
+    granite: 0,
+    crystal: 0,
+  };
+  let dedStoneFromPithead: Readonly<Record<MineLevelId, number>> = {
     topsoil: 0,
     granite: 0,
     crystal: 0,
@@ -1174,23 +1190,30 @@ function coupledRates(
       pass > 0 &&
       recordSettled(RUN_ORDER, runRates, next.runRates) &&
       recordSettled(LEVEL_KEYS, pitheadDrain, next.pitheadDrain) &&
-      recordSettled(LEVEL_KEYS, stoneFromPithead, next.stoneFromPithead);
+      recordSettled(LEVEL_KEYS, stoneFromPithead, next.stoneFromPithead) &&
+      recordSettled(LEVEL_KEYS, dedStoneFromPithead, next.dedStoneFromPithead);
     if (settled) {
       runRates = next.runRates;
       pitheadDrain = next.pitheadDrain;
       stoneFromPithead = next.stoneFromPithead;
+      dedStoneFromPithead = next.dedStoneFromPithead;
       break;
     }
     const damp = pass >= 4;
-    runRates = damp
-      ? dampRecord(RUN_ORDER, runRates, next.runRates)
-      : next.runRates;
-    pitheadDrain = damp
-      ? dampRecord(LEVEL_KEYS, pitheadDrain, next.pitheadDrain)
-      : next.pitheadDrain;
-    stoneFromPithead = damp
-      ? dampRecord(LEVEL_KEYS, stoneFromPithead, next.stoneFromPithead)
-      : next.stoneFromPithead;
+    runRates = maybeDamp(damp, RUN_ORDER, runRates, next.runRates);
+    pitheadDrain = maybeDamp(damp, LEVEL_KEYS, pitheadDrain, next.pitheadDrain);
+    stoneFromPithead = maybeDamp(
+      damp,
+      LEVEL_KEYS,
+      stoneFromPithead,
+      next.stoneFromPithead,
+    );
+    dedStoneFromPithead = maybeDamp(
+      damp,
+      LEVEL_KEYS,
+      dedStoneFromPithead,
+      next.dedStoneFromPithead,
+    );
   }
   if (!settled) {
     hoist = hoistRatesFor(mountain, pay, drilling, pitheadDrain);
@@ -1211,6 +1234,7 @@ function coupledRates(
       budgets === undefined ? ZERO_RUN_RATES : budgets.dedicatedRate,
     pitheadDrain,
     stoneFromPithead,
+    dedStoneFromPithead,
     makerOut,
     factorySplits,
     build,
@@ -1583,6 +1607,8 @@ function planStretchPithead(
 ): {
   readonly wantStone: Readonly<Record<MineLevelId, number>>;
   readonly wantMaker: Readonly<Record<MineLevelId, number>>;
+  readonly dedStone: Readonly<Record<MineLevelId, number>>;
+  readonly dedMaker: Readonly<Record<MineLevelId, number>>;
   readonly drainRate: Readonly<Record<MineLevelId, number>>;
 } {
   const openLvls = openLevels(mountain);
@@ -1660,15 +1686,74 @@ function planStretchPithead(
   if (seconds === 1) {
     spillMakerCapToStone(openLvls, rates, stoneCap, wantStone, wantMaker);
   }
+  const { dedStone, dedMaker } = planDedicatedPithead(
+    mountain,
+    rates,
+    wantStone,
+    wantMaker,
+    seconds,
+    dryEq,
+    tickIndex,
+  );
   return {
     wantStone,
     wantMaker,
+    dedStone,
+    dedMaker,
     drainRate: {
       topsoil: (wantStone.topsoil + wantMaker.topsoil) / seconds,
       granite: (wantStone.granite + wantMaker.granite) / seconds,
       crystal: (wantStone.crystal + wantMaker.crystal) / seconds,
     },
   };
+}
+
+function planDedicatedPithead(
+  mountain: Mountain,
+  rates: CoupledRates,
+  wantStone: Readonly<Record<MineLevelId, number>>,
+  wantMaker: Readonly<Record<MineLevelId, number>>,
+  seconds: number,
+  dryEq: (level: MineLevelId) => boolean,
+  tickIndex?: number,
+): {
+  readonly dedStone: Readonly<Record<MineLevelId, number>>;
+  readonly dedMaker: Readonly<Record<MineLevelId, number>>;
+} {
+  const dedStone: Record<MineLevelId, number> = {
+    topsoil: 0,
+    granite: 0,
+    crystal: 0,
+  };
+  const dedMaker: Record<MineLevelId, number> = {
+    topsoil: 0,
+    granite: 0,
+    crystal: 0,
+  };
+  if (!slice2Part3On()) {
+    return { dedStone, dedMaker };
+  }
+  for (const level of openLevels(mountain)) {
+    dedStone[level] = Math.min(
+      wantStone[level],
+      wholeOver(
+        rates.dedStoneFromPithead[level],
+        seconds,
+        dryEq(level),
+        tickIndex,
+      ),
+    );
+    dedMaker[level] = Math.min(
+      wantMaker[level],
+      wholeOver(
+        rates.dedicatedRate[makerRunForLevel(level)],
+        seconds,
+        dryEq(level),
+        tickIndex,
+      ),
+    );
+  }
+  return { dedStone, dedMaker };
 }
 
 function spillMakerCapToStone(
@@ -1683,12 +1768,7 @@ function spillMakerCapToStone(
     stoneCap - wantStone.topsoil - wantStone.granite - wantStone.crystal,
   );
   for (const level of openLvls) {
-    const mRun: RunId =
-      level === "topsoil"
-        ? "pitTopsoilToKilns"
-        : level === "granite"
-          ? "pitGraniteToSaws"
-          : "pitCrystalToGlassworks";
+    const mRun = makerRunForLevel(level);
     const floorMaker = Math.floor(rates.runRates[mRun] + RATE_EPS);
     const sharedMaker = Math.floor(
       Math.max(0, rates.runRates[mRun] - rates.dedicatedRate[mRun]) + RATE_EPS,
@@ -1703,11 +1783,45 @@ function spillMakerCapToStone(
   }
 }
 
+function splitLevelStretchPithead(
+  avail: number,
+  wantStone: number,
+  wantMaker: number,
+  dedStone: number,
+  dedMaker: number,
+): { readonly stone: number; readonly maker: number } {
+  let left = Math.max(0, avail);
+  let stone = 0;
+  let maker = 0;
+  const dStone = Math.min(wantStone, Math.max(0, dedStone));
+  const dMaker = Math.min(wantMaker, Math.max(0, dedMaker));
+  if (dStone > 0 && dMaker > 0) {
+    const split = shareProportional(left, ["stone", "maker"], {
+      stone: dStone,
+      maker: dMaker,
+    });
+    stone = split.stone ?? 0;
+    maker = split.maker ?? 0;
+    left -= stone + maker;
+  } else if (dStone > 0) {
+    stone = Math.min(left, dStone);
+    left -= stone;
+  }
+  const remMaker = Math.min(left, Math.max(0, wantMaker - maker));
+  maker += remMaker;
+  left -= remMaker;
+  const remStone = Math.min(left, Math.max(0, wantStone - stone));
+  stone += remStone;
+  return { stone, maker };
+}
+
 /** Moves pithead rock into Stone and Refinery rock buffers over a multi-second stretch. */
 function moveStretchPithead(
   mountain: Mountain,
   wantStone: Readonly<Record<MineLevelId, number>>,
   wantMaker: Readonly<Record<MineLevelId, number>>,
+  dedStone: Readonly<Record<MineLevelId, number>>,
+  dedMaker: Readonly<Record<MineLevelId, number>>,
 ): { readonly mountain: Mountain; readonly gainedStones: number } {
   const openLvls = openLevels(mountain);
   const stoneFrom: Record<MineLevelId, number> = {
@@ -1721,13 +1835,15 @@ function moveStretchPithead(
     crystal: 0,
   };
   for (const level of openLvls) {
-    const split = shareProportional(
+    const split = splitLevelStretchPithead(
       mountain.pithead[level],
-      ["stone", "maker"],
-      { stone: wantStone[level], maker: wantMaker[level] },
+      wantStone[level],
+      wantMaker[level],
+      dedStone[level],
+      dedMaker[level],
     );
-    stoneFrom[level] = split.stone ?? 0;
-    makerMoved[level] = split.maker ?? 0;
+    stoneFrom[level] = split.stone;
+    makerMoved[level] = split.maker;
   }
   const gainedStones =
     stoneFrom.topsoil + stoneFrom.granite + stoneFrom.crystal;
@@ -2357,6 +2473,8 @@ export function stretchSlice2(
     mine.mountain,
     pitPlan.wantStone,
     pitPlan.wantMaker,
+    pitPlan.dedStone,
+    pitPlan.dedMaker,
   );
   const surface = applyStretchSurface(
     movedPit.mountain,
@@ -2875,6 +2993,7 @@ function steadyPart2Solve(
   includeStock: boolean,
 ): {
   readonly income: Partial<Stock>;
+  readonly gross: Partial<Stock>;
   readonly cityCarry: number;
   readonly runRates: Readonly<Record<RunId, number>>;
 } {
@@ -2920,6 +3039,7 @@ function steadyPart2Solve(
       ),
       parts: state.gross.parts,
     },
+    gross: state.gross,
     cityCarry: cityCarryFromRates(base.budgets, state.runRates),
     runRates: state.runRates,
   };
@@ -2932,26 +3052,7 @@ function hasPart2Maker(mountain: Mountain): boolean {
   );
 }
 
-/**
- * Steady-state gross rock/s carried off all pitheads (pithead -> stockyard and
- * pithead -> refinery makers), before glassworks stone consumption and Factory
- * deductions (#805).
- */
-export function slice2GrossRockRate(mountain: Mountain): number {
-  const base = steadyBase(mountain);
-  if (base.fleet <= 0) {
-    return 0;
-  }
-  const runRates =
-    slice2Part2On() && hasPart2Maker(mountain)
-      ? steadyPart2Solve(mountain, base, NO_CITY_OPEN, 0, false).runRates
-      : runSteadyAlloc(
-          mountain,
-          base,
-          NO_CITY_OPEN,
-          ZERO_STOCK_CAP,
-          ZERO_STOCK_CAP,
-        ).runRates;
+function pitheadRockTotal(runRates: Readonly<Record<RunId, number>>): number {
   return (
     runRates.pitToStockyardStones +
     runRates.pitTopsoilToKilns +
@@ -2961,25 +3062,53 @@ export function slice2GrossRockRate(mountain: Mountain): number {
 }
 
 /**
- * Steady-state good income/s into the stockyard under Slice 2 physical
- * transport (pithead -> stockyard/makers only, ignoring full stockpiles).
+ * Steady-state net income, gross production (before Glassworks/Factory
+ * consumption), and gross pithead rock throughput/s in one steady solve (#821).
  */
-export function slice2SteadyIncome(mountain: Mountain): Partial<Stock> {
+export function slice2IncomeRates(mountain: Mountain): {
+  readonly income: Partial<Stock>;
+  readonly gross: Partial<Stock>;
+  readonly grossRock: number;
+} {
   const base = steadyBase(mountain);
   if (base.fleet <= 0) {
-    return { ...EMPTY_STOCK };
+    const empty = { ...EMPTY_STOCK };
+    return { income: empty, gross: empty, grossRock: 0 };
   }
   if (slice2Part2On() && hasPart2Maker(mountain)) {
-    return steadyPart2Solve(mountain, base, NO_CITY_OPEN, 0, false).income;
+    const solved = steadyPart2Solve(mountain, base, NO_CITY_OPEN, 0, false);
+    return {
+      income: solved.income,
+      gross: solved.gross,
+      grossRock: pitheadRockTotal(solved.runRates),
+    };
   }
-  const alloc = runSteadyAlloc(
+  const { runRates } = runSteadyAlloc(
     mountain,
     base,
     NO_CITY_OPEN,
     ZERO_STOCK_CAP,
     ZERO_STOCK_CAP,
   );
-  return incomeFromRunRates(alloc.runRates);
+  const income = incomeFromRunRates(runRates);
+  return { income, gross: income, grossRock: pitheadRockTotal(runRates) };
+}
+
+/**
+ * Steady-state gross rock/s carried off all pitheads (pithead -> stockyard and
+ * pithead -> refinery makers), before glassworks stone consumption and Factory
+ * deductions (#805).
+ */
+export function slice2GrossRockRate(mountain: Mountain): number {
+  return slice2IncomeRates(mountain).grossRock;
+}
+
+/**
+ * Steady-state good income/s into the stockyard under Slice 2 physical
+ * transport (pithead -> stockyard/makers only, ignoring full stockpiles).
+ */
+export function slice2SteadyIncome(mountain: Mountain): Partial<Stock> {
+  return slice2IncomeRates(mountain).income;
 }
 
 function steadyPart1OrderRates(

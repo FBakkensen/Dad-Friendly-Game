@@ -36,6 +36,8 @@ import {
   startResearch,
 } from "./research";
 import {
+  accrueSlice2Live,
+  accrueSlice2Stretches,
   slice2GrossRockRate,
   slice2OrderRates,
   stretchSlice2,
@@ -204,16 +206,16 @@ describe("Slice 2 Part 3 switch, Rail Depot, and Trains (#781)", () => {
         const ready = withPart3Ready();
         expect(vehicleOpen(ready, "train")).toBe(true);
         expect(vehiclePrice(ready, "train")).toEqual([
-          { good: "cutStone", amount: 2_000_000 },
-          { good: "glass", amount: 500_000 },
+          { good: "cutStone", amount: 400_000 },
+          { good: "glass", amount: 100_000 },
         ]);
 
         const oneOwned = withPart3Ready({
           fleet: { ...vehicleRecord(0), horseWagon: 1, train: 1 },
         });
         expect(vehiclePrice(oneOwned, "train")).toEqual([
-          { good: "cutStone", amount: Math.ceil(2_000_000 * 1.18) },
-          { good: "glass", amount: Math.ceil(500_000 * 1.18) },
+          { good: "cutStone", amount: Math.ceil(400_000 * 1.18) },
+          { good: "glass", amount: Math.ceil(100_000 * 1.18) },
         ]);
 
         const trainRow = VEHICLES.find((v) => v.id === "train");
@@ -232,20 +234,20 @@ describe("Slice 2 Part 3 switch, Rail Depot, and Trains (#781)", () => {
           },
           () => {
             expect(vehiclePrice(ready, "train")).toEqual([
-              { good: "cutStone", amount: 4_000_000 },
-              { good: "glass", amount: 1_000_000 },
+              { good: "cutStone", amount: 800_000 },
+              { good: "glass", amount: 200_000 },
             ]);
             expect(vehiclePrice(oneOwned, "train")).toEqual([
               {
                 good: "cutStone",
                 amount: Math.ceil(
-                  Number((4_000_000 * (1.18 * 1.5)).toPrecision(12)),
+                  Number((800_000 * (1.18 * 1.5)).toPrecision(12)),
                 ),
               },
               {
                 good: "glass",
                 amount: Math.ceil(
-                  Number((1_000_000 * (1.18 * 1.5)).toPrecision(12)),
+                  Number((200_000 * (1.18 * 1.5)).toPrecision(12)),
                 ),
               },
             ]);
@@ -257,20 +259,20 @@ describe("Slice 2 Part 3 switch, Rail Depot, and Trains (#781)", () => {
           stock: {
             ...createMountain().stock,
             cutStone: 50_000_000,
-            glass: 1_100_000,
+            glass: 240_000,
           },
         });
         const quote = vehiclePriceQuote(glassLimited, "train", "max");
         expect(quote.count).toBe(2);
         expect(quote.price).toEqual([
-          { good: "cutStone", amount: 2_000_000 + Math.ceil(2_000_000 * 1.18) },
-          { good: "glass", amount: 500_000 + Math.ceil(500_000 * 1.18) },
+          { good: "cutStone", amount: 400_000 + Math.ceil(400_000 * 1.18) },
+          { good: "glass", amount: 100_000 + Math.ceil(100_000 * 1.18) },
         ]);
 
         const bought = buyVehicle(glassLimited, "train");
         expect(bought.fleet.train).toBe(1);
-        expect(bought.stock.cutStone).toBe(50_000_000 - 2_000_000);
-        expect(bought.stock.glass).toBe(1_100_000 - 500_000);
+        expect(bought.stock.cutStone).toBe(50_000_000 - 400_000);
+        expect(bought.stock.glass).toBe(240_000 - 100_000);
       });
     });
 
@@ -888,44 +890,23 @@ describe("Slice 2 Part 3 switch, Rail Depot, and Trains (#781)", () => {
       });
     });
 
-    it("splits shared pithead contention proportionally by total proposed rate (dedicated + shared)", () => {
+    it("serves Refinery runs before shared Stone overflow even when a Truck is unassigned (#821)", () => {
       withFactors(PART_3_FACTORS, () => {
-        // pitTopsoilToKilns has 1 dedicated truck (200); pitToStockyardStones gets 1 shared wagon (18 -> Wait: use 200 vs 200 or 200 vs 50)
-        // With 1 truck (200) dedicated to pitTopsoilToKilns and 1 truck (200) shared (unassigned -> goes to pitToStockyardStones):
-        // Actually use 1 train (800) dedicated to pitTopsoilToKilns and 1 truck (200) shared -> 800:200 = 4:1 on 100 topsoil!
         const m = withPart3Ready({
           fleet: { horseWagon: 0, truck: 1, train: 1 },
           jobs: { ...createMountain().jobs, driving: 2 },
           makers: { ...createMountain().makers, kiln: 10 },
-          pithead: { topsoil: 100, granite: 0, crystal: 0 },
+          pithead: { topsoil: 500, granite: 0, crystal: 0 },
           assignedRuns: { pitTopsoilToKilns: 1 },
         });
         const budgets = transportRunBudgets(m);
-        // Note: on pass 1, wants are both 100 (capped by topsoil=100), so dedProp=100, sharedProp=100 -> 50/50 if topsoil=100!
-        // To test true 800:200 proportional contention without want capping, use topsoil = 500? Wait: runWant caps at pithead (500):
-        // With topsoil = 500, dedProp = min(800, 500) = 500, sharedProp = min(200, 500) = 200 -> 500:200 = 5:2 -> ~357 vs ~143!
-        const mContend = {
-          ...m,
-          pithead: { topsoil: 500, granite: 0, crystal: 0 },
-        };
-        const t = planTransportTransfer(
-          mContend,
-          fleetRate(mContend),
-          undefined,
-          0,
-          {
-            dedicatedCap: budgets.dedicatedRate,
-            sharedCap: budgets.sharedRate,
-            assigned: mContend.assignedRuns,
-          },
-        );
-        expect(t.moved.pitTopsoilToKilns + t.moved.pitToStockyardStones).toBe(
-          500,
-        );
-        expect(t.moved.pitTopsoilToKilns).toBe(Math.round((500 * 500) / 700));
-        expect(t.moved.pitToStockyardStones).toBe(
-          500 - t.moved.pitTopsoilToKilns,
-        );
+        const t = planTransportTransfer(m, fleetRate(m), undefined, 0, {
+          dedicatedCap: budgets.dedicatedRate,
+          sharedCap: budgets.sharedRate,
+          assigned: m.assignedRuns,
+        });
+        expect(t.moved.pitTopsoilToKilns).toBe(500);
+        expect(t.moved.pitToStockyardStones).toBe(0);
 
         const open = runRecord(false);
         open.pitToStockyardStones = true;
@@ -934,7 +915,7 @@ describe("Slice 2 Part 3 switch, Rail Depot, and Trains (#781)", () => {
         destCaps.pitToStockyardStones = Infinity;
         destCaps.pitTopsoilToKilns = Infinity;
         const rates = allocateRunRates(
-          fleetRate(mContend),
+          fleetRate(m),
           open,
           destCaps,
           {
@@ -944,13 +925,106 @@ describe("Slice 2 Part 3 switch, Rail Depot, and Trains (#781)", () => {
             stockCap: { stones: 0, brick: 0, cutStone: 0, glass: 0, parts: 0 },
           },
           budgets,
-          mContend.assignedRuns,
+          m.assignedRuns,
         );
-        expect(rates.runRates.pitTopsoilToKilns).toBeCloseTo(
+        expect(rates.runRates.pitTopsoilToKilns).toBeCloseTo(500, 4);
+        expect(rates.runRates.pitToStockyardStones).toBeCloseTo(0, 4);
+      });
+    });
+
+    it("lets explicitly dedicated Stone draw before unassigned Refinery runs (#821)", () => {
+      withFactors(PART_3_FACTORS, () => {
+        // 1 Truck (200) dedicated to pitToStockyardStones, 1 Truck (200) unassigned (goes to Kilns).
+        const m = withPart3Ready({
+          fleet: { horseWagon: 0, truck: 2, train: 0 },
+          jobs: { ...createMountain().jobs, driving: 2 },
+          makers: { ...createMountain().makers, kiln: 10 },
+          pithead: { topsoil: 300, granite: 0, crystal: 0 },
+          assignedRuns: { pitToStockyardStones: 1 },
+        });
+        const budgets = transportRunBudgets(m);
+        const t = planTransportTransfer(m, fleetRate(m), undefined, 0, {
+          dedicatedCap: budgets.dedicatedRate,
+          sharedCap: budgets.sharedRate,
+          assigned: m.assignedRuns,
+        });
+        expect(t.moved.pitToStockyardStones).toBe(200);
+        expect(t.moved.pitTopsoilToKilns).toBe(100);
+
+        const open = runRecord(false);
+        open.pitToStockyardStones = true;
+        open.pitTopsoilToKilns = true;
+        const destCaps = runRecord(0);
+        destCaps.pitToStockyardStones = Infinity;
+        destCaps.pitTopsoilToKilns = Infinity;
+        const rates = allocateRunRates(
+          fleetRate(m),
+          open,
+          destCaps,
+          {
+            openLvls: ["topsoil"],
+            pitheadCap: { topsoil: 300, granite: 0, crystal: 0 },
+            pitheadWeight: { topsoil: 300, granite: 0, crystal: 0 },
+            stockCap: { stones: 0, brick: 0, cutStone: 0, glass: 0, parts: 0 },
+          },
+          budgets,
+          m.assignedRuns,
+        );
+        expect(rates.runRates.pitToStockyardStones).toBeCloseTo(200, 4);
+        expect(rates.runRates.pitTopsoilToKilns).toBeCloseTo(100, 4);
+      });
+    });
+
+    it("splits shared pithead proportionally when both Stone and Refinery have dedicated capacity (#821)", () => {
+      withFactors(PART_3_FACTORS, () => {
+        // RUN_ORDER assigns Train (800) to pitToStockyardStones and Truck (200) to pitTopsoilToKilns.
+        const m = withPart3Ready({
+          fleet: { horseWagon: 0, truck: 1, train: 1 },
+          jobs: { ...createMountain().jobs, driving: 2 },
+          makers: { ...createMountain().makers, kiln: 10 },
+          pithead: { topsoil: 500, granite: 0, crystal: 0 },
+          assignedRuns: { pitToStockyardStones: 1, pitTopsoilToKilns: 1 },
+        });
+        const budgets = transportRunBudgets(m);
+        const t = planTransportTransfer(m, fleetRate(m), undefined, 0, {
+          dedicatedCap: budgets.dedicatedRate,
+          sharedCap: budgets.sharedRate,
+          assigned: m.assignedRuns,
+        });
+        expect(t.moved.pitToStockyardStones + t.moved.pitTopsoilToKilns).toBe(
+          500,
+        );
+        expect(t.moved.pitToStockyardStones).toBe(
+          Math.round((500 * 500) / 700),
+        );
+        expect(t.moved.pitTopsoilToKilns).toBe(
+          500 - t.moved.pitToStockyardStones,
+        );
+
+        const open = runRecord(false);
+        open.pitToStockyardStones = true;
+        open.pitTopsoilToKilns = true;
+        const destCaps = runRecord(0);
+        destCaps.pitToStockyardStones = Infinity;
+        destCaps.pitTopsoilToKilns = Infinity;
+        const rates = allocateRunRates(
+          fleetRate(m),
+          open,
+          destCaps,
+          {
+            openLvls: ["topsoil"],
+            pitheadCap: { topsoil: 500, granite: 0, crystal: 0 },
+            pitheadWeight: { topsoil: 500, granite: 0, crystal: 0 },
+            stockCap: { stones: 0, brick: 0, cutStone: 0, glass: 0, parts: 0 },
+          },
+          budgets,
+          m.assignedRuns,
+        );
+        expect(rates.runRates.pitToStockyardStones).toBeCloseTo(
           (500 * 500) / 700,
           4,
         );
-        expect(rates.runRates.pitToStockyardStones).toBeCloseTo(
+        expect(rates.runRates.pitTopsoilToKilns).toBeCloseTo(
           (500 * 200) / 700,
           4,
         );
@@ -1345,6 +1419,69 @@ describe("Slice 2 Part 3 switch, Rail Depot, and Trains (#781)", () => {
         expect(resumed.mountain.stock.stones).toBeGreaterThan(0);
       });
     });
+
+    it("matches live Option A pithead priority in offline stretches when pitToStockyardStones combines dedicated and shared capacity", () => {
+      withFactors(PART_3_FACTORS, () => {
+        const kilnBase = withPart3Ready({
+          fleet: { horseWagon: 10, truck: 0, train: 0 },
+          makers: { ...createMountain().makers, kiln: 2 },
+          jobs: { ...createMountain().jobs, driving: 10, kilns: 2 },
+          pithead: { topsoil: 50, granite: 0, crystal: 0 },
+        });
+        const kilnRoom = makerInputRoom(kilnBase, "kiln", "topsoilRock");
+        const mSharedKilns: Mountain = {
+          ...kilnBase,
+          makerBuffers: {
+            ...kilnBase.makerBuffers,
+            kiln: { topsoilRock: kilnRoom - 48 },
+          },
+          assignedRuns: { pitToStockyardStones: 1 },
+        };
+
+        const live1 = accrueSlice2Live(mSharedKilns, 0, 1_000, 1);
+        const away1 = accrueSlice2Stretches(mSharedKilns, 0, 1_000, 1);
+        expect(live1.gained.stones).toBe(18);
+        expect(away1.gained.stones).toBe(18);
+        expect(live1.gained.brick).toBe(24);
+        expect(away1.gained.brick).toBe(24);
+        expect(away1.mountain.pithead.topsoil).toBe(
+          live1.mountain.pithead.topsoil,
+        );
+        expect(away1.mountain.makerBuffers.kiln.topsoilRock).toBe(
+          live1.mountain.makerBuffers.kiln.topsoilRock,
+        );
+
+        // Both dedicated (18/s each) + remaining 144/s shared: 18 dedicated stone, 32 to kilns, 0 pithead left
+        const mBothDed: Mountain = {
+          ...mSharedKilns,
+          assignedRuns: {
+            pitToStockyardStones: 1,
+            pitTopsoilToKilns: 1,
+          },
+        };
+        const live2 = accrueSlice2Live(mBothDed, 0, 1_000, 1);
+        const away2 = accrueSlice2Stretches(mBothDed, 0, 1_000, 1);
+        expect(live2.gained.stones).toBe(18);
+        expect(away2.gained.stones).toBe(18);
+        expect(away2.mountain.pithead.topsoil).toBe(0);
+        expect(away2.mountain.makerBuffers.kiln.topsoilRock).toBe(
+          live2.mountain.makerBuffers.kiln.topsoilRock,
+        );
+
+        // Scarce pithead (20) with both dedicated (18/s each): splits 10/10 proportionally on both live and offline
+        const mScarce: Mountain = {
+          ...mBothDed,
+          pithead: { topsoil: 20, granite: 0, crystal: 0 },
+        };
+        const live3 = accrueSlice2Live(mScarce, 0, 1_000, 1);
+        const away3 = accrueSlice2Stretches(mScarce, 0, 1_000, 1);
+        expect(live3.gained.stones).toBe(10);
+        expect(away3.gained.stones).toBe(10);
+        expect(away3.mountain.makerBuffers.kiln.topsoilRock).toBe(
+          live3.mountain.makerBuffers.kiln.topsoilRock,
+        );
+      });
+    });
   });
 
   describe("Economy actions (assignRunVehicle / unassignRunVehicle / Train) & field log", () => {
@@ -1508,8 +1645,8 @@ describe("Slice 2 Part 3 switch, Rail Depot, and Trains (#781)", () => {
         const buyTrain = { kind: "buyVehicle" as const, id: "train" as const };
         expect(actions).toContainEqual(buyTrain);
         expect(actionPrice(m, buyTrain)).toEqual([
-          { good: "cutStone", amount: 2_000_000 },
-          { good: "glass", amount: 500_000 },
+          { good: "cutStone", amount: 400_000 },
+          { good: "glass", amount: 100_000 },
         ]);
         const withGlassLine: Mountain = {
           ...m,

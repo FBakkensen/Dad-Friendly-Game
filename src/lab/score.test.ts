@@ -133,14 +133,17 @@ describe("scoreDecision", () => {
         operational: ["lightTower"],
         owned: { ...start.owned, helper: 25, cart: 2, hoist: 2, drill: 2 },
         fleet: { horseWagon: 15, truck: 0, train: 0 },
-        makers: { ...start.makers, kiln: 5 },
+        // Two kilns (48/s rock demand) leave positive stone income under Option A
+        // pithead priority (#821; 5 kilns took 120/s > 114/s hoist lift), so
+        // brick = 0 < 150K remains the exact shortfall behind waitToAffordSec > 0.
+        makers: { ...start.makers, kiln: 2 },
         jobs: {
           ...start.jobs,
           drilling: 4,
           haulage: 4,
           hoisting: 4,
           driving: 15,
-          kilns: 5,
+          kilns: 2,
           building: 1,
         },
         stock: { ...start.stock, stones: 5_900_000, brick: 0 },

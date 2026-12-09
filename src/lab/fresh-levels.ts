@@ -39,7 +39,7 @@ import {
 import {
   applied,
   buildingSeconds,
-  earnSeconds,
+  productionEarnSeconds,
   raiseChain,
   goodsAhead,
   levelsRates,
@@ -234,7 +234,7 @@ export function levelRaise(
     (state, stage) =>
       stageBuys(state, level, stage, habits).map((plan) => ({
         plan,
-        cost: earnSeconds(mountain, planPrice(state, plan)),
+        cost: productionEarnSeconds(mountain, planPrice(state, plan)),
       })),
   )?.plan;
 }

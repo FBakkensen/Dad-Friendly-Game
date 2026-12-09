@@ -14,9 +14,11 @@ import {
   earnSeconds,
   forBuilding,
   goodsIncome,
+  grossGoodsIncome,
   grossRockThroughput,
   helperBill,
   priceEarnSeconds,
+  productionEarnSeconds,
   scheduleShare,
   waitSeconds,
 } from "./valuation";
@@ -146,6 +148,136 @@ describe("valuation steady-state helpers", () => {
       expect(priceEarnSeconds(m, [{ good: "brick", amount: 100 }])).toBe(
         Infinity,
       );
+    });
+  });
+
+  it("productionEarnSeconds charges produced spare goods in full and uses stock cover only at zero steady income", () => {
+    withFactors(PLAY_FACTORS, () => {
+      const m = slice2Mine({
+        operational: ["lightTower", "warehouse"],
+        fleet: { horseWagon: 5, truck: 0, train: 0 },
+        jobs: {
+          ...NO_JOBS,
+          drilling: 3,
+          haulage: 3,
+          hoisting: 3,
+          driving: 5,
+        },
+        stock: { ...EMPTY_STOCK, stones: 100_000, brick: 500 },
+      });
+      const income = goodsIncome(m);
+      expect(income.stones ?? 0).toBeGreaterThan(0);
+      expect(income.brick ?? 0).toBe(0);
+      // Spare good with positive income (stones, Foundry is next): never subtracts stock.
+      expect(
+        productionEarnSeconds(m, [{ good: "stones", amount: 1_000 }]),
+      ).toBeCloseTo(1_000 / (income.stones ?? 1), 6);
+      // Zero-income good covered by stock costs 0s; uncovered costs Infinity.
+      expect(productionEarnSeconds(m, [{ good: "brick", amount: 100 }])).toBe(
+        0,
+      );
+      expect(productionEarnSeconds(m, [{ good: "brick", amount: 600 }])).toBe(
+        Infinity,
+      );
+      expect(
+        productionEarnSeconds(m, [
+          { good: "stones", amount: 1_000 },
+          { good: "brick", amount: 100 },
+        ]),
+      ).toBeCloseTo(1_000 / (income.stones ?? 1), 6);
+    });
+  });
+
+  it("productionEarnSeconds prices brick by gross production when Factory lines consume all kiln output", () => {
+    withFactors(PLAY_FACTORS, () => {
+      const m = slice2Mine({
+        operational: ["lightTower", "warehouse", "foundry"],
+        owned: {
+          ...createMountain().owned,
+          helper: 60,
+          cart: 6,
+          hoist: 6,
+          drill: 6,
+        },
+        fleet: { horseWagon: 0, truck: 10, train: 0 },
+        makers: { ...createMountain().makers, kiln: 2, saw: 2, partsPress: 4 },
+        mineLevels: { granite: levelState({ drill: 4, cart: 4 }) },
+        jobs: {
+          ...NO_JOBS,
+          drilling: 6,
+          haulage: 6,
+          graniteDrilling: 8,
+          graniteHaulage: 8,
+          hoisting: 6,
+          kilns: 2,
+          saws: 2,
+          partsPress: 8,
+          driving: 10,
+          building: 4,
+        },
+        stock: {
+          ...EMPTY_STOCK,
+          stones: 100_000,
+          brick: 500_000,
+          cutStone: 500_000,
+        },
+      });
+      const net = goodsIncome(m);
+      const gross = grossGoodsIncome(m);
+      expect(net.brick ?? 0).toBe(0);
+      expect(gross.brick ?? 0).toBeGreaterThan(0);
+      expect(
+        productionEarnSeconds(m, [{ good: "brick", amount: 100_000 }]),
+      ).toBeCloseTo(100_000 / (gross.brick ?? 1), 6);
+      expect(
+        productionEarnSeconds(m, [{ good: "brick", amount: 600_000 }]),
+      ).toBe(Infinity);
+    });
+  });
+
+  it("productionEarnSeconds prices held stones at gross rock throughput and shortfall at net income", () => {
+    withFactors(PLAY_FACTORS, () => {
+      const m = slice2Mine({
+        operational: ["lightTower", "warehouse", "foundry"],
+        owned: {
+          ...createMountain().owned,
+          helper: 60,
+          cart: 6,
+          hoist: 6,
+          drill: 6,
+        },
+        fleet: { horseWagon: 0, truck: 10, train: 0 },
+        makers: { ...createMountain().makers, kiln: 2, saw: 1 },
+        mineLevels: { granite: levelState({ drill: 4, cart: 4 }) },
+        jobs: {
+          ...NO_JOBS,
+          drilling: 6,
+          haulage: 6,
+          graniteDrilling: 8,
+          graniteHaulage: 8,
+          hoisting: 6,
+          kilns: 2,
+          saws: 1,
+          driving: 10,
+          building: 4,
+        },
+        stock: {
+          ...EMPTY_STOCK,
+          stones: 50_000,
+          brick: 100_000,
+          cutStone: 100_000,
+        },
+      });
+      const net = goodsIncome(m);
+      const grossRock = grossRockThroughput(m);
+      expect(net.stones ?? 0).toBeGreaterThan(0);
+      expect(grossRock).toBeGreaterThan(net.stones ?? 0);
+      expect(
+        productionEarnSeconds(m, [{ good: "stones", amount: 20_000 }]),
+      ).toBeCloseTo(20_000 / grossRock, 6);
+      expect(
+        productionEarnSeconds(m, [{ good: "stones", amount: 80_000 }]),
+      ).toBeCloseTo(50_000 / grossRock + 30_000 / (net.stones ?? 1), 6);
     });
   });
 
@@ -623,8 +755,8 @@ describe("valueOf unified multi-good spend scoring", () => {
       expect(noNeed.gainPerSec).toBe(0);
       expect(noNeed.paybackSec).toBe(Infinity);
 
-      // Unblocks a capped spend: with 45 horse wagons owned on a transport-capped
-      // mine, the next horse wagon costs ~13M stones (exceeds level-0 stockyard
+      // Unblocks a capped spend: with 31 horse wagons owned on a transport-capped
+      // mine, the next horse wagon costs ~12.1M stones (exceeds level-0 stockyard
       // room of 6M stones before Warehouse) and fits after expanding (18M stones).
       const needsRoomForWagon = slice2Mine({
         operational: ["lightTower"],
@@ -635,7 +767,7 @@ describe("valueOf unified multi-good spend scoring", () => {
           hoist: 10,
           drill: 10,
         },
-        fleet: { horseWagon: 45, truck: 0, train: 0 },
+        fleet: { horseWagon: 31, truck: 0, train: 0 },
         makers: { ...createMountain().makers, kiln: 3 },
         jobs: {
           ...NO_JOBS,
