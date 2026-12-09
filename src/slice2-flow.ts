@@ -3111,14 +3111,6 @@ export function slice2SteadyIncome(mountain: Mountain): Partial<Stock> {
   return slice2IncomeRates(mountain).income;
 }
 
-/**
- * Steady-state gross production/s before downstream maker/Factory consumption
- * under Slice 2 physical transport (#821).
- */
-export function slice2GrossIncome(mountain: Mountain): Partial<Stock> {
-  return slice2IncomeRates(mountain).gross;
-}
-
 function steadyPart1OrderRates(
   mountain: Mountain,
   base: SteadyBase,
